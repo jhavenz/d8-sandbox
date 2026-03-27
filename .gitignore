@@ -4,6 +4,15 @@
 # Markdown files (blanket)
 *.md
 
+# AI context (vault is the persistence layer)
+CLAUDE.md
+.claude/
+.aimind/
+.cursorrules
+.gemini/
+.github/copilot-instructions.md
+tasks/
+
 # Rust
 target/
 **/*.rs.bk
@@ -33,8 +42,12 @@ vegacli.log
 !/sdks/python/.gitignore
 !/sdks/dotnet/.gitignore
 !/README.md
-!/CLAUDE.md
+!/CHANGELOG.md
+!/LICENSE*
+!/CONTRIBUTING.md
+!/SECURITY.md
 !/Cargo.toml
 !/Cargo.lock
 !/crates/**
 !/sdks/**
+!/tools/**

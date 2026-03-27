@@ -7,6 +7,7 @@ members = [
     "crates/chrome",
     "crates/mcp",
     "crates/daemon",
+    "tools/vda-probe",
 ]
 exclude = ["sdks/rust"]
 resolver = "3"
