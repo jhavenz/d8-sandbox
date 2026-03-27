@@ -29,6 +29,7 @@ vegacli.log
 
 # Explicitly tracked
 !/.gitignore
+!/.github/**
 !/sdks/python/.gitignore
 !/sdks/dotnet/.gitignore
 !/README.md
