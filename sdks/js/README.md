@@ -5,6 +5,10 @@ Your AI coding agent can't see your runtime. This SDK changes that.
 Drop a one-liner anywhere in your Node.js application and your AI agent -- Claude, Copilot, Cursor -- sees it instantly through DaemonAI's MCP tools. Logs, SQL queries, exceptions, custom metrics. Zero configuration. No dashboard to check. The agent reads it directly.
 
 ```js
+// ESM
+import daemonai from "daemonai";
+
+// CommonJS
 const daemonai = require("daemonai");
 
 daemonai.log("user signed in");
@@ -37,14 +41,19 @@ npm install daemonai
 - [Configuration](#configuration)
 - [TypeScript](#typescript)
 - [How it works](#how-it-works)
+- [Debugging](#debugging)
 
 ---
 
 ## Quick send
 
-The default export is a function. Pass it anything JSON-serializable.
+The default export is a function. Pass it anything JSON-serializable. Works with both ESM and CommonJS:
 
 ```js
+// ESM
+import daemonai from "daemonai";
+
+// CommonJS
 const daemonai = require("daemonai");
 
 // String becomes { message: "..." }
@@ -182,3 +191,13 @@ Each call serializes your data as JSON and POSTs it to the daemon's `/ingest` en
 Source location (file and line number) is captured from the call stack at each invocation. No source maps needed -- the SDK reads the raw V8 stack trace.
 
 The daemon runs locally on your machine. Data never leaves localhost.
+
+## Debugging
+
+Set `DAEMONAI_DEBUG=1` to log SDK errors to stderr. Useful when observations aren't arriving and you want to see connection failures:
+
+```bash
+DAEMONAI_DEBUG=1 node app.js
+```
+
+When enabled, failed HTTP requests print `[daemonai] <error message>` to stderr.

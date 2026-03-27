@@ -7,9 +7,17 @@ One function call anywhere in your PHP application -- Laravel, Symfony, vanilla 
 ```php
 require_once 'vendor/autoload.php';
 
+// Global functions -- quick and easy
 daemonai_log('order processed: #' . $order->id);
 daemonai_query('SELECT * FROM orders WHERE status = ?', 4.7);
 daemonai_exception($e);
+
+// Or use the namespaced class directly
+use DaemonAI\Daemon;
+
+Daemon::log('order processed: #' . $order->id);
+Daemon::query('SELECT * FROM orders WHERE status = ?', 4.7);
+Daemon::exception($e);
 ```
 
 ## Requirements
@@ -36,12 +44,15 @@ composer require daemonai/sdk
 - [Configuration](#configuration)
 - [Framework integration](#framework-integration)
 - [How it works](#how-it-works)
+- [Debugging](#debugging)
 
 ---
 
 ## Quick send
 
-The `daemonai()` function accepts any value PHP can `json_encode`.
+The SDK provides two equivalent APIs: global functions and a namespaced class. Both capture file path, line number, and calling function automatically via `debug_backtrace`.
+
+### Global functions
 
 ```php
 // String becomes { "message": "..." }
@@ -50,22 +61,43 @@ daemonai('cache cleared');
 // Array/object sent as-is
 daemonai(['users_online' => 47, 'queue_depth' => 12]);
 
-// With severity and kind
+// With severity, kind, and channel
 daemonai(['latency_p99' => 240], 'warn', 'metric');
+daemonai(['event' => 'deploy'], 'info', 'custom', 'deploys');
 
 // With app name (identifies this source)
-daemonai($request->all(), 'debug', null, 'api-gateway');
+daemonai($request->all(), 'debug', null, null, 'api-gateway');
 ```
 
-Every call captures the file path, line number, and calling function automatically via `debug_backtrace`.
+### Class-based API
 
-### Function signature
+```php
+use DaemonAI\Daemon;
+
+Daemon::send('cache cleared');
+Daemon::send(['users_online' => 47, 'queue_depth' => 12]);
+Daemon::send(['latency_p99' => 240], 'warn', 'metric');
+Daemon::send(['event' => 'deploy'], 'info', 'custom', 'deploys');
+Daemon::send($request->all(), 'debug', null, null, 'api-gateway');
+```
+
+### Function signatures
 
 ```php
 function daemonai(
-    mixed  $data,
-    string $severity = 'debug',
+    mixed   $data,
+    string  $severity = 'debug',
     ?string $kind = null,
+    ?string $channel = null,
+    ?string $app = null
+): void
+
+// Equivalent static method
+Daemon::send(
+    mixed   $data,
+    string  $severity = 'debug',
+    ?string $kind = null,
+    ?string $channel = null,
     ?string $app = null
 ): void
 ```
@@ -73,9 +105,16 @@ function daemonai(
 ## Logging
 
 ```php
+// Global functions
 daemonai_log('user signed in');                    // severity: info
 daemonai_log('rate limit approaching', 'warn');    // severity: warn
-daemonai_log('connection pool exhausted', 'error'); // severity: error
+daemonai_warn('rate limit approaching');            // severity: warn
+daemonai_error('connection pool exhausted');        // severity: error
+
+// Class-based
+Daemon::log('user signed in');                     // severity: info
+Daemon::warn('rate limit approaching');            // severity: warn
+Daemon::error('connection pool exhausted');         // severity: error
 ```
 
 ## SQL query tracking
@@ -128,7 +167,7 @@ public function report(\Throwable $e): void
 
 ## Custom observations
 
-Use the base `daemonai()` function with the `kind` parameter:
+Use the base `daemonai()` function or `Daemon::send()` with the `kind` parameter:
 
 ```php
 // HTTP exchange
@@ -146,6 +185,14 @@ daemonai(
     ['label' => 'cart_state', 'items' => $cart->items()->count(), 'total' => $cart->total],
     'debug',
     'state_snapshot'
+);
+
+// Custom channel
+daemonai(
+    ['event' => 'deploy', 'version' => '2.4.1'],
+    'info',
+    'custom',
+    'deploys'
 );
 ```
 
@@ -177,7 +224,7 @@ Default: `http://127.0.0.1:9077/ingest`
 
 ### Failure behavior
 
-The `@` operator suppresses errors from `file_get_contents`. If the daemon isn't running, your application continues without interruption. The 2-second timeout prevents connection hangs.
+If cURL is available, the SDK uses it. Otherwise it falls back to `file_get_contents`. Either way, if the daemon isn't running, your application continues without interruption. The 2-second timeout prevents connection hangs.
 
 Zero dependencies. Zero performance impact when the daemon is down.
 
@@ -192,7 +239,7 @@ Add the query listener and exception handler shown above. For dump debugging, re
 dd($user->roles);
 
 // After -- agent sees it, execution continues
-daemonai($user->roles->toArray(), 'debug', null, 'laravel');
+daemonai($user->roles->toArray(), 'debug', null, null, 'laravel');
 ```
 
 ### Symfony
@@ -201,22 +248,32 @@ Register as a service or use directly in controllers:
 
 ```php
 // In a controller
-daemonai($request->request->all(), 'debug', null, 'symfony');
+daemonai($request->request->all(), 'debug', null, null, 'symfony');
 ```
 
 ### Vanilla PHP
 
-The SDK is a single file with global functions. No autoloader needed:
+The SDK has no framework dependencies. Load it and go:
 
 ```php
-require_once '/path/to/daemonai/src/daemonai.php';
+require_once '/path/to/daemonai/src/functions.php';
 daemonai('it works');
 ```
 
 ## How it works
 
-Each call serializes your data as JSON and sends it via `file_get_contents` to the daemon's `/ingest` endpoint. No cURL dependency. No Guzzle. PHP's built-in stream wrapper handles the HTTP POST.
+Each call serializes your data as JSON and sends it to the daemon's `/ingest` endpoint. The SDK prefers cURL when available, falling back to `file_get_contents`. No Guzzle. No external dependencies.
 
 The daemon normalizes the payload into a structured observation with file, line, function, severity, and kind metadata. AI agents query these through MCP tools.
 
 The daemon runs locally. Data stays on your machine.
+
+## Debugging
+
+Set `DAEMONAI_DEBUG=1` to log SDK errors to stderr. Useful when observations aren't arriving:
+
+```bash
+DAEMONAI_DEBUG=1 php artisan serve
+```
+
+When enabled, failed HTTP requests print `[daemonai] <error message>` to stderr.

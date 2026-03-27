@@ -15,7 +15,7 @@ error("connection pool exhausted");
 
 ## Requirements
 
-- Rust 2021+
+- Rust 2024+
 - DaemonAI daemon running (`daemonai install` or `daemonai serve`)
 
 ## Install
@@ -38,6 +38,7 @@ serde_json = "1"  # for json! macro
 - [Blocking vs async](#blocking-vs-async)
 - [Configuration](#configuration)
 - [How it works](#how-it-works)
+- [Debugging](#debugging)
 
 ---
 
@@ -50,21 +51,37 @@ use daemonai_sdk::send;
 use serde_json::json;
 
 // Structured data
-send(json!({"users_online": 47, "cache_hit_rate": 0.92}), "debug", None, None);
+send(json!({"users_online": 47, "cache_hit_rate": 0.92}), "debug", None, None, None)?;
 
 // With kind and app name
 send(
     json!({"latency_p99": 240}),
     "warn",
     Some("metric"),
+    None,
     Some("api-gateway"),
-);
+)?;
+
+// With a custom channel
+send(
+    json!({"event": "deploy", "version": "2.4.1"}),
+    "info",
+    Some("custom"),
+    Some("deploys"),
+    None,
+)?;
 ```
 
 ### Signature
 
 ```rust
-pub fn send(data: Value, severity: &str, kind: Option<&str>, app: Option<&str>)
+pub fn send(
+    data: Value,
+    severity: &str,
+    kind: Option<&str>,
+    channel: Option<&str>,
+    app: Option<&str>,
+) -> Result<(), Box<dyn std::error::Error>>
 ```
 
 | Parameter | Type | Default | Description |
@@ -72,6 +89,7 @@ pub fn send(data: Value, severity: &str, kind: Option<&str>, app: Option<&str>)
 | `data` | `serde_json::Value` | required | Any JSON value |
 | `severity` | `&str` | -- | `"trace"`, `"debug"`, `"info"`, `"warn"`, `"error"` |
 | `kind` | `Option<&str>` | `None` | `"log"`, `"query"`, `"http"`, `"exception"`, `"metric"`, `"state_snapshot"`, `"custom"` |
+| `channel` | `Option<&str>` | `None` | Custom channel name |
 | `app` | `Option<&str>` | `None` | Application name (default: `"rust"`) |
 
 ## Logging
@@ -113,10 +131,11 @@ send(
     "error",
     Some("http"),
     None,
-);
+    None,
+)?;
 
 // Metric
-send(json!({"name": "queue_depth", "value": 342}), "debug", Some("metric"), None);
+send(json!({"name": "queue_depth", "value": 342}), "debug", Some("metric"), None, None)?;
 
 // State snapshot
 send(
@@ -124,12 +143,13 @@ send(
     "debug",
     Some("state_snapshot"),
     None,
-);
+    None,
+)?;
 ```
 
 ## The observe! macro
 
-Shorthand for `send()` with default severity:
+Shorthand for `send()` that automatically captures `file!()` and `line!()` at the call site:
 
 ```rust
 use daemonai_sdk::observe;
@@ -138,6 +158,8 @@ use serde_json::json;
 observe!(json!({"event": "startup"}));                     // severity: debug
 observe!(json!({"event": "shutdown"}), "info");            // severity: info
 ```
+
+Unlike the convenience functions (`log`, `warn`, `error`, `query`), the macro embeds the source file path and line number into the observation. Use it when source location matters for debugging.
 
 ## Blocking vs async
 
@@ -178,10 +200,20 @@ Default: `http://127.0.0.1:9077/ingest`
 
 ### Failure behavior
 
-Both transports silently ignore errors. If the daemon is down, `send()` returns immediately. Your application never panics from observation calls.
+`send()` returns `Result<(), Box<dyn Error>>`. The convenience functions (`log`, `warn`, `error`, `query`) swallow errors silently. If the daemon is down, your application never panics from observation calls. The URL is read once from the environment via `LazyLock`.
 
 ## How it works
 
-Each call serializes a `Payload` struct to JSON and POSTs it to the daemon's `/ingest` endpoint. The daemon normalizes it into a structured observation. AI agents query observations through MCP tools.
+Each call serializes a `Payload` struct to JSON and POSTs it to the daemon's `/ingest` endpoint. Null fields are excluded from serialization via `skip_serializing_if`. The daemon normalizes it into a structured observation. AI agents query observations through MCP tools.
 
 The daemon runs locally. Data stays on your machine.
+
+## Debugging
+
+Set `DAEMONAI_DEBUG=1` to log SDK errors to stderr. Useful when observations aren't arriving:
+
+```bash
+DAEMONAI_DEBUG=1 cargo run
+```
+
+When enabled, failed sends from convenience functions print `[daemonai] <error message>` to stderr.

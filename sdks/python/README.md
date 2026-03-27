@@ -37,6 +37,7 @@ pip install daemonai
 - [Configuration](#configuration)
 - [Framework integration](#framework-integration)
 - [How it works](#how-it-works)
+- [Debugging](#debugging)
 
 ---
 
@@ -62,17 +63,19 @@ daemonai.send(
 )
 ```
 
-Every call captures the file path, line number, and function name from the call site via `inspect.stack()`.
+Every call captures the file path, line number, and function name from the call site via `sys._getframe()`.
 
 ### Parameters
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `data` | any | required | Any JSON-serializable value. Strings become `{"message": "..."}`. |
-| `severity` | str | `"debug"` | `trace`, `debug`, `info`, `warn`, `error` |
-| `kind` | str | `None` | `log`, `query`, `http`, `exception`, `metric`, `state_snapshot`, `custom` |
-| `channel` | str | `None` | Custom channel name |
-| `app` | str | `None` | Application name (default: `"python"`) |
+| `data` | `Any` | required | Any JSON-serializable value. Strings become `{"message": "..."}`. |
+| `severity` | `Literal["trace", "debug", "info", "warn", "error"]` | `"debug"` | Severity level |
+| `kind` | `Literal["log", "query", "http", "exception", "metric", "state_snapshot", "custom"] \| None` | `None` | Observation type |
+| `channel` | `str \| None` | `None` | Custom channel name |
+| `app` | `str \| None` | `None` | Application name (default: `"python"`) |
+
+All parameters except `data` are keyword-only.
 
 ## Logging
 
@@ -185,9 +188,9 @@ Default: `http://127.0.0.1:9077/ingest`
 
 ### Failure behavior
 
-Every call catches all exceptions silently. If the daemon is down, your application runs unaffected. The 2-second `urllib` timeout prevents hanging connections.
+Every send runs in a background thread -- your application never blocks waiting for the daemon. An `atexit` handler flushes pending sends on process exit (3-second timeout per thread). If the daemon is down, threads fail silently and your application runs unaffected.
 
-Zero external dependencies. Uses only `urllib.request`, `json`, `inspect`, and `traceback` from the standard library.
+Zero external dependencies. Uses only `urllib.request`, `json`, `threading`, `sys`, and `traceback` from the standard library.
 
 ## Framework integration
 
@@ -241,6 +244,18 @@ daemonai.log("script finished", app="etl-job")
 
 ## How it works
 
-Each call builds a JSON payload and POSTs it to the daemon's `/ingest` endpoint using `urllib.request`. No requests library needed. The daemon normalizes it into a structured observation with source location, severity, and kind metadata.
+Each call builds a JSON payload and POSTs it to the daemon's `/ingest` endpoint using `urllib.request` in a background thread. No requests library needed. The daemon normalizes it into a structured observation with source location, severity, and kind metadata.
+
+Pending sends are flushed via `atexit` on process exit, so observations aren't lost during short-lived scripts.
 
 AI agents query the daemon through MCP tools. The daemon runs locally. Data stays on your machine.
+
+## Debugging
+
+Set `DAEMONAI_DEBUG=1` to log SDK errors to stderr. Useful when observations aren't arriving:
+
+```bash
+DAEMONAI_DEBUG=1 python app.py
+```
+
+When enabled, failed HTTP requests print `[daemonai] <error message>` to stderr.

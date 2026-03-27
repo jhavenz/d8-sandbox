@@ -35,6 +35,7 @@ dotnet add package DaemonAI
 - [Configuration](#configuration)
 - [Framework integration](#framework-integration)
 - [How it works](#how-it-works)
+- [Debugging](#debugging)
 
 ---
 
@@ -53,9 +54,12 @@ Daemon.Send(new { users_online = 47, cache_hit_rate = 0.92 });
 
 // With metadata
 Daemon.Send(new { latency_p99 = 240 }, severity: "warn", kind: "metric", app: "api");
+
+// With a custom channel
+Daemon.Send(new { event = "deploy", version = "2.4.1" }, kind: "custom", channel: "deploys");
 ```
 
-Source location is captured at compile time -- `[CallerFilePath]`, `[CallerLineNumber]`, `[CallerMemberName]`. No runtime reflection. No stack walk.
+Source location is captured at compile time -- `[CallerFilePath]`, `[CallerLineNumber]`, `[CallerMemberName]`. No runtime reflection. No stack walk. All convenience methods (`Log`, `Warn`, `Error`, `Query`, `Exception`) correctly propagate caller info to `Send()`.
 
 ### Signature
 
@@ -64,6 +68,7 @@ public static void Send(
     object data,
     string severity = "debug",
     string? kind = null,
+    string? channel = null,
     string? app = null,
     [CallerFilePath] string? file = null,
     [CallerLineNumber] int line = 0,
@@ -154,6 +159,12 @@ Daemon.Send(
     new { label = "game_state", players = 12, round = 3 },
     kind: "state_snapshot"
 );
+
+// Custom channel
+Daemon.Send(
+    new { @event = "deploy", version = "2.4.1", environment = "staging" },
+    kind: "custom", channel: "deploys"
+);
 ```
 
 ### Severity levels
@@ -187,6 +198,8 @@ Default: `http://127.0.0.1:9077/ingest`
 ### Failure behavior
 
 `HttpClient.PostAsync` is fire-and-forget (no `await`). If the daemon is down, the task faults silently. The 2-second `HttpClient.Timeout` prevents connection accumulation.
+
+Null values are excluded from JSON serialization (`JsonIgnoreCondition.WhenWritingNull`), keeping payloads clean.
 
 Zero NuGet dependencies beyond the .NET SDK itself. Uses `System.Net.Http` and `System.Text.Json`.
 
@@ -226,3 +239,13 @@ Daemon.Log("script finished", app: "etl-job");
 Each call serializes the payload with `System.Text.Json` and fires an async `HttpClient.PostAsync` to the daemon's `/ingest` endpoint. Source location is injected at compile time by the C# compiler -- no runtime cost.
 
 The daemon normalizes the payload into a structured observation. AI agents query observations through MCP tools. The daemon runs locally. Data stays on your machine.
+
+## Debugging
+
+Set `DAEMONAI_DEBUG=1` to log SDK errors to stderr. Useful when observations aren't arriving:
+
+```bash
+DAEMONAI_DEBUG=1 dotnet run
+```
+
+When enabled, failed HTTP requests print `[daemonai] <error message>` to stderr.
