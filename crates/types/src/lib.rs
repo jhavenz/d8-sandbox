@@ -1,0 +1,323 @@
+use std::collections::HashMap;
+use std::fmt;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use rmcp::schemars;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+// ---------------------------------------------------------------------------
+// Severity
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Severity {
+    Trace,
+    Debug,
+    Info,
+    Warn,
+    Error,
+}
+
+impl Severity {
+    pub fn level(self) -> u8 {
+        match self {
+            Self::Trace => 0,
+            Self::Debug => 1,
+            Self::Info => 2,
+            Self::Warn => 3,
+            Self::Error => 4,
+        }
+    }
+}
+
+impl fmt::Display for Severity {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let s = match self {
+            Self::Trace => "trace",
+            Self::Debug => "debug",
+            Self::Info => "info",
+            Self::Warn => "warn",
+            Self::Error => "error",
+        };
+        f.write_str(s)
+    }
+}
+
+impl std::str::FromStr for Severity {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.to_ascii_lowercase().as_str() {
+            "trace" => Ok(Self::Trace),
+            "debug" => Ok(Self::Debug),
+            "info" => Ok(Self::Info),
+            "warn" => Ok(Self::Warn),
+            "error" => Ok(Self::Error),
+            other => Err(format!("unknown severity: {other}")),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Origin
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", tag = "type")]
+pub enum Origin {
+    Application { name: String },
+    Browser { tab_id: String, url: String },
+}
+
+// ---------------------------------------------------------------------------
+// ObservationKindTag -- enum discriminant without payload
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ObservationKindTag {
+    Log,
+    Query,
+    HttpExchange,
+    Exception,
+    StateSnapshot,
+    Metric,
+    Custom,
+    JsException,
+    Lifecycle,
+}
+
+impl fmt::Display for ObservationKindTag {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let s = match self {
+            Self::Log => "log",
+            Self::Query => "query",
+            Self::HttpExchange => "http_exchange",
+            Self::Exception => "exception",
+            Self::StateSnapshot => "state_snapshot",
+            Self::Metric => "metric",
+            Self::Custom => "custom",
+            Self::JsException => "js_exception",
+            Self::Lifecycle => "lifecycle",
+        };
+        f.write_str(s)
+    }
+}
+
+impl std::str::FromStr for ObservationKindTag {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.to_ascii_lowercase().as_str() {
+            "log" => Ok(Self::Log),
+            "query" => Ok(Self::Query),
+            "http_exchange" => Ok(Self::HttpExchange),
+            "exception" => Ok(Self::Exception),
+            "state_snapshot" => Ok(Self::StateSnapshot),
+            "metric" => Ok(Self::Metric),
+            "custom" => Ok(Self::Custom),
+            "js_exception" => Ok(Self::JsException),
+            "lifecycle" => Ok(Self::Lifecycle),
+            other => Err(format!("unknown observation kind: {other}")),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ObservationKind -- carries the variant-specific payload
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", tag = "type")]
+pub enum ObservationKind {
+    Log,
+    Query {
+        sql: String,
+        duration_ms: f64,
+    },
+    HttpExchange {
+        method: String,
+        url: String,
+        status: Option<u16>,
+        duration_ms: Option<f64>,
+    },
+    Exception {
+        message: String,
+        trace: Option<String>,
+    },
+    StateSnapshot {
+        label: String,
+    },
+    Metric {
+        name: String,
+        value: f64,
+    },
+    Custom {
+        channel: String,
+    },
+    JsException {
+        message: String,
+        line: Option<u32>,
+        column: Option<u32>,
+    },
+    Lifecycle {
+        event_name: String,
+        frame_id: String,
+    },
+}
+
+impl ObservationKind {
+    pub fn tag(&self) -> ObservationKindTag {
+        match self {
+            Self::Log => ObservationKindTag::Log,
+            Self::Query { .. } => ObservationKindTag::Query,
+            Self::HttpExchange { .. } => ObservationKindTag::HttpExchange,
+            Self::Exception { .. } => ObservationKindTag::Exception,
+            Self::StateSnapshot { .. } => ObservationKindTag::StateSnapshot,
+            Self::Metric { .. } => ObservationKindTag::Metric,
+            Self::Custom { .. } => ObservationKindTag::Custom,
+            Self::JsException { .. } => ObservationKindTag::JsException,
+            Self::Lifecycle { .. } => ObservationKindTag::Lifecycle,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SourceLocation
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SourceLocation {
+    pub file: String,
+    pub line: u32,
+    pub function: Option<String>,
+}
+
+// ---------------------------------------------------------------------------
+// Checkpoint -- "I've seen everything up to this sequence number"
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+pub struct Checkpoint(pub u64);
+
+// ---------------------------------------------------------------------------
+// Observation -- the universal currency across all crate boundaries
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Observation {
+    pub id: u64,
+    pub origin: Origin,
+    pub kind: ObservationKind,
+    pub data: serde_json::Value,
+    pub severity: Severity,
+    pub source_location: Option<SourceLocation>,
+    pub timestamp_ns: u64,
+}
+
+impl Observation {
+    /// Build a new observation. `id` starts at 0 (the store assigns the real
+    /// monotonic sequence on insert) and `timestamp_ns` is captured from the
+    /// system clock at call time.
+    pub fn new(
+        origin: Origin,
+        kind: ObservationKind,
+        data: serde_json::Value,
+        severity: Severity,
+        source_location: Option<SourceLocation>,
+    ) -> Self {
+        let timestamp_ns = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock before UNIX epoch")
+            .as_nanos() as u64;
+
+        Self {
+            id: 0,
+            origin,
+            kind,
+            data,
+            severity,
+            source_location,
+            timestamp_ns,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Filter -- agent queries state through this
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OriginPattern {
+    AnyApplication,
+    ApplicationNamed(String),
+    AnyBrowser,
+    BrowserTab(String),
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+pub struct Filter {
+    pub kinds: Option<Vec<ObservationKindTag>>,
+    pub severity_min: Option<Severity>,
+    pub origins: Option<Vec<OriginPattern>>,
+    pub text_match: Option<String>,
+    pub since: Option<Checkpoint>,
+    pub limit: Option<usize>,
+}
+
+// ---------------------------------------------------------------------------
+// Query results
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SliceSummary {
+    pub total: usize,
+    pub counts_by_kind: HashMap<String, usize>,
+    pub counts_by_severity: HashMap<String, usize>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StateSlice {
+    pub observations: Vec<Observation>,
+    pub checkpoint: Checkpoint,
+    pub summary: SliceSummary,
+}
+
+// ---------------------------------------------------------------------------
+// Runtime summary
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HealthStatus {
+    Ok,
+    ErrorsDetected,
+    NoSources,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConnectionKind {
+    Application,
+    Browser,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConnectionInfo {
+    pub id: String,
+    pub kind: ConnectionKind,
+    pub name: String,
+    pub observation_count: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RuntimeSummary {
+    pub observation_count: u64,
+    pub error_count_last_60s: u64,
+    pub active_channels: Vec<String>,
+    pub connections: Vec<ConnectionInfo>,
+    pub health: HealthStatus,
+}

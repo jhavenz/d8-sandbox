@@ -7,12 +7,11 @@
 # Rust
 target/
 **/*.rs.bk
-Cargo.lock
-Cargo.toml
 
 # Python
 dist/
 *.egg-info/
+__pycache__/
 
 # OS
 .DS_Store
@@ -21,10 +20,13 @@ Thumbs.db
 # Logs
 vegacli.log
 
-# Explicitly tracked hidden files
+# Explicitly tracked
 !/.gitignore
 !/sdks/python/.gitignore
 !/sdks/dotnet/.gitignore
-
-# Explicitly tracked markdown files
 !/README.md
+!/CLAUDE.md
+!/Cargo.toml
+!/Cargo.lock
+!/crates/**
+!/sdks/**

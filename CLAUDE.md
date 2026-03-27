@@ -1,0 +1,83 @@
+# DaemonAI
+
+A runtime observation layer for AI coding agents. Gives terminal-based LLMs real-time visibility into running applications and browsers.
+
+## Architecture
+
+Six-crate Rust workspace. See `.aimind/plans/mvp-spec.md` for full specification.
+
+```
+crates/types/    -- shared types (Observation, Filter, Origin), no heavy deps
+crates/store/    -- StateModel trait + rusqlite WAL implementation
+crates/ingest/   -- Axum HTTP POST ingestion endpoint
+crates/chrome/   -- CDP bridge via chromiumoxide (console + network)
+crates/mcp/      -- MCP tool server via rmcp (stdio + HTTP/SSE)
+crates/daemon/   -- binary entrypoint, CLI args, lifecycle management
+```
+
+## Key Context
+
+- **Storage**: rusqlite with WAL mode. ADR: `.aimind/decisions/001-storage-rusqlite.md`
+- **MCP SDK**: rmcp v1.2.0 (official Anthropic). ADR: `.aimind/decisions/002-mcp-rmcp.md`
+- **CDP**: chromiumoxide for connecting to existing Chrome instances
+- **Research**: `.aimind/context/research-2026-03-23.md` has all URLs and code patterns
+
+## Before Working
+
+Read `.aimind/context/` for the most recent session continuation doc. The research context doc has exact API patterns, crate versions, and reference file locations for every dependency.
+
+## Conventions
+
+- `Observation` is the universal type that crosses all crate boundaries
+- All crates depend on `types` for shared types
+- Store is accessed via `Arc<dyn StateModel>` -- never import rusqlite outside `store` crate
+- Logging goes to stderr (stdout reserved for MCP stdio transport)
+- Rust edition 2024
+
+## Build & Run
+
+```bash
+cargo run -p daemon                              # start daemon on :9077
+cargo run -p daemon -- --chrome http://localhost:9222  # with Chrome connection
+cargo test --workspace                           # all tests
+```
+
+## MCP Configuration
+
+Two transport modes. HTTP is recommended for multi-session (multiple AI clients sharing one daemon).
+
+```json
+// HTTP transport (multi-session, daemon must be running)
+{ "type": "http", "url": "http://localhost:9077/mcp" }
+
+// stdio transport (single session, auto-starts daemon)
+{ "type": "stdio", "command": "daemonai", "args": ["serve", "--chrome", "http://localhost:9222"] }
+```
+
+Works with any MCP client: Claude Code, VS Code, Cursor, or custom.
+
+## Logging
+
+File logging is always on for `serve`. Daily rotation, 5 files retained.
+
+```bash
+daemonai logs              # print path to latest log file
+daemonai logs -f           # tail -f the latest log file
+```
+
+Default log dir: `~/Library/Application Support/dev.daemonai.daemonai/logs/` (macOS).
+
+Config file (`[logging]` section):
+- `level`: trace/debug/info/warn/error (default: info)
+- `file`: log directory path (empty = platform default)
+- `stderr`: true/false (default: true)
+- `max_log_files`: number of daily logs to retain (default: 5)
+
+CLI overrides: `--log-dir`, `--log-level`, `--no-stderr`, `-v` (sets debug).
+
+## Skills
+
+When implementing, invoke these skills as needed:
+- `/1st-principles-software-architect-and-rust-engineer` for architectural decisions
+- `/dioxus-multi-binary-server-client-expert` for future dashboard work
+- `/dioxus-ai-browser-frontend` for future agent visualization

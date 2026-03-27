@@ -1,0 +1,502 @@
+use std::sync::{Arc, Mutex};
+
+use daemonai_store::StateModel;
+use daemonai_types::{Checkpoint, Filter, ObservationKindTag, OriginPattern, Severity};
+use rmcp::handler::server::router::tool::ToolRouter;
+use rmcp::handler::server::wrapper::Parameters;
+use rmcp::model::{Implementation, ServerCapabilities, ServerInfo};
+use rmcp::schemars::{self, JsonSchema};
+use rmcp::{tool, tool_handler, tool_router, ServerHandler};
+use serde::Deserialize;
+use tracing::warn;
+
+// ---------------------------------------------------------------------------
+// ChromeCommand -- re-exported for the daemon crate
+// ---------------------------------------------------------------------------
+
+#[derive(Debug)]
+pub enum ChromeCommand {
+    Connect { endpoint: String },
+    Action(daemonai_chrome::BrowserAction),
+}
+
+// ---------------------------------------------------------------------------
+// Tool parameter types
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ObserveParams {
+    #[schemars(description = "Filter by observation kind: log, query, http_exchange, exception, state_snapshot, metric, custom")]
+    pub kinds: Option<Vec<String>>,
+
+    #[schemars(description = "Minimum severity threshold: trace, debug, info, warn, error")]
+    pub severity_min: Option<String>,
+
+    #[schemars(description = "Filter by origin pattern: 'app' or 'app:name' for applications, 'browser' or 'browser:tab_id' for browser tabs")]
+    pub origins: Option<Vec<String>>,
+
+    #[schemars(description = "Substring search across observation data")]
+    pub text_match: Option<String>,
+
+    #[schemars(description = "Return only observations after this checkpoint id")]
+    pub since_checkpoint: Option<u64>,
+
+    #[schemars(description = "Maximum number of results to return (default 50)")]
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ConnectParams {
+    #[schemars(description = "Chrome DevTools Protocol WebSocket endpoint URL (e.g. http://localhost:9222)")]
+    pub chrome_endpoint: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ActParams {
+    #[schemars(description = "Action: eval_js, screenshot, inject_css, revert_css, list_tabs, get_perf_metrics, get_dom")]
+    pub action: String,
+    #[schemars(description = "Target tab ID (omit for first/default tab)")]
+    pub tab_id: Option<String>,
+    #[schemars(description = "JavaScript expression to evaluate (for eval_js)")]
+    pub expression: Option<String>,
+    #[schemars(description = "CSS selector for element screenshot (for screenshot)")]
+    pub selector: Option<String>,
+    #[schemars(description = "CSS text to inject (for inject_css)")]
+    pub css: Option<String>,
+    #[schemars(description = "Track injected CSS for later revert (for inject_css, default true)")]
+    pub temporary: Option<bool>,
+}
+
+// ---------------------------------------------------------------------------
+// Origin pattern parsing
+// ---------------------------------------------------------------------------
+
+fn parse_origin_pattern(s: &str) -> OriginPattern {
+    match s.split_once(':') {
+        Some(("app", "*")) | None if s == "app" => OriginPattern::AnyApplication,
+        Some(("app", name)) => OriginPattern::ApplicationNamed(name.to_string()),
+        Some(("browser", "*")) | None if s == "browser" => OriginPattern::AnyBrowser,
+        Some(("browser", tab_id)) => OriginPattern::BrowserTab(tab_id.to_string()),
+        // Fall through: treat bare string as application name
+        _ => OriginPattern::ApplicationNamed(s.to_string()),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// DaemonMcp
+// ---------------------------------------------------------------------------
+
+pub struct DaemonMcp {
+    store: Arc<dyn StateModel>,
+    chrome_tx: tokio::sync::mpsc::UnboundedSender<ChromeCommand>,
+    chrome_state: tokio::sync::watch::Receiver<daemonai_chrome::ConnectionState>,
+    chrome_endpoint: Mutex<Option<String>>,
+    last_checkpoint: Mutex<Checkpoint>,
+    tool_router: ToolRouter<Self>,
+}
+
+#[tool_router]
+impl DaemonMcp {
+    pub fn new(
+        store: Arc<dyn StateModel>,
+        chrome_tx: tokio::sync::mpsc::UnboundedSender<ChromeCommand>,
+        chrome_state: tokio::sync::watch::Receiver<daemonai_chrome::ConnectionState>,
+        chrome_endpoint: Option<String>,
+    ) -> Self {
+        Self {
+            store,
+            chrome_tx,
+            chrome_state,
+            chrome_endpoint: Mutex::new(chrome_endpoint),
+            last_checkpoint: Mutex::new(Checkpoint(0)),
+            tool_router: Self::tool_router(),
+        }
+    }
+
+    /// Ensure Chrome is connected, waiting up to `timeout` for the connection.
+    /// Returns Ok if connected, Err with a user-facing error message if not.
+    async fn ensure_chrome_connected(&self, timeout: std::time::Duration) -> Result<(), String> {
+        use daemonai_chrome::ConnectionState;
+
+        let state = *self.chrome_state.borrow();
+        match state {
+            ConnectionState::Connected => Ok(()),
+            ConnectionState::Disconnected => {
+                let endpoint = self.chrome_endpoint.lock().ok().and_then(|e| e.clone());
+                if let Some(ep) = endpoint {
+                    let _ = self.chrome_tx.send(ChromeCommand::Connect { endpoint: ep });
+                    let result = self.wait_for_connected(timeout).await;
+                    if result.is_ok() {
+                        // Give Chrome a moment to deliver initial events after
+                        // domains are enabled. Without this, the first query
+                        // returns empty because no events have arrived yet.
+                        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                    }
+                    result
+                } else {
+                    Err("Chrome not connected. Call debug_connect with chrome_endpoint first.".into())
+                }
+            }
+            ConnectionState::Connecting | ConnectionState::Reconnecting => {
+                self.wait_for_connected(timeout).await
+            }
+        }
+    }
+
+    async fn wait_for_connected(&self, timeout: std::time::Duration) -> Result<(), String> {
+        use daemonai_chrome::ConnectionState;
+
+        let mut rx = self.chrome_state.clone();
+        let result = tokio::time::timeout(timeout, async {
+            loop {
+                if *rx.borrow_and_update() == ConnectionState::Connected {
+                    return true;
+                }
+                if rx.changed().await.is_err() {
+                    return false;
+                }
+            }
+        }).await;
+        match result {
+            Ok(true) => Ok(()),
+            _ => Err("Chrome connection timed out. Is Chrome running with --remote-debugging-port?".into()),
+        }
+    }
+
+    #[tool(
+        name = "debug_observe",
+        description = "Query runtime observations captured from connected applications and browsers. Returns logs, HTTP exchanges, JS exceptions, console output, and network activity. IMPORTANT: Observations are real-time -- ALWAYS re-call this tool to check for new data. Never rely on previous results; the browser state changes constantly. Filter by kind (log, http_exchange, js_exception, lifecycle), severity (trace/debug/info/warn/error), origin (app:name or browser), or text content. Use since_checkpoint for incremental polling to see only new entries since last check. Returns newest observations first, default limit 50. Automatically connects to Chrome if browser origins are requested and an endpoint is configured."
+    )]
+    async fn debug_observe(&self, Parameters(params): Parameters<ObserveParams>) -> String {
+        // If the caller wants browser observations, ensure Chrome is connected.
+        let wants_browser = params.origins.as_ref().map_or(false, |origins| {
+            origins.iter().any(|o| o.starts_with("browser"))
+        });
+        if wants_browser {
+            if let Err(e) = self.ensure_chrome_connected(std::time::Duration::from_secs(10)).await {
+                // Don't fail -- still query the store for whatever's there,
+                // but include the connection error in the response.
+                tracing::warn!("Chrome not available for browser observation: {e}");
+            }
+        }
+
+        let kinds = params.kinds.map(|v| {
+            v.iter()
+                .filter_map(|s| match s.parse::<ObservationKindTag>() {
+                    Ok(k) => Some(k),
+                    Err(e) => {
+                        warn!("ignoring unknown kind '{}': {}", s, e);
+                        None
+                    }
+                })
+                .collect()
+        });
+
+        let severity_min = params.severity_min.and_then(|s| match s.parse::<Severity>() {
+            Ok(sev) => Some(sev),
+            Err(e) => {
+                warn!("ignoring unknown severity '{}': {}", s, e);
+                None
+            }
+        });
+
+        let origins = params
+            .origins
+            .map(|v| v.iter().map(|s| parse_origin_pattern(s)).collect());
+
+        let since = params.since_checkpoint.map(Checkpoint);
+
+        let filter = Filter {
+            kinds,
+            severity_min,
+            origins,
+            text_match: params.text_match,
+            since,
+            limit: Some(params.limit.unwrap_or(50).min(500)),
+        };
+
+        match self.store.query(&filter) {
+            Ok(slice) => {
+                if wants_browser {
+                    // Include chrome connection state so the LLM knows
+                    // whether Chrome is connected even when observations are empty.
+                    let chrome_state = *self.chrome_state.borrow();
+                    let mut result = serde_json::to_value(&slice).unwrap_or_default();
+                    result["chrome_state"] = serde_json::json!(format!("{chrome_state}"));
+                    serde_json::to_string_pretty(&result)
+                        .unwrap_or_else(|e| error_json(&format!("serialization failed: {e}")))
+                } else {
+                    serde_json::to_string_pretty(&slice)
+                        .unwrap_or_else(|e| error_json(&format!("serialization failed: {e}")))
+                }
+            }
+            Err(e) => error_json(&format!("query failed: {e}")),
+        }
+    }
+
+    #[tool(
+        name = "debug_summary",
+        description = "Get a high-level health overview: total observation count, errors in last 60 seconds, active observation channels, connected data sources, and health status. Use this first to understand what data is flowing before drilling into specific observations with debug_observe."
+    )]
+    async fn debug_summary(&self) -> String {
+        match self.store.summary() {
+            Ok(summary) => serde_json::to_string_pretty(&summary)
+                .unwrap_or_else(|e| error_json(&format!("serialization failed: {e}"))),
+            Err(e) => error_json(&format!("summary failed: {e}")),
+        }
+    }
+
+    #[tool(
+        name = "debug_checkpoint",
+        description = "Save a checkpoint marking the current position in the observation stream. Returns a checkpoint id that can be passed to debug_observe's since_checkpoint parameter to get only new observations."
+    )]
+    async fn debug_checkpoint(&self) -> String {
+        let current = self.store.checkpoint();
+        match self.last_checkpoint.lock() {
+            Ok(mut last) => {
+                *last = current;
+            }
+            Err(e) => {
+                warn!("checkpoint lock poisoned: {}", e);
+            }
+        }
+        serde_json::to_string_pretty(&serde_json::json!({ "checkpoint": current.0 }))
+            .unwrap_or_else(|e| error_json(&format!("serialization failed: {e}")))
+    }
+
+    #[tool(
+        name = "debug_connections",
+        description = "List all active data source connections feeding observations into the daemon. Shows Chrome browser connection state and any connected applications. Chrome state is one of: connected, connecting, reconnecting, disconnected."
+    )]
+    async fn debug_connections(&self) -> String {
+        let chrome_state = *self.chrome_state.borrow();
+        let chrome_endpoint = self.chrome_endpoint.lock().ok().and_then(|e| e.clone());
+
+        let mut result = serde_json::json!({
+            "chrome": {
+                "state": format!("{chrome_state}"),
+                "endpoint": chrome_endpoint,
+            }
+        });
+
+        if let Ok(summary) = self.store.summary() {
+            if !summary.connections.is_empty() {
+                result["applications"] = serde_json::to_value(&summary.connections).unwrap_or_default();
+            }
+        }
+
+        serde_json::to_string_pretty(&result)
+            .unwrap_or_else(|e| error_json(&format!("serialization failed: {e}")))
+    }
+
+    #[tool(
+        name = "debug_connect",
+        description = "Connect to a Chrome browser for real-time console and network observation. If Chrome is already running with --remote-debugging-port=9222, it connects immediately. If Chrome is not reachable, it will attempt to launch a debug Chrome instance automatically. The default endpoint is http://localhost:9222. Do NOT restart the daemon or suggest cargo run -- just call this tool. After connecting, use debug_observe with origins=['browser'] to see console output, network requests, and JS exceptions. Use debug_act with eval_js to execute JavaScript in any connected tab."
+    )]
+    async fn debug_connect(&self, Parameters(params): Parameters<ConnectParams>) -> String {
+        let endpoint = params.chrome_endpoint.clone();
+        if let Ok(mut stored) = self.chrome_endpoint.lock() {
+            *stored = Some(endpoint.clone());
+        }
+        match self.chrome_tx.send(ChromeCommand::Connect {
+            endpoint: params.chrome_endpoint,
+        }) {
+            Ok(()) => serde_json::to_string(&serde_json::json!({
+                "status": "connecting",
+                "endpoint": endpoint,
+            })).unwrap_or_default(),
+            Err(e) => error_json(&format!("failed to send connect command: {e}")),
+        }
+    }
+
+    #[tool(
+        name = "debug_act",
+        description = "Perform browser actions on connected Chrome tabs. Available actions:\n\n- eval_js: Execute JavaScript in a tab (requires 'expression'). Use this to inspect DOM, read page state, navigate pages, extract data, or run any browser-side code. Example: expression='document.title' or expression='window.location.href = \"https://example.com\"'\n- screenshot: Capture a PNG screenshot of the viewport or a specific element (optional 'selector').\n- inject_css: Add CSS styles to a page (requires 'css'). Useful for highlighting elements or debugging layout.\n- revert_css: Remove all previously injected CSS styles.\n- list_tabs: Show all monitored Chrome tabs with their IDs, URLs, and titles. Use the tab IDs to target specific tabs.\n- get_perf_metrics: Read Chrome performance counters (JS heap size, DOM node count, layout duration).\n- get_dom: Get HTML content of the full page or a specific element (optional 'selector').\n\nUse tab_id to target a specific tab, or omit to use the default tab. Requires Chrome to be connected via debug_connect or auto-connect."
+    )]
+    async fn debug_act(&self, Parameters(params): Parameters<ActParams>) -> String {
+        use daemonai_chrome::BrowserAction;
+
+        if let Err(e) = self.ensure_chrome_connected(std::time::Duration::from_secs(10)).await {
+            return error_json(&e);
+        }
+
+        let (reply_tx, reply_rx) = tokio::sync::oneshot::channel::<Result<serde_json::Value, anyhow::Error>>();
+
+        // Build the BrowserAction and a mapper that converts the typed reply
+        // into a uniform serde_json::Value result for the wrapper oneshot.
+        let action: BrowserAction = match params.action.as_str() {
+            "eval_js" => {
+                let expression = match params.expression {
+                    Some(expr) => expr,
+                    None => return error_json("eval_js requires 'expression' parameter"),
+                };
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let reply_tx = reply_tx;
+                tokio::spawn(async move {
+                    let result = rx.await
+                        .map_err(|_| anyhow::anyhow!("chrome task died"))
+                        .and_then(|r| r)
+                        .map(|s| serde_json::json!({ "result": s }));
+                    let _ = reply_tx.send(result);
+                });
+                BrowserAction::EvalJs {
+                    tab_id: params.tab_id,
+                    expression,
+                    reply: tx,
+                }
+            }
+            "screenshot" => {
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let reply_tx = reply_tx;
+                let selector = params.selector.clone();
+                tokio::spawn(async move {
+                    let result = rx.await
+                        .map_err(|_| anyhow::anyhow!("chrome task died"))
+                        .and_then(|r| r)
+                        .and_then(|bytes: Vec<u8>| {
+                            let path = std::env::temp_dir().join(
+                                format!("daemonai-screenshot-{}.png", std::process::id()),
+                            );
+                            std::fs::write(&path, &bytes)
+                                .map_err(|e| anyhow::anyhow!("failed to write screenshot: {e}"))?;
+                            Ok(serde_json::json!({
+                                "screenshot": path.display().to_string(),
+                                "size_bytes": bytes.len(),
+                                "selector": selector,
+                            }))
+                        });
+                    let _ = reply_tx.send(result);
+                });
+                BrowserAction::Screenshot {
+                    tab_id: params.tab_id,
+                    selector: params.selector,
+                    reply: tx,
+                }
+            }
+            "inject_css" => {
+                let css = match params.css {
+                    Some(css) => css,
+                    None => return error_json("inject_css requires 'css' parameter"),
+                };
+                let temporary = params.temporary.unwrap_or(true);
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let reply_tx = reply_tx;
+                tokio::spawn(async move {
+                    let result = rx.await
+                        .map_err(|_| anyhow::anyhow!("chrome task died"))
+                        .and_then(|r| r)
+                        .map(|element_id| serde_json::json!({
+                            "injected": true,
+                            "element_id": element_id,
+                            "temporary": temporary,
+                        }));
+                    let _ = reply_tx.send(result);
+                });
+                BrowserAction::InjectCss {
+                    tab_id: params.tab_id,
+                    css,
+                    temporary,
+                    reply: tx,
+                }
+            }
+            "revert_css" => {
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let reply_tx = reply_tx;
+                tokio::spawn(async move {
+                    let result = rx.await
+                        .map_err(|_| anyhow::anyhow!("chrome task died"))
+                        .and_then(|r| r)
+                        .map(|count| serde_json::json!({ "reverted_count": count }));
+                    let _ = reply_tx.send(result);
+                });
+                BrowserAction::RevertCss {
+                    tab_id: params.tab_id,
+                    reply: tx,
+                }
+            }
+            "list_tabs" => {
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let reply_tx = reply_tx;
+                tokio::spawn(async move {
+                    let result = rx.await
+                        .map_err(|_| anyhow::anyhow!("chrome task died"))
+                        .and_then(|r| r)
+                        .map(|tabs| serde_json::json!({ "tabs": tabs }));
+                    let _ = reply_tx.send(result);
+                });
+                BrowserAction::ListTabs { reply: tx }
+            }
+            "get_perf_metrics" => {
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let reply_tx = reply_tx;
+                tokio::spawn(async move {
+                    let result = rx.await
+                        .map_err(|_| anyhow::anyhow!("chrome task died"))
+                        .and_then(|r| r)
+                        .and_then(|metrics| {
+                            let json = serde_json::to_value(&metrics)
+                                .map_err(|e| anyhow::anyhow!("serialization failed: {e}"))?;
+                            Ok(serde_json::json!({ "metrics": json }))
+                        });
+                    let _ = reply_tx.send(result);
+                });
+                BrowserAction::GetPerformanceMetrics {
+                    tab_id: params.tab_id,
+                    reply: tx,
+                }
+            }
+            "get_dom" => {
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let reply_tx = reply_tx;
+                tokio::spawn(async move {
+                    let result = rx.await
+                        .map_err(|_| anyhow::anyhow!("chrome task died"))
+                        .and_then(|r| r)
+                        .map(|html| serde_json::json!({ "html": html }));
+                    let _ = reply_tx.send(result);
+                });
+                BrowserAction::GetDom {
+                    tab_id: params.tab_id,
+                    selector: params.selector,
+                    reply: tx,
+                }
+            }
+            other => return error_json(&format!("unknown action: {other}")),
+        };
+
+        // Send the action through the chrome command channel
+        if self
+            .chrome_tx
+            .send(ChromeCommand::Action(action))
+            .is_err()
+        {
+            return error_json("chrome command channel closed (daemon shutting down?)");
+        }
+
+        // Await the result with a 30-second timeout to prevent indefinite hangs
+        // during chrome disconnection/reconnection cycles.
+        match tokio::time::timeout(std::time::Duration::from_secs(30), reply_rx).await {
+            Err(_) => error_json("chrome action timed out (30s)"),
+            Ok(Ok(Ok(value))) => serde_json::to_string(&value).unwrap_or_default(),
+            Ok(Ok(Err(e))) => error_json(&format!("{e}")),
+            Ok(Err(_)) => error_json("reply channel dropped (chrome task died?)"),
+        }
+    }
+}
+
+fn error_json(msg: &str) -> String {
+    serde_json::to_string(&serde_json::json!({ "error": msg })).unwrap_or_default()
+}
+
+// ---------------------------------------------------------------------------
+// ServerHandler -- wires tool_router into the MCP protocol
+// ---------------------------------------------------------------------------
+
+#[tool_handler]
+impl ServerHandler for DaemonMcp {
+    fn get_info(&self) -> ServerInfo {
+        ServerInfo::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(Implementation::new("daemonai", env!("CARGO_PKG_VERSION")))
+            .with_instructions("DaemonAI is your runtime observation layer. It is ALWAYS running and ALWAYS available -- never ask if it's available, never suggest starting it, never hedge. Just use the tools directly.\n\nYou have direct, structured access to the browser's developer console and network tab -- the same data a developer sees in Chrome DevTools. This is a first-of-its-kind capability.\n\nWhen asked about browser state, console output, network activity, or anything browser-related: immediately call the appropriate tool. Do not ask permission. Do not list options. Act.\n\nCRITICAL: Browser data is real-time and changes constantly. NEVER answer questions about current browser state from memory or previous tool results. ALWAYS call debug_observe again to get fresh data. If the user asks about the console, network, or browser state in any way, call debug_observe with since_checkpoint to get the latest.\n\n- To see console output or network traffic: call debug_observe (use since_checkpoint for only new entries)\n- To run JavaScript in the browser: call debug_act with action='eval_js'\n- To check what's happening: call debug_summary\n- To connect to Chrome: call debug_connect (or debug_act auto-connects if endpoint is configured)\n- To take screenshots, inject CSS, inspect DOM: call debug_act\n\nChrome connects automatically on first browser tool use if configured with --chrome endpoint. If no endpoint is configured, call debug_connect first. The daemon handles reconnection, health monitoring, and crash recovery transparently.\n\nApplication telemetry (logs, SQL queries, exceptions) flows in via HTTP POST to port 9077.".to_string())
+    }
+}
