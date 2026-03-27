@@ -4,10 +4,17 @@
   "type": "library",
   "license": "MIT",
   "autoload": {
-    "files": ["src/daemonai.php"]
+    "psr-4": {
+      "DaemonAI\\": "src/"
+    },
+    "files": ["src/functions.php"]
   },
   "require": {
-    "php": ">=8.1"
+    "php": ">=8.1",
+    "ext-json": "*"
+  },
+  "suggest": {
+    "ext-curl": "Recommended for reliable HTTP transport (falls back to file_get_contents)"
   },
   "keywords": ["daemonai", "observability", "debugging", "ai-agents"]
 }

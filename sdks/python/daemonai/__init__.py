@@ -1,50 +1,76 @@
-import inspect
+import atexit
 import json
 import os
+import sys
+import threading
 import traceback
 import urllib.request
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 DAEMONAI_URL = os.environ.get("DAEMONAI_URL", "http://127.0.0.1:9077/ingest")
+_DEBUG = bool(os.environ.get("DAEMONAI_DEBUG"))
+_pending: list[threading.Thread] = []
+
+
+def _flush() -> None:
+    """Join all pending send threads on process exit."""
+    for t in _pending:
+        t.join(timeout=3)
+    _pending.clear()
+
+
+atexit.register(_flush)
+
+
+def _post(body: dict[str, Any]) -> None:
+    """Fire-and-forget HTTP POST in a background thread. Flushed on exit."""
+    def _do_post() -> None:
+        try:
+            req = urllib.request.Request(
+                DAEMONAI_URL,
+                data=json.dumps(body).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            urllib.request.urlopen(req, timeout=2)
+        except Exception as exc:
+            if _DEBUG:
+                print(f"[daemonai] {exc}", file=sys.stderr)
+
+    t = threading.Thread(target=_do_post, daemon=True)
+    _pending.append(t)
+    t.start()
 
 
 def send(
     data: Any,
     *,
-    severity: str = "debug",
-    kind: Optional[str] = None,
+    severity: Literal["trace", "debug", "info", "warn", "error"] = "debug",
+    kind: Optional[Literal["log", "query", "http", "exception", "metric", "state_snapshot", "custom"]] = None,
     channel: Optional[str] = None,
     app: Optional[str] = None,
 ) -> None:
-    frame = inspect.stack()[1]
+    frame = sys._getframe(1)
 
     body: dict[str, Any] = {
         "data": {"message": data} if isinstance(data, str) else data,
         "severity": severity,
         "app": app or "python",
-        "file": frame.filename,
-        "line": frame.lineno,
+        "file": frame.f_code.co_filename,
+        "line": frame.f_lineno,
     }
-    if frame.function != "<module>":
-        body["function"] = frame.function
+    func_name = frame.f_code.co_name
+    if func_name != "<module>":
+        body["function"] = func_name
     if kind:
         body["kind"] = kind
     if channel:
         body["channel"] = channel
 
-    try:
-        req = urllib.request.Request(
-            DAEMONAI_URL,
-            data=json.dumps(body).encode(),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        urllib.request.urlopen(req, timeout=2)
-    except Exception:
-        pass
+    _post(body)
 
 
-def log(message: str, severity: str = "info", **kwargs: Any) -> None:
+def log(message: str, severity: Literal["trace", "debug", "info", "warn", "error"] = "info", **kwargs: Any) -> None:
     send({"message": message}, severity=severity, **kwargs)
 
 

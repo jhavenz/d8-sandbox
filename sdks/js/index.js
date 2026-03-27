@@ -29,7 +29,11 @@ function daemonai(data, opts = {}) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(2000),
-  }).catch(() => {});
+  }).catch((err) => {
+    if (process.env.DAEMONAI_DEBUG) {
+      console.error("[daemonai]", err.message || err);
+    }
+  });
 }
 
 daemonai.log = (msg, opts) => daemonai({ message: msg }, { severity: "info", ...opts });

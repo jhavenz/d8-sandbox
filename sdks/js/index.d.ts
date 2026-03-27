@@ -16,4 +16,3 @@ declare namespace daemonai {
 }
 
 export = daemonai;
-export default daemonai;
