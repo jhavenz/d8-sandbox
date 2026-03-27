@@ -13,6 +13,13 @@ dist/
 *.egg-info/
 __pycache__/
 
+# SDK build artifacts
+sdks/rust/target/
+sdks/python/dist/
+sdks/dotnet/bin/
+sdks/dotnet/obj/
+sdks/js/node_modules/
+
 # OS
 .DS_Store
 Thumbs.db
