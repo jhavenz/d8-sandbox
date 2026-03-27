@@ -1,5 +1,6 @@
 mod client;
 mod config;
+mod license;
 mod service;
 
 use std::sync::Arc;
@@ -232,6 +233,16 @@ fn init_tracing(verbose: bool, logging: &config::LoggingConfig) -> LogGuard {
 // ---------------------------------------------------------------------------
 
 async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
+    // License check -- must pass before anything else starts
+    let config_dir = config::config_dir();
+    match license::check(&config_dir)? {
+        license::LicenseStatus::Valid => {}
+        license::LicenseStatus::GracePeriod { .. } => {}
+        license::LicenseStatus::ReadOnly { days_past } => {
+            tracing::warn!("License expired {days_past} days ago -- read-only mode");
+        }
+    }
+
     // Config: figment layers (defaults < file < env), then CLI overrides
     let mut cfg = config::load(config_path.as_deref())
         .context("failed to load configuration")?;

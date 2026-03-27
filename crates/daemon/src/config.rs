@@ -337,6 +337,12 @@ pub fn resolve_log_dir(config_path: &str) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("logs"))
 }
 
+pub fn config_dir() -> PathBuf {
+    directories::ProjectDirs::from("dev", "daemonai", "daemonai")
+        .map(|d| d.config_dir().to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
 /// Resolve the Unix socket path. If empty, default to /tmp/daemonai.sock.
 pub fn resolve_unix_socket_path(config_path: &str) -> PathBuf {
     if !config_path.is_empty() {

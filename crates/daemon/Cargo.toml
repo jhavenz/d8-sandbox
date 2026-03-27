@@ -35,6 +35,14 @@ clap_complete.workspace = true
 owo-colors.workspace = true
 comfy-table.workspace = true
 toml.workspace = true
+ed25519-dalek.workspace = true
+sha2.workspace = true
+base64.workspace = true
+ureq.workspace = true
+
+[features]
+default = []
+dev = []
 
 [dev-dependencies]
 tempfile = "3"
