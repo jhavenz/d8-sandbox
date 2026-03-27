@@ -1,0 +1,15 @@
+{
+  "name": "daemonai",
+  "version": "0.1.0",
+  "description": "DaemonAI SDK for Node.js/TypeScript -- send runtime observations to the daemon",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "license": "MIT",
+  "keywords": ["daemonai", "observability", "debugging", "ai-agents", "mcp"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jhavens/daemonai",
+    "directory": "sdks/js"
+  },
+  "files": ["index.js", "index.d.ts"]
+}

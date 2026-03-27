@@ -1,0 +1,13 @@
+{
+  "name": "daemonai/sdk",
+  "description": "DaemonAI SDK for PHP -- send runtime observations to the daemon",
+  "type": "library",
+  "license": "MIT",
+  "autoload": {
+    "files": ["src/daemonai.php"]
+  },
+  "require": {
+    "php": ">=8.1"
+  },
+  "keywords": ["daemonai", "observability", "debugging", "ai-agents"]
+}

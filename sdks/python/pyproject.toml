@@ -1,0 +1,14 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "daemonai"
+version = "0.1.0"
+description = "DaemonAI SDK for Python -- send runtime observations to the daemon"
+license = "MIT"
+requires-python = ">=3.9"
+keywords = ["daemonai", "observability", "debugging", "ai-agents"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["daemonai"]
