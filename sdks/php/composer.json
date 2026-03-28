@@ -14,7 +14,8 @@
     "ext-json": "*"
   },
   "suggest": {
-    "ext-curl": "Recommended for reliable HTTP transport (falls back to file_get_contents)"
+    "ext-curl": "Recommended for reliable HTTP transport (falls back to file_get_contents)",
+    "ext-sockets": "Required for UDP fire-and-forget sending via sendUdp()"
   },
   "keywords": ["daemonai", "observability", "debugging", "ai-agents"]
 }
