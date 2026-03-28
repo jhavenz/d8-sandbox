@@ -622,6 +622,7 @@ dependencies = [
  "clap",
  "clap_complete",
  "comfy-table",
+ "daemonai-adb",
  "daemonai-api",
  "daemonai-chrome",
  "daemonai-ingest",
@@ -648,6 +649,19 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "ureq",
+]
+
+[[package]]
+name = "daemonai-adb"
+version = "0.1.0"
+dependencies = [
+ "adb_client",
+ "anyhow",
+ "daemonai-types",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]
@@ -3572,7 +3586,8 @@ checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 name = "vda-probe"
 version = "0.1.0"
 dependencies = [
- "adb_client",
+ "daemonai-adb",
+ "tokio",
 ]
 
 [[package]]

@@ -745,6 +745,7 @@ fn print_connections_table(connections: &[ConnectionInfo]) {
         let kind_str = match conn.kind {
             daemonai_types::ConnectionKind::Application => "application",
             daemonai_types::ConnectionKind::Browser => "browser",
+            daemonai_types::ConnectionKind::Device => "device",
         };
         table.add_row(vec![
             Cell::new(&conn.id),
@@ -787,6 +788,7 @@ fn format_origin(o: &Origin) -> String {
     match o {
         Origin::Application { name } => format!("app:{name}"),
         Origin::Browser { url, .. } => format!("browser:{url}"),
+        Origin::Device { serial, .. } => format!("device:{serial}"),
     }
 }
 

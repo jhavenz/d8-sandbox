@@ -69,6 +69,15 @@ impl std::str::FromStr for Severity {
 pub enum Origin {
     Application { name: String },
     Browser { tab_id: String, url: String },
+    Device { serial: String, platform: DevicePlatform },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum DevicePlatform {
+    #[default]
+    Android,
+    Vega,
 }
 
 // ---------------------------------------------------------------------------
@@ -256,6 +265,8 @@ pub enum OriginPattern {
     ApplicationNamed(String),
     AnyBrowser,
     BrowserTab(String),
+    AnyDevice,
+    DeviceSerial(String),
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
@@ -303,6 +314,7 @@ pub enum HealthStatus {
 pub enum ConnectionKind {
     Application,
     Browser,
+    Device,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

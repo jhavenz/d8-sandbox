@@ -93,6 +93,10 @@ impl StateModel for MemoryStore {
                     OriginPattern::BrowserTab(tab_id) => {
                         matches!(&o.origin, Origin::Browser { tab_id: t, .. } if t == tab_id)
                     }
+                    OriginPattern::AnyDevice => matches!(o.origin, Origin::Device { .. }),
+                    OriginPattern::DeviceSerial(serial) => {
+                        matches!(&o.origin, Origin::Device { serial: s, .. } if s == serial)
+                    }
                 })
             });
         }

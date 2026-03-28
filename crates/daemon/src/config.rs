@@ -20,6 +20,8 @@ pub struct Config {
     #[serde(default)]
     pub mcp: McpConfig,
     #[serde(default)]
+    pub adb: AdbConfig,
+    #[serde(default)]
     pub ingestion: IngestionConfig,
     #[serde(default)]
     pub logging: LoggingConfig,
@@ -98,6 +100,16 @@ pub struct UnixConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdbConfig {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default = "default_adb_server")]
+    pub server_addr: String,
+    #[serde(default = "default_adb_scan_interval")]
+    pub scan_interval_secs: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LoggingConfig {
     #[serde(default = "default_log_level")]
     pub level: String,
@@ -150,6 +162,12 @@ fn default_udp_bind() -> String {
 fn default_max_packet() -> usize {
     65536
 }
+fn default_adb_server() -> String {
+    "127.0.0.1:5037".into()
+}
+fn default_adb_scan_interval() -> u64 {
+    10
+}
 fn default_log_level() -> String {
     "info".into()
 }
@@ -169,8 +187,19 @@ impl Default for Config {
             storage: StorageConfig::default(),
             chrome: ChromeConfig::default(),
             mcp: McpConfig::default(),
+            adb: AdbConfig::default(),
             ingestion: IngestionConfig::default(),
             logging: LoggingConfig::default(),
+        }
+    }
+}
+
+impl Default for AdbConfig {
+    fn default() -> Self {
+        Self {
+            enabled: default_true(),
+            server_addr: default_adb_server(),
+            scan_interval_secs: default_adb_scan_interval(),
         }
     }
 }

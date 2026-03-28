@@ -5,6 +5,7 @@ members = [
     "crates/ingest",
     "crates/api",
     "crates/chrome",
+    "crates/adb",
     "crates/mcp",
     "crates/daemon",
     "tools/vda-probe",
@@ -24,6 +25,7 @@ daemonai-store = { path = "crates/store" }
 daemonai-ingest = { path = "crates/ingest" }
 daemonai-chrome = { path = "crates/chrome" }
 daemonai-mcp = { path = "crates/mcp" }
+daemonai-adb = { path = "crates/adb" }
 daemonai-api = { path = "crates/api" }
 
 # Serialization

@@ -13,6 +13,7 @@ daemonai-types.workspace = true
 daemonai-store.workspace = true
 daemonai-ingest.workspace = true
 daemonai-chrome.workspace = true
+daemonai-adb.workspace = true
 daemonai-mcp.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true

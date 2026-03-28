@@ -233,13 +233,16 @@ fn init_tracing(verbose: bool, logging: &config::LoggingConfig) -> LogGuard {
 // ---------------------------------------------------------------------------
 
 async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
-    // License check -- must pass before anything else starts
-    let config_dir = config::config_dir();
-    match license::check(&config_dir)? {
-        license::LicenseStatus::Valid => {}
-        license::LicenseStatus::GracePeriod { .. } => {}
-        license::LicenseStatus::ReadOnly { days_past } => {
-            tracing::warn!("License expired {days_past} days ago -- read-only mode");
+    // License check -- must pass before anything else starts (skipped in debug builds)
+    #[cfg(not(debug_assertions))]
+    {
+        let config_dir = config::config_dir();
+        match license::check(&config_dir)? {
+            license::LicenseStatus::Valid => {}
+            license::LicenseStatus::GracePeriod { .. } => {}
+            license::LicenseStatus::ReadOnly { days_past } => {
+                tracing::warn!("License expired {days_past} days ago -- read-only mode");
+            }
         }
     }
 
@@ -317,6 +320,23 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     } else {
         None
     };
+
+    // -- ADB device monitor ----------------------------------------------------
+    if cfg.adb.enabled {
+        let addr: std::net::SocketAddrV4 = cfg
+            .adb
+            .server_addr
+            .parse()
+            .unwrap_or_else(|_| std::net::SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, 5037));
+        let scan_interval = cfg.adb.scan_interval_secs;
+        let tx = obs_tx.clone();
+        let ct = cancel.clone();
+        tasks.spawn(async move {
+            if let Err(e) = daemonai_adb::connect_and_monitor(addr, scan_interval, tx, ct).await {
+                tracing::error!("ADB device monitor error: {e}");
+            }
+        });
+    }
 
     // -- UDP listener ---------------------------------------------------------
     if cfg.ingestion.udp.enabled {

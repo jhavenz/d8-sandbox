@@ -226,6 +226,15 @@ impl StateModel for SqliteStore {
                             tab_id.replace('"', "")
                         ));
                     }
+                    OriginPattern::AnyDevice => {
+                        origin_clauses.push("origin_json LIKE '%\"type\":\"device\"%'".to_string());
+                    }
+                    OriginPattern::DeviceSerial(serial) => {
+                        origin_clauses.push(format!(
+                            "origin_json LIKE '%\"serial\":\"{}\"%'",
+                            serial.replace('"', "")
+                        ));
+                    }
                 }
             }
             if !origin_clauses.is_empty() {

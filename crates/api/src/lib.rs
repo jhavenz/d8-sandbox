@@ -82,6 +82,8 @@ fn parse_origin_pattern(s: &str) -> OriginPattern {
         Some(("app", name)) => OriginPattern::ApplicationNamed(name.to_string()),
         Some(("browser", "*")) | None if s == "browser" => OriginPattern::AnyBrowser,
         Some(("browser", tab_id)) => OriginPattern::BrowserTab(tab_id.to_string()),
+        Some(("device", "*")) | None if s == "device" => OriginPattern::AnyDevice,
+        Some(("device", serial)) => OriginPattern::DeviceSerial(serial.to_string()),
         _ => OriginPattern::ApplicationNamed(s.to_string()),
     }
 }
