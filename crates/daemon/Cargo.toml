@@ -1,8 +1,13 @@
 [package]
-name = "daemon"
+name = "daemonai"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [[bin]]
 name = "daemonai"

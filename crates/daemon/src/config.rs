@@ -43,22 +43,14 @@ pub struct StorageConfig {
     /// Retention period for observations. Supports "30s", "5m", "1h", "24h".
     #[serde(default = "default_retention")]
     pub retention: String,
-    #[serde(default = "default_max_batch")]
-    pub max_batch_size: usize,
-    #[serde(default = "default_flush_interval")]
-    pub flush_interval_ms: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChromeConfig {
     #[serde(default)]
     pub auto_connect: bool,
-    #[serde(default)]
-    pub auto_launch: bool,
     #[serde(default = "default_chrome_endpoint")]
     pub endpoint: String,
-    #[serde(default)]
-    pub user_data_dir: String,
     #[serde(default = "default_reconnect_interval")]
     pub reconnect_interval_secs: u64,
     #[serde(default = "default_max_reconnect")]
@@ -137,12 +129,6 @@ fn default_host() -> String {
 }
 fn default_retention() -> String {
     "1h".into()
-}
-fn default_max_batch() -> usize {
-    500
-}
-fn default_flush_interval() -> u64 {
-    100
 }
 fn default_chrome_endpoint() -> String {
     "http://localhost:9222".into()
@@ -257,8 +243,6 @@ impl Default for StorageConfig {
         Self {
             path: String::new(),
             retention: default_retention(),
-            max_batch_size: default_max_batch(),
-            flush_interval_ms: default_flush_interval(),
         }
     }
 }
@@ -267,9 +251,7 @@ impl Default for ChromeConfig {
     fn default() -> Self {
         Self {
             auto_connect: false,
-            auto_launch: false,
             endpoint: default_chrome_endpoint(),
-            user_data_dir: String::new(),
             reconnect_interval_secs: default_reconnect_interval(),
             max_reconnect_interval_secs: default_max_reconnect(),
         }

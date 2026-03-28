@@ -110,8 +110,6 @@ fn install_launchd(binary: &str) -> Result<()> {
     <array>
         <string>{binary}</string>
         <string>serve</string>
-        <string>--chrome</string>
-        <string>http://localhost:9222</string>
     </array>
     <key>RunAtLoad</key>
     <true/>
@@ -214,7 +212,7 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart={binary} serve --chrome http://localhost:9222
+ExecStart={binary} serve
 Restart=always
 RestartSec=5
 Environment=PATH=/usr/local/bin:/usr/bin:/bin:{cargo_bin}

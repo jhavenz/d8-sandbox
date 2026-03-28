@@ -67,6 +67,8 @@ enum Commands {
     Install,
     /// Remove daemonai system service
     Uninstall,
+    /// Transfer your license to this machine
+    Activate,
 }
 
 #[derive(clap::Args)]
@@ -157,6 +159,11 @@ async fn main() -> Result<()> {
         Commands::Completions { shell } => cmd_completions(shell),
         Commands::Install => service::cmd_install(),
         Commands::Uninstall => service::cmd_uninstall(),
+        Commands::Activate => {
+            eprintln!("License activation is not yet available.");
+            eprintln!("Contact support@havy.tech for license transfers.");
+            std::process::exit(1);
+        }
     }
 }
 
@@ -436,9 +443,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         .nest_service("/mcp", mcp_http);
 
     let bind_addr = format!("{}:{}", cfg.server.host, cfg.server.port);
-    let listener = tokio::net::TcpListener::bind(&bind_addr)
-        .await
-        .with_context(|| format!("binding to {bind_addr}"))?;
+    let listener = bind_with_retry(&bind_addr, cfg.server.port).await?;
 
     let mut transports = vec!["http"];
     if cfg.ingestion.udp.enabled { transports.push("udp"); }
@@ -567,6 +572,54 @@ fn cmd_completions(shell: clap_complete::aot::Shell) -> Result<()> {
         &mut std::io::stdout(),
     );
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Port binding with retry
+// ---------------------------------------------------------------------------
+
+async fn bind_with_retry(addr: &str, port: u16) -> Result<tokio::net::TcpListener> {
+    const MAX_ATTEMPTS: u32 = 5;
+    let mut delay = Duration::from_millis(500);
+
+    for attempt in 1..=MAX_ATTEMPTS {
+        match tokio::net::TcpListener::bind(addr).await {
+            Ok(listener) => return Ok(listener),
+            Err(e) if attempt < MAX_ATTEMPTS => {
+                let holder = find_port_holder(port);
+                tracing::warn!(
+                    attempt,
+                    port,
+                    delay_ms = delay.as_millis() as u64,
+                    holder = holder.as_deref().unwrap_or("unknown"),
+                    "port in use, retrying"
+                );
+                tokio::time::sleep(delay).await;
+                delay = (delay * 2).min(Duration::from_secs(5));
+            }
+            Err(e) => {
+                let msg = if let Some(pid) = find_port_holder(port) {
+                    format!(
+                        "port {port} is held by PID {pid}. \
+                         Kill it with: kill {pid}"
+                    )
+                } else {
+                    format!("port {port} is in use by another process")
+                };
+                return Err(e).with_context(|| msg);
+            }
+        }
+    }
+    unreachable!()
+}
+
+fn find_port_holder(port: u16) -> Option<String> {
+    let output = std::process::Command::new("lsof")
+        .args(["-ti", &format!(":{port}")])
+        .output()
+        .ok()?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    stdout.lines().next().map(|s| s.trim().to_string())
 }
 
 // ---------------------------------------------------------------------------

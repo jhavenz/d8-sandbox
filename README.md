@@ -31,10 +31,10 @@ Both sources feed into a unified observation store. LLM agents query the store t
 cargo install --path crates/daemon
 
 # Start the daemon
-daemonai --port 8080
+daemonai serve
 
 # Start with Chrome observation
-daemonai --port 8080 --chrome http://localhost:9222
+daemonai serve --chrome http://localhost:9222
 ```
 
 ### Send observations from your application
