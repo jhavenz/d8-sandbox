@@ -105,7 +105,12 @@ class Daemon
                 curl_close($ch);
                 return null;
             }
+            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
             curl_close($ch);
+            if ($httpCode >= 400) {
+                self::debugError("HTTP {$httpCode} from {$url}");
+                return null;
+            }
             return $result;
         }
 
