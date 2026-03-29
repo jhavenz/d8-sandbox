@@ -9,7 +9,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$BaseUrl = if ($env:DAEMONAI_RELEASE_URL) { $env:DAEMONAI_RELEASE_URL } else { "https://havy.tech/releases/latest" }
+$BaseUrl = if ($env:DAEMONAI_RELEASE_URL) { $env:DAEMONAI_RELEASE_URL } else { "https://havy.tech/daemonai/releases/latest" }
 
 $Arch = if ([Environment]::Is64BitOperatingSystem) { "x86_64" } else { Write-Error "32-bit not supported"; exit 1 }
 $Target = "$Arch-pc-windows-msvc"

@@ -7,7 +7,7 @@ use base64::Engine;
 use ed25519_dalek::{Signature, VerifyingKey, PUBLIC_KEY_LENGTH, SIGNATURE_LENGTH};
 use sha2::{Digest, Sha256};
 
-const LICENSE_SERVER: &str = "https://license.havy.tech/validate";
+const LICENSE_SERVER: &str = "https://havy.tech/daemonai/api/validate";
 
 // Embedded public key -- generated once, never changes.
 // In dev builds this is a placeholder; production builds use the real key.
