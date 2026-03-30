@@ -18,8 +18,8 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 description = "Runtime observation layer for AI coding agents"
-repository = "https://github.com/havytech/daemonai"
-homepage = "https://havy.tech/products/daemonai"
+repository = "https://github.com/havy-tech/daemonai"
+homepage = "https://daemonai.havy.tech"
 keywords = ["observability", "debugging", "ai-agents", "mcp"]
 categories = ["development-tools::debugging", "command-line-utilities"]
 

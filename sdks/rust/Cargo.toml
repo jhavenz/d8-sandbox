@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2024"
 description = "DaemonAI SDK for Rust -- send runtime observations to the daemon"
 license = "MIT"
+repository = "https://github.com/havy-tech/daemonai"
+homepage = "https://daemonai.havy.tech"
 keywords = ["daemonai", "observability", "debugging", "ai-agents"]
 
 [dependencies]

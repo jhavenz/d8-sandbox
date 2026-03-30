@@ -7,7 +7,9 @@
     <Version>0.1.0</Version>
     <Description>DaemonAI SDK for .NET -- send runtime observations to the daemon</Description>
     <Authors>Jonathan Havens</Authors>
-    <License>MIT</License>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/havy-tech/daemonai</RepositoryUrl>
+    <PackageProjectUrl>https://daemonai.havy.tech</PackageProjectUrl>
     <PackageTags>daemonai;observability;debugging;ai-agents</PackageTags>
   </PropertyGroup>
 </Project>

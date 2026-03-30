@@ -17,5 +17,10 @@
     "ext-curl": "Recommended for reliable HTTP transport (falls back to file_get_contents)",
     "ext-sockets": "Required for UDP fire-and-forget sending via sendUdp()"
   },
+  "homepage": "https://daemonai.havy.tech",
+  "support": {
+    "source": "https://github.com/havy-tech/daemonai",
+    "issues": "https://github.com/havy-tech/daemonai/issues"
+  },
   "keywords": ["daemonai", "observability", "debugging", "ai-agents"]
 }

@@ -10,5 +10,9 @@ license = "MIT"
 requires-python = ">=3.9"
 keywords = ["daemonai", "observability", "debugging", "ai-agents"]
 
+[project.urls]
+Repository = "https://github.com/havy-tech/daemonai"
+Homepage = "https://daemonai.havy.tech"
+
 [tool.hatch.build.targets.wheel]
 packages = ["daemonai"]
