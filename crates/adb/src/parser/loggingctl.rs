@@ -154,8 +154,8 @@ fn extract_inline_severity(s: &str) -> (LogSeverity, String) {
         }
 
         // Try "PID SEVERITY rest" (e.g., "900 E lcm-server: message")
-        if first.chars().all(|c| c.is_ascii_digit()) {
-            if let Some((sev_char, rest2)) = rest.split_once(' ') {
+        if first.chars().all(|c| c.is_ascii_digit())
+            && let Some((sev_char, rest2)) = rest.split_once(' ') {
                 let severity = match sev_char {
                     "V" => Some(LogSeverity::Trace),
                     "D" => Some(LogSeverity::Debug),
@@ -169,7 +169,6 @@ fn extract_inline_severity(s: &str) -> (LogSeverity, String) {
                     return (sev, rest2.to_string());
                 }
             }
-        }
     }
 
     (LogSeverity::Info, s.to_string())

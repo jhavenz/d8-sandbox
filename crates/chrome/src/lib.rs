@@ -641,8 +641,8 @@ async fn handle_cdp_event(
 
         "Target.targetCreated" => {
             let info = &event.params["targetInfo"];
-            if info["type"].as_str() == Some("page") {
-                if let Some(target_id) = info["targetId"].as_str() {
+            if info["type"].as_str() == Some("page")
+                && let Some(target_id) = info["targetId"].as_str() {
                     let url = info["url"].as_str().unwrap_or("");
                     if !target_to_session.contains_key(target_id) {
                         match actions::attach_target(client, target_id).await {
@@ -664,16 +664,14 @@ async fn handle_cdp_event(
                         }
                     }
                 }
-            }
         }
 
         "Target.targetDestroyed" => {
-            if let Some(target_id) = event.params["targetId"].as_str() {
-                if let Some(sid) = target_to_session.remove(target_id) {
+            if let Some(target_id) = event.params["targetId"].as_str()
+                && let Some(sid) = target_to_session.remove(target_id) {
                     sessions.remove(&sid);
                     tracing::debug!("Tab closed: {target_id}");
                 }
-            }
         }
 
         "Target.targetCrashed" => {
@@ -719,11 +717,10 @@ async fn handle_cdp_event(
             if parent_id.is_empty() && !session_id.is_empty() && sessions.contains_key(session_id) {
                 tracing::debug!("Main frame navigated, re-enabling domains for session {session_id}");
                 actions::enable_domains(client, session_id).await;
-                if let Some(state) = sessions.get_mut(session_id) {
-                    if let Some(url) = frame["url"].as_str() {
+                if let Some(state) = sessions.get_mut(session_id)
+                    && let Some(url) = frame["url"].as_str() {
                         state.url = url.to_string();
                     }
-                }
             }
         }
 
@@ -941,15 +938,14 @@ async fn launch_chrome() -> Result<String> {
         tokio::time::sleep(Duration::from_millis(250)).await;
         if let Ok(contents) = std::fs::read_to_string(&active_port_file) {
             let mut lines = contents.lines();
-            if let Some(port_str) = lines.next() {
-                if let Ok(port) = port_str.trim().parse::<u16>() {
+            if let Some(port_str) = lines.next()
+                && let Ok(port) = port_str.trim().parse::<u16>() {
                     let endpoint = format!("http://127.0.0.1:{port}");
                     if cdp_client::discover_ws_url(&endpoint).await.is_ok() {
                         tracing::info!("Chrome debug instance ready on port {port}");
                         return Ok(endpoint);
                     }
                 }
-            }
         }
     }
 

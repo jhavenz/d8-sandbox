@@ -238,11 +238,10 @@ pub async fn cmd_tail(args: TailArgs) -> Result<()> {
                         continue;
                     }
                 }
-                if let Some(ref min_sev) = severity_filter {
-                    if obs.severity.level() < min_sev.level() {
+                if let Some(ref min_sev) = severity_filter
+                    && obs.severity.level() < min_sev.level() {
                         continue;
                     }
-                }
                 if let Some(ref pattern) = origin_filter {
                     let origin_str = format_origin(&obs.origin);
                     if !origin_str.contains(pattern.as_str()) {

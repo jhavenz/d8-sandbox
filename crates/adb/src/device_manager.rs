@@ -14,7 +14,6 @@ use crate::parser::{LogParser, LogSeverity, ParsedLine};
 use crate::transport::{AdbTransport, DeviceInfo};
 
 struct DeviceState {
-    info: DeviceInfo,
     platform: DevicePlatform,
     log_handle: Option<std::thread::JoinHandle<Result<()>>>,
     log_stop: Option<Arc<std::sync::atomic::AtomicBool>>,
@@ -173,7 +172,6 @@ impl DeviceManager {
         self.devices.insert(
             serial,
             DeviceState {
-                info,
                 platform,
                 log_handle: Some(handle),
                 log_stop: Some(stop),

@@ -177,8 +177,8 @@ impl StateModel for SqliteStore {
         }
 
         // kinds: IN clause
-        if let Some(ref kinds) = filter.kinds {
-            if !kinds.is_empty() {
+        if let Some(ref kinds) = filter.kinds
+            && !kinds.is_empty() {
                 let placeholders: Vec<String> = kinds
                     .iter()
                     .enumerate()
@@ -189,7 +189,6 @@ impl StateModel for SqliteStore {
                     param_values.push(Box::new(k.to_string()));
                 }
             }
-        }
 
         // since checkpoint: id > ?
         if let Some(ref cp) = filter.since {

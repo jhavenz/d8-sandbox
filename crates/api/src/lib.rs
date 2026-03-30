@@ -245,17 +245,17 @@ async fn handle_chrome_act(
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
                 Err(_) => {
-                    return error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)");
+                    error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)")
                 }
                 Ok(reply) => match reply {
                     Ok(Ok(tabs)) => {
-                        return (StatusCode::OK, Json(serde_json::json!({ "tabs": tabs }))).into_response();
+                        (StatusCode::OK, Json(serde_json::json!({ "tabs": tabs }))).into_response()
                     }
                     Ok(Err(e)) => {
-                        return error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"));
+                        error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"))
                     }
                     Err(_) => {
-                        return error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed");
+                        error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed")
                     }
                 }
             }
@@ -276,17 +276,17 @@ async fn handle_chrome_act(
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
                 Err(_) => {
-                    return error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)");
+                    error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)")
                 }
                 Ok(reply) => match reply {
                     Ok(Ok(result)) => {
-                        return (StatusCode::OK, Json(serde_json::json!({ "result": result }))).into_response();
+                        (StatusCode::OK, Json(serde_json::json!({ "result": result }))).into_response()
                     }
                     Ok(Err(e)) => {
-                        return error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"));
+                        error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"))
                     }
                     Err(_) => {
-                        return error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed");
+                        error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed")
                     }
                 }
             }
@@ -303,7 +303,7 @@ async fn handle_chrome_act(
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
                 Err(_) => {
-                    return error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)");
+                    error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)")
                 }
                 Ok(reply) => match reply {
                     Ok(Ok(bytes)) => {
@@ -321,20 +321,20 @@ async fn handle_chrome_act(
                                 format!("failed to write screenshot: {e}"),
                             );
                         }
-                        return (
+                        (
                             StatusCode::OK,
                             Json(serde_json::json!({
                                 "path": tmp.to_string_lossy(),
                                 "size_bytes": bytes.len(),
                             })),
                         )
-                            .into_response();
+                            .into_response()
                     }
                     Ok(Err(e)) => {
-                        return error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"));
+                        error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"))
                     }
                     Err(_) => {
-                        return error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed");
+                        error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed")
                     }
                 }
             }
@@ -356,21 +356,21 @@ async fn handle_chrome_act(
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
                 Err(_) => {
-                    return error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)");
+                    error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)")
                 }
                 Ok(reply) => match reply {
                     Ok(Ok(element_id)) => {
-                        return (
+                        (
                             StatusCode::OK,
                             Json(serde_json::json!({ "element_id": element_id })),
                         )
-                            .into_response();
+                            .into_response()
                     }
                     Ok(Err(e)) => {
-                        return error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"));
+                        error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"))
                     }
                     Err(_) => {
-                        return error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed");
+                        error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed")
                     }
                 }
             }
@@ -386,21 +386,21 @@ async fn handle_chrome_act(
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
                 Err(_) => {
-                    return error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)");
+                    error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)")
                 }
                 Ok(reply) => match reply {
                     Ok(Ok(count)) => {
-                        return (
+                        (
                             StatusCode::OK,
                             Json(serde_json::json!({ "reverted": count })),
                         )
-                            .into_response();
+                            .into_response()
                     }
                     Ok(Err(e)) => {
-                        return error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"));
+                        error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"))
                     }
                     Err(_) => {
-                        return error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed");
+                        error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed")
                     }
                 }
             }
@@ -416,17 +416,17 @@ async fn handle_chrome_act(
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
                 Err(_) => {
-                    return error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)");
+                    error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)")
                 }
                 Ok(reply) => match reply {
                     Ok(Ok(metrics)) => {
-                        return (StatusCode::OK, Json(serde_json::json!({ "metrics": metrics }))).into_response();
+                        (StatusCode::OK, Json(serde_json::json!({ "metrics": metrics }))).into_response()
                     }
                     Ok(Err(e)) => {
-                        return error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"));
+                        error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"))
                     }
                     Err(_) => {
-                        return error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed");
+                        error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed")
                     }
                 }
             }
@@ -443,17 +443,17 @@ async fn handle_chrome_act(
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
                 Err(_) => {
-                    return error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)");
+                    error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)")
                 }
                 Ok(reply) => match reply {
                     Ok(Ok(html)) => {
-                        return (StatusCode::OK, Json(serde_json::json!({ "html": html }))).into_response();
+                        (StatusCode::OK, Json(serde_json::json!({ "html": html }))).into_response()
                     }
                     Ok(Err(e)) => {
-                        return error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"));
+                        error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"))
                     }
                     Err(_) => {
-                        return error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed");
+                        error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed")
                     }
                 }
             }

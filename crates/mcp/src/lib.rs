@@ -171,16 +171,15 @@ impl DaemonMcp {
     )]
     async fn debug_observe(&self, Parameters(params): Parameters<ObserveParams>) -> String {
         // If the caller wants browser observations, ensure Chrome is connected.
-        let wants_browser = params.origins.as_ref().map_or(false, |origins| {
+        let wants_browser = params.origins.as_ref().is_some_and(|origins| {
             origins.iter().any(|o| o.starts_with("browser"))
         });
-        if wants_browser {
-            if let Err(e) = self.ensure_chrome_connected(std::time::Duration::from_secs(10)).await {
+        if wants_browser
+            && let Err(e) = self.ensure_chrome_connected(std::time::Duration::from_secs(10)).await {
                 // Don't fail -- still query the store for whatever's there,
                 // but include the connection error in the response.
                 tracing::warn!("Chrome not available for browser observation: {e}");
             }
-        }
 
         let kinds = params.kinds.map(|v| {
             v.iter()
@@ -281,11 +280,10 @@ impl DaemonMcp {
             }
         });
 
-        if let Ok(summary) = self.store.summary() {
-            if !summary.connections.is_empty() {
+        if let Ok(summary) = self.store.summary()
+            && !summary.connections.is_empty() {
                 result["applications"] = serde_json::to_value(&summary.connections).unwrap_or_default();
             }
-        }
 
         serde_json::to_string_pretty(&result)
             .unwrap_or_else(|e| error_json(&format!("serialization failed: {e}")))

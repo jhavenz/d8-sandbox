@@ -139,14 +139,13 @@ impl std::io::Write for LineSender {
         while let Some(newline_pos) = self.buf.find('\n') {
             let line: String = self.buf.drain(..=newline_pos).collect();
             let line = line.trim_end_matches('\n').trim_end_matches('\r').to_string();
-            if !line.is_empty() {
-                if self.tx.send(line).is_err() {
+            if !line.is_empty()
+                && self.tx.send(line).is_err() {
                     return Err(std::io::Error::new(
                         std::io::ErrorKind::BrokenPipe,
                         "receiver dropped",
                     ));
                 }
-            }
         }
 
         Ok(data.len())

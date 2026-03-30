@@ -1,5 +1,5 @@
 use std::io::{IsTerminal, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -61,7 +61,7 @@ pub fn check(config_dir: &Path) -> Result<LicenseStatus> {
         let key = payload.key.clone();
         let path = license_path.clone();
         std::thread::spawn(move || {
-            let _ = refresh_license(&key, &path);
+            refresh_license(&key, &path);
         });
     }
 
@@ -74,26 +74,20 @@ pub fn check(config_dir: &Path) -> Result<LicenseStatus> {
 
 #[cfg(not(feature = "dev"))]
 fn obtain_license_key(config_dir: &Path) -> Result<String> {
-    if let Ok(key) = std::env::var("DAEMONAI_LICENSE_KEY") {
-        if !key.is_empty() {
+    if let Ok(key) = std::env::var("DAEMONAI_LICENSE_KEY")
+        && !key.is_empty() {
             return Ok(key);
         }
-    }
 
     let config_path = config_dir.join("config.toml");
-    if config_path.exists() {
-        if let Ok(contents) = std::fs::read_to_string(&config_path) {
-            if let Ok(val) = contents.parse::<toml::Table>() {
-                if let Some(licensing) = val.get("licensing").and_then(|v| v.as_table()) {
-                    if let Some(key) = licensing.get("key").and_then(|v| v.as_str()) {
-                        if !key.is_empty() {
+    if config_path.exists()
+        && let Ok(contents) = std::fs::read_to_string(&config_path)
+            && let Ok(val) = contents.parse::<toml::Table>()
+                && let Some(licensing) = val.get("licensing").and_then(|v| v.as_table())
+                    && let Some(key) = licensing.get("key").and_then(|v| v.as_str())
+                        && !key.is_empty() {
                             return Ok(key.to_string());
                         }
-                    }
-                }
-            }
-        }
-    }
 
     if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
         print!("Enter license key: ");
@@ -161,7 +155,7 @@ fn refresh_license(key: &str, license_path: &Path) {
 // Token verification
 // ---------------------------------------------------------------------------
 
-pub(crate) fn verify_and_decode(token: &str, public_key_bytes: &[u8; PUBLIC_KEY_LENGTH]) -> Result<LicensePayload> {
+fn verify_and_decode(token: &str, public_key_bytes: &[u8; PUBLIC_KEY_LENGTH]) -> Result<LicensePayload> {
     let b64 = base64::engine::general_purpose::STANDARD;
 
     let parts: Vec<&str> = token.trim().splitn(2, '.').collect();
@@ -242,7 +236,7 @@ fn needs_refresh(payload: &LicensePayload) -> bool {
 // Machine fingerprint
 // ---------------------------------------------------------------------------
 
-pub(crate) fn machine_id() -> String {
+fn machine_id() -> String {
     let raw = platform_machine_id();
     let mut hasher = Sha256::new();
     hasher.update(raw.as_bytes());
@@ -258,11 +252,10 @@ fn platform_machine_id() -> String {
         {
             let text = String::from_utf8_lossy(&output.stdout);
             for line in text.lines() {
-                if line.contains("IOPlatformSerialNumber") {
-                    if let Some(serial) = line.split('"').nth(3) {
+                if line.contains("IOPlatformSerialNumber")
+                    && let Some(serial) = line.split('"').nth(3) {
                         return serial.to_string();
                     }
-                }
             }
         }
     }

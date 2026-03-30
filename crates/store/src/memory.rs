@@ -62,11 +62,10 @@ impl StateModel for MemoryStore {
         }
 
         // kinds
-        if let Some(ref kinds) = filter.kinds {
-            if !kinds.is_empty() {
+        if let Some(ref kinds) = filter.kinds
+            && !kinds.is_empty() {
                 results.retain(|o| kinds.contains(&o.kind.tag()));
             }
-        }
 
         // since checkpoint
         if let Some(ref cp) = filter.since {

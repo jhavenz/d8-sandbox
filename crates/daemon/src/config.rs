@@ -66,6 +66,7 @@ pub struct McpConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Default)]
 pub struct IngestionConfig {
     #[serde(default)]
     pub udp: UdpConfig,
@@ -84,6 +85,7 @@ pub struct UdpConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Default)]
 pub struct UnixConfig {
     #[serde(default)]
     pub enabled: bool,
@@ -201,14 +203,6 @@ impl Default for LoggingConfig {
     }
 }
 
-impl Default for IngestionConfig {
-    fn default() -> Self {
-        Self {
-            udp: UdpConfig::default(),
-            unix: UnixConfig::default(),
-        }
-    }
-}
 
 impl Default for UdpConfig {
     fn default() -> Self {
@@ -220,14 +214,6 @@ impl Default for UdpConfig {
     }
 }
 
-impl Default for UnixConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            path: String::new(),
-        }
-    }
-}
 
 impl Default for ServerConfig {
     fn default() -> Self {
@@ -271,6 +257,7 @@ impl Default for McpConfig {
 // Loading -- figment layered: defaults < config.toml < env vars
 // ---------------------------------------------------------------------------
 
+#[allow(clippy::result_large_err)]
 pub fn load(config_path: Option<&str>) -> Result<Config, figment::Error> {
     use figment::providers::{Env, Format, Serialized, Toml};
     use figment::Figment;
@@ -348,6 +335,7 @@ pub fn resolve_log_dir(config_path: &str) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("logs"))
 }
 
+#[cfg_attr(debug_assertions, allow(dead_code))]
 pub fn config_dir() -> PathBuf {
     directories::ProjectDirs::from("dev", "daemonai", "daemonai")
         .map(|d| d.config_dir().to_path_buf())

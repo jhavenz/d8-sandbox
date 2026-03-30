@@ -160,11 +160,10 @@ pub(crate) async fn revert_css(
             )
             .await;
 
-        if let Ok(r) = result {
-            if r["result"]["value"].as_bool().unwrap_or(false) {
+        if let Ok(r) = result
+            && r["result"]["value"].as_bool().unwrap_or(false) {
                 count += 1;
             }
-        }
     }
     Ok(count)
 }

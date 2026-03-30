@@ -47,9 +47,7 @@ pub fn normalize(mut raw: Value) -> Observation {
     }
 }
 
-fn extract_meta(
-    map: &mut Map<String, Value>,
-) -> (
+type MetaFields = (
     Option<String>,
     Option<String>,
     Option<String>,
@@ -58,7 +56,9 @@ fn extract_meta(
     Option<String>,
     Option<String>,
     Option<Value>,
-) {
+);
+
+fn extract_meta(map: &mut Map<String, Value>) -> MetaFields {
     let kind = map.remove("kind").and_then(|v| v.as_str().map(String::from));
     let channel = map
         .remove("channel")

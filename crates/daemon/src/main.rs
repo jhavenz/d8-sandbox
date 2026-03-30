@@ -1,5 +1,6 @@
 mod client;
 mod config;
+#[cfg_attr(debug_assertions, allow(dead_code))]
 mod license;
 mod service;
 
@@ -72,6 +73,7 @@ enum Commands {
 }
 
 #[derive(clap::Args)]
+#[derive(Default)]
 struct ServeArgs {
     #[arg(long)]
     port: Option<u16>,
@@ -96,21 +98,6 @@ struct ServeArgs {
     no_stderr: bool,
 }
 
-impl Default for ServeArgs {
-    fn default() -> Self {
-        Self {
-            port: None,
-            db: None,
-            chrome: None,
-            retention: None,
-            mcp_stdio: false,
-            mcp_http: false,
-            log_dir: None,
-            log_level: None,
-            no_stderr: false,
-        }
-    }
-}
 
 // ---------------------------------------------------------------------------
 // Entrypoint
@@ -140,8 +127,7 @@ async fn main() -> Result<()> {
             init_tracing(cli.verbose, &cfg.logging)
         }
         _ => {
-            let mut logging = config::LoggingConfig::default();
-            logging.file = "disabled".into();
+            let logging = config::LoggingConfig { file: "disabled".into(), ..Default::default() };
             init_tracing(cli.verbose, &logging)
         }
     };
@@ -425,10 +411,11 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         },
         Arc::new(rmcp::transport::streamable_http_server::session::local::LocalSessionManager::default()),
         {
-            let mut cfg = rmcp::transport::streamable_http_server::StreamableHttpServerConfig::default();
-            cfg.stateful_mode = true;
-            cfg.cancellation_token = mcp_cancel;
-            cfg
+            rmcp::transport::streamable_http_server::StreamableHttpServerConfig {
+                stateful_mode: true,
+                cancellation_token: mcp_cancel,
+                ..Default::default()
+            }
         },
     );
 

@@ -69,7 +69,7 @@ fn cdp_timestamp_to_ns(ts: &Value) -> u64 {
     // CDP timestamps are seconds since Unix epoch. Reject values that
     // are clearly not epoch timestamps (before 2000 or after 2100).
     // Use wall clock as fallback for relative/invalid timestamps.
-    if secs < 946_684_800.0 || secs > 4_102_444_800.0 {
+    if !(946_684_800.0..=4_102_444_800.0).contains(&secs) {
         return std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
