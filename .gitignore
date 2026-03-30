@@ -42,6 +42,7 @@ vegacli.log
 !/sdks/python/.gitignore
 !/sdks/dotnet/.gitignore
 !/README.md
+!/DEPLOY.md
 !/CHANGELOG.md
 !/LICENSE*
 !/CONTRIBUTING.md
