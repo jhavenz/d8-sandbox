@@ -7,7 +7,7 @@ set -e
 # When served from havy.tech, LICENSE_KEY is injected per-user.
 # For manual installs, set DAEMONAI_LICENSE_KEY before running.
 
-BASE_URL="${DAEMONAI_RELEASE_URL:-https://havy.tech/daemonai/releases/latest}"
+BASE_URL="${DAEMONAI_RELEASE_URL:-https://daemonai.havy.tech/releases/latest}"
 LICENSE_KEY="${DAEMONAI_LICENSE_KEY:-__LICENSE_KEY__}"
 INSTALL_DIR="${DAEMONAI_INSTALL_DIR:-}"
 

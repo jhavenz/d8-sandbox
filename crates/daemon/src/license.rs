@@ -7,7 +7,7 @@ use base64::Engine;
 use ed25519_dalek::{Signature, VerifyingKey, PUBLIC_KEY_LENGTH, SIGNATURE_LENGTH};
 use sha2::{Digest, Sha256};
 
-const LICENSE_SERVER: &str = "https://havy.tech/daemonai/api/validate";
+const LICENSE_SERVER: &str = "https://daemonai.havy.tech/api/validate";
 
 // Embedded public key -- generated once, never changes.
 // In dev builds this is a placeholder; production builds use the real key.
@@ -110,7 +110,7 @@ fn obtain_license_key(config_dir: &Path) -> Result<String> {
     anyhow::bail!(
         "No license key found. Set DAEMONAI_LICENSE_KEY env var, \
          add [licensing] key = \"...\" to config.toml, \
-         or run interactively. Purchase at https://havy.tech/daemonai"
+         or run interactively. Purchase at https://daemonai.havy.tech"
     );
 }
 
@@ -208,14 +208,14 @@ fn check_expiry(payload: &LicensePayload) -> Result<LicenseStatus> {
     let days_past = days_since_expiry(&today, expires);
 
     if days_past <= 14 {
-        tracing::warn!("License expired {} days ago. Renew at https://havy.tech/daemonai", days_past);
+        tracing::warn!("License expired {} days ago. Renew at https://daemonai.havy.tech", days_past);
         Ok(LicenseStatus::GracePeriod { days_past })
     } else if days_past <= 21 {
-        tracing::warn!("License expired {} days ago. Read-only mode. Renew at https://havy.tech/daemonai", days_past);
+        tracing::warn!("License expired {} days ago. Read-only mode. Renew at https://daemonai.havy.tech", days_past);
         Ok(LicenseStatus::ReadOnly { days_past })
     } else {
         anyhow::bail!(
-            "License expired {} days ago. Renew at https://havy.tech/daemonai",
+            "License expired {} days ago. Renew at https://daemonai.havy.tech",
             days_past
         );
     }

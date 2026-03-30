@@ -101,7 +101,7 @@ jobs:
           mkdir -p ~/.ssh
           echo "$DEPLOY_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh -o StrictHostKeyChecking=no -i ~/.ssh/deploy_key $DEPLOY_USER@$DEPLOY_HOST "mkdir -p /var/www/havy.tech/daemonai/releases/$VERSION"
-          scp -o StrictHostKeyChecking=no -i ~/.ssh/deploy_key artifacts/* $DEPLOY_USER@$DEPLOY_HOST:/var/www/havy.tech/daemonai/releases/$VERSION/
+          ssh -o StrictHostKeyChecking=no -i ~/.ssh/deploy_key $DEPLOY_USER@$DEPLOY_HOST "mkdir -p /var/www/daemonai.havy.tech/releases/$VERSION"
+          scp -o StrictHostKeyChecking=no -i ~/.ssh/deploy_key artifacts/* $DEPLOY_USER@$DEPLOY_HOST:/var/www/daemonai.havy.tech/releases/$VERSION/
           # Update "latest" symlink
-          ssh -o StrictHostKeyChecking=no -i ~/.ssh/deploy_key $DEPLOY_USER@$DEPLOY_HOST "ln -sfn /var/www/havy.tech/daemonai/releases/$VERSION /var/www/havy.tech/daemonai/releases/latest"
+          ssh -o StrictHostKeyChecking=no -i ~/.ssh/deploy_key $DEPLOY_USER@$DEPLOY_HOST "ln -sfn /var/www/daemonai.havy.tech/releases/$VERSION /var/www/daemonai.havy.tech/releases/latest"
