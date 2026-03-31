@@ -90,6 +90,8 @@ CLI overrides: `--log-dir`, `--log-level`, `--no-stderr`, `-v` (sets debug).
 ## Related Projects
 
 **daemonai.havy.tech** (marketing + license server): `~/Code/Me/HavyTech/havytech-web`
+- Product page source: `src/routes/_layout/products/daemonai/index.tsx`
+- Product page CSS: `src/styles/daemonai.css`
 - Serves the product page, Stripe checkout, license validation API, and install scripts
 - License endpoint: `POST /products/daemonai/api/validate`
 - Install script: `GET /install/:key` (injects license key into install.sh)
@@ -98,6 +100,30 @@ CLI overrides: `--log-dir`, `--log-level`, `--no-stderr`, `-v` (sets debug).
 
 Changes to the daemon's license protocol, token format, or install flow require
 coordinated changes in both repositories.
+
+## Server Infrastructure
+
+The havy.tech droplet runs Caddy as its reverse proxy. `daemonai.havy.tech` has its own
+site block in `/etc/caddy/Caddyfile`.
+
+- **Droplet**: SSH alias `havytech`, IP 143.110.235.236 (reserved: 134.199.186.231)
+- **Caddy**: v2.11.2 with Cloudflare DNS plugin, config at `/etc/caddy/Caddyfile`
+- **TLS**: Caddy automatic HTTPS via Cloudflare DNS-01 ACME challenge
+- **Cloudflare token**: `/etc/caddy/env` (`CF_API_TOKEN`, root-only)
+- **Binary releases**: served as static files from `/var/www/daemonai.havy.tech/releases/`
+- **DNS**: `daemonai.havy.tech` CNAME -> `havy.tech` (Cloudflare proxied)
+
+Caddy site block structure:
+```
+daemonai.havy.tech {
+    tls { dns cloudflare {env.CF_API_TOKEN} }
+    handle_path /releases/* { root * /var/www/daemonai.havy.tech/releases; file_server browse }
+    reverse_proxy localhost:<PORT>
+}
+```
+
+The app port should differ from the havy.tech marketing site (which runs on :3000).
+Release binaries are uploaded via SCP in the GitHub Actions release workflow.
 
 ## Skills
 

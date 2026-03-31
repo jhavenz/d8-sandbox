@@ -38,6 +38,67 @@ That project handles:
 Ed25519 signing keys: 1Password > `Havy` vault > `DaemonAI | License Signing Keys`
 Stripe config: 1Password > `Havy` vault > `Stripe | DaemonAI PROD`
 
+## Server Infrastructure
+
+The havy.tech droplet hosts both the marketing site and DaemonAI's release files.
+
+- **Droplet**: SSH alias `havytech`, IP 143.110.235.236 (reserved: 134.199.186.231)
+- **OS**: Ubuntu 24.04 LTS, 2GB RAM, SFO3
+- **Caddy**: v2.11.2 with Cloudflare DNS plugin, systemd service
+- **Caddyfile**: `/etc/caddy/Caddyfile`
+- **Cloudflare token**: `/etc/caddy/env` (`CF_API_TOKEN`, root-only, 0600)
+- **Node.js**: v20.20.0, **Bun**: v1.3.11, **PM2**: v6.0.14
+
+### Caddy Configuration
+
+`daemonai.havy.tech` has its own site block, separate from the `havy.tech` marketing site.
+Caddy handles TLS automatically via Cloudflare DNS-01 ACME challenges (the Cloudflare DNS
+plugin is already installed on this server).
+
+```caddy
+daemonai.havy.tech {
+    tls {
+        dns cloudflare {env.CF_API_TOKEN}
+    }
+
+    handle_path /releases/* {
+        root * /var/www/daemonai.havy.tech/releases
+        file_server browse
+    }
+
+    reverse_proxy localhost:<PORT> {
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+}
+```
+
+Replace `<PORT>` with the app server port (e.g., 3001 if havy.tech marketing runs on 3000).
+
+### DNS
+
+- `daemonai.havy.tech` CNAME -> `havy.tech` (Cloudflare proxied)
+- `havy.tech` A -> `134.199.186.231` (Cloudflare proxied)
+- Zone ID: `3830392888f721e5e8eb661e31601b77`
+- Cloudflare API token: 1Password > `Havy` vault > `Cloudflare Token | Havy Admin`
+
+### Static File Paths
+
+Release binaries are served by Caddy's `file_server` at `/var/www/daemonai.havy.tech/releases/`:
+
+```
+/var/www/daemonai.havy.tech/releases/
+├── latest -> v0.1.0/
+├── v0.1.0/
+│   ├── daemonai-x86_64-apple-darwin.tar.gz
+│   ├── daemonai-aarch64-apple-darwin.tar.gz
+│   ├── daemonai-x86_64-unknown-linux-gnu.tar.gz
+│   ├── daemonai-aarch64-unknown-linux-gnu.tar.gz
+│   └── daemonai-x86_64-pc-windows-msvc.zip
+└── ...
+```
+
 ## Binary Releases
 
 GitHub Actions builds 5 targets on `v*` tag push:

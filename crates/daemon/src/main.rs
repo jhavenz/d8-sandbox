@@ -411,11 +411,10 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         },
         Arc::new(rmcp::transport::streamable_http_server::session::local::LocalSessionManager::default()),
         {
-            rmcp::transport::streamable_http_server::StreamableHttpServerConfig {
-                stateful_mode: true,
-                cancellation_token: mcp_cancel,
-                ..Default::default()
-            }
+            let mut cfg = rmcp::transport::streamable_http_server::StreamableHttpServerConfig::default();
+            cfg.stateful_mode = true;
+            cfg.cancellation_token = mcp_cancel;
+            cfg
         },
     );
 
