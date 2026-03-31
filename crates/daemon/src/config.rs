@@ -43,6 +43,10 @@ pub struct StorageConfig {
     /// Retention period for observations. Supports "30s", "5m", "1h", "24h".
     #[serde(default = "default_retention")]
     pub retention: String,
+    /// Retention period for screenshot files in temp dir. Default "30m".
+    /// Set to "0" to disable screenshot cleanup.
+    #[serde(default = "default_screenshot_retention")]
+    pub screenshot_retention: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -131,6 +135,9 @@ fn default_host() -> String {
 }
 fn default_retention() -> String {
     "1h".into()
+}
+fn default_screenshot_retention() -> String {
+    "30m".into()
 }
 fn default_chrome_endpoint() -> String {
     "http://localhost:9222".into()
@@ -229,6 +236,7 @@ impl Default for StorageConfig {
         Self {
             path: String::new(),
             retention: default_retention(),
+            screenshot_retention: default_screenshot_retention(),
         }
     }
 }

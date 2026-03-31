@@ -2,6 +2,7 @@ mod client;
 mod config;
 #[cfg_attr(debug_assertions, allow(dead_code))]
 mod license;
+mod screenshot;
 mod service;
 
 use std::sync::Arc;
@@ -172,7 +173,8 @@ fn init_tracing(verbose: bool, logging: &config::LoggingConfig) -> LogGuard {
     let daemonai_level = if verbose { "debug" } else { &logging.level };
     let default_filter = format!(
         "daemonai={l},daemonai_chrome={l},daemonai_mcp={l},daemonai_store={l},\
-         daemonai_ingest={l},daemonai_api={l},daemon={l},warn",
+         daemonai_ingest={l},daemonai_api={l},daemonai_adb={l},daemon={l},\
+         adb_client=off,warn",
         l = daemonai_level,
     );
     let filter = EnvFilter::try_from_default_env()
@@ -291,7 +293,13 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     // -- TTL cleanup task: prunes expired observations every 60s -------------
     let retention = config::parse_retention(&cfg.storage.retention)
         .context("invalid retention in config")?;
-    spawn_ttl_cleanup(&mut tasks, store.clone(), retention, cancel.clone());
+    let screenshot_retention = if cfg.storage.screenshot_retention == "0" {
+        None // explicitly disabled
+    } else {
+        Some(config::parse_retention(&cfg.storage.screenshot_retention)
+            .context("invalid screenshot_retention in config")?)
+    };
+    spawn_ttl_cleanup(&mut tasks, store.clone(), retention, screenshot_retention, cancel.clone());
 
     // -- Chrome CDP bridge ---------------------------------------------------
     // Channel for MCP -> chrome commands (connect/disconnect). Even when the
@@ -315,7 +323,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     };
 
     // -- ADB device monitor ----------------------------------------------------
-    if cfg.adb.enabled {
+    let device_screenshot_fn: Option<daemonai_mcp::DeviceScreenshotFn> = if cfg.adb.enabled {
         let addr: std::net::SocketAddrV4 = cfg
             .adb
             .server_addr
@@ -329,7 +337,10 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
                 tracing::error!("ADB device monitor error: {e}");
             }
         });
-    }
+        Some(screenshot::build_screenshot_fn(addr))
+    } else {
+        None
+    };
 
     // -- UDP listener ---------------------------------------------------------
     if cfg.ingestion.udp.enabled {
@@ -369,6 +380,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
             chrome_cmd_tx.clone(),
             chrome_state_rx.clone(),
             chrome_endpoint.clone(),
+            device_screenshot_fn.clone(),
         );
         let cancel_on_eof = cancel.clone();
         tasks.spawn(async move {
@@ -398,6 +410,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     let mcp_chrome_tx = chrome_cmd_tx.clone();
     let mcp_state_rx = chrome_state_rx.clone();
     let mcp_ep = chrome_endpoint.clone();
+    let mcp_screenshot_fn = device_screenshot_fn.clone();
     let mcp_cancel = cancel.child_token();
 
     let mcp_http = rmcp::transport::streamable_http_server::StreamableHttpService::new(
@@ -407,6 +420,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
                 mcp_chrome_tx.clone(),
                 mcp_state_rx.clone(),
                 mcp_ep.clone(),
+                mcp_screenshot_fn.clone(),
             ))
         },
         Arc::new(rmcp::transport::streamable_http_server::session::local::LocalSessionManager::default()),
@@ -646,11 +660,12 @@ fn spawn_store_writer(
     });
 }
 
-/// Periodically delete observations older than the retention window.
+/// Periodically delete observations and screenshots older than their retention windows.
 fn spawn_ttl_cleanup(
     tasks: &mut JoinSet<()>,
     store: Arc<dyn StateModel>,
     retention: Duration,
+    screenshot_retention: Option<Duration>,
     cancel: CancellationToken,
 ) {
     tasks.spawn(async move {
@@ -671,12 +686,42 @@ fn spawn_ttl_cleanup(
                         Ok(n) => tracing::debug!(deleted = n, "TTL cleanup"),
                         Err(e) => tracing::error!("TTL cleanup failed: {e}"),
                     }
+
+                    if let Some(ss_ret) = screenshot_retention {
+                        cleanup_screenshots(ss_ret);
+                    }
                 }
                 () = cancel.cancelled() => break,
             }
         }
         tracing::debug!("TTL cleanup stopped");
     });
+}
+
+fn cleanup_screenshots(retention: Duration) {
+    let tmp = std::env::temp_dir();
+    let Ok(entries) = std::fs::read_dir(&tmp) else { return };
+    let now = SystemTime::now();
+    let mut deleted = 0u32;
+
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if !name.starts_with("daemonai-screenshot-") || !name.ends_with(".png") {
+            continue;
+        }
+        let Ok(meta) = entry.metadata() else { continue };
+        let Ok(modified) = meta.modified() else { continue };
+        if now.duration_since(modified).unwrap_or_default() > retention {
+            if std::fs::remove_file(entry.path()).is_ok() {
+                deleted += 1;
+            }
+        }
+    }
+
+    if deleted > 0 {
+        tracing::debug!(deleted, "screenshot cleanup");
+    }
 }
 
 /// Listen for ChromeCommand messages and spawn connect_and_monitor accordingly.

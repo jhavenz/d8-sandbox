@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use adb_client::{ADBDeviceExt, server::ADBServer};
 use anyhow::{Context, Result};
+use daemonai_types::DevicePlatform;
 
 #[derive(Debug, Clone)]
 pub struct DeviceInfo {
@@ -59,6 +60,98 @@ impl AdbTransport {
             Ok(String::from_utf8_lossy(&buf).into_owned())
         })
         .await?
+    }
+
+    /// Run a shell command and return raw bytes (no UTF-8 conversion).
+    pub async fn shell_command_raw(&self, serial: &str, cmd: &str) -> Result<Vec<u8>> {
+        let addr = self.addr;
+        let serial = serial.to_string();
+        let cmd = cmd.to_string();
+        tokio::task::spawn_blocking(move || {
+            let mut server = ADBServer::new(addr);
+            let mut device = server
+                .get_device_by_name(&serial)
+                .with_context(|| format!("device not found: {serial}"))?;
+
+            let mut buf = Vec::new();
+            device
+                .shell_command(&cmd, Some(&mut buf), None)
+                .with_context(|| format!("shell command failed: {cmd}"))?;
+
+            Ok(buf)
+        })
+        .await?
+    }
+
+    /// Pull a file from the device and return its contents.
+    pub async fn pull_file(&self, serial: &str, remote_path: &str) -> Result<Vec<u8>> {
+        let addr = self.addr;
+        let serial = serial.to_string();
+        let remote_path = remote_path.to_string();
+        tokio::task::spawn_blocking(move || {
+            let mut server = ADBServer::new(addr);
+            let mut device = server
+                .get_device_by_name(&serial)
+                .with_context(|| format!("device not found: {serial}"))?;
+
+            let mut buf = Vec::new();
+            device
+                .pull(&remote_path, &mut buf)
+                .with_context(|| format!("failed to pull file: {remote_path}"))?;
+
+            Ok(buf)
+        })
+        .await?
+    }
+
+    /// Capture a screenshot from the device. Uses the ADB framebuffer protocol
+    /// for Android, and on-device tools for Vega.
+    pub async fn capture_screenshot(
+        &self,
+        serial: &str,
+        platform: &DevicePlatform,
+    ) -> Result<Vec<u8>> {
+        match platform {
+            DevicePlatform::Android => self.capture_screenshot_framebuffer(serial).await,
+            DevicePlatform::Vega => self.capture_screenshot_vega(serial).await,
+        }
+    }
+
+    async fn capture_screenshot_framebuffer(&self, serial: &str) -> Result<Vec<u8>> {
+        let addr = self.addr;
+        let serial = serial.to_string();
+        tokio::task::spawn_blocking(move || {
+            let mut server = ADBServer::new(addr);
+            let mut device = server
+                .get_device_by_name(&serial)
+                .with_context(|| format!("device not found: {serial}"))?;
+
+            device
+                .framebuffer_bytes()
+                .context("framebuffer capture failed")
+        })
+        .await?
+    }
+
+    async fn capture_screenshot_vega(&self, serial: &str) -> Result<Vec<u8>> {
+        const REMOTE_PATH: &str = "/tmp/daemonai-shot.png";
+
+        self.shell_command(serial, &format!("screenshooter {REMOTE_PATH}"))
+            .await
+            .context("screenshooter command failed")?;
+
+        let bytes = self
+            .pull_file(serial, REMOTE_PATH)
+            .await
+            .context("failed to pull screenshot from device")?;
+
+        let _ = self.shell_command(serial, &format!("rm {REMOTE_PATH}")).await;
+
+        if bytes.is_empty() {
+            anyhow::bail!("screenshooter produced an empty file");
+        }
+
+        Ok(bytes)
     }
 
     /// Spawn a dedicated OS thread that streams shell output line-by-line.

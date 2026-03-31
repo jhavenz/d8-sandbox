@@ -1,7 +1,9 @@
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
 use daemonai_store::StateModel;
-use daemonai_types::{Checkpoint, Filter, ObservationKindTag, OriginPattern, Severity};
+use daemonai_types::{Checkpoint, DevicePlatform, Filter, ObservationKindTag, OriginPattern, Severity};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{Implementation, ServerCapabilities, ServerInfo};
@@ -9,6 +11,24 @@ use rmcp::schemars::{self, JsonSchema};
 use rmcp::{tool, tool_handler, tool_router, ServerHandler};
 use serde::Deserialize;
 use tracing::warn;
+
+/// Result of a device screenshot capture.
+pub struct DeviceScreenshotResult {
+    pub png_bytes: Vec<u8>,
+    pub source: String,
+}
+
+/// Callback type for device screenshot capture. Receives (serial, platform) and
+/// returns PNG bytes + source label. Constructed by the daemon crate with access
+/// to ADB transport and xcap.
+pub type DeviceScreenshotFn = Arc<
+    dyn Fn(
+            String,
+            DevicePlatform,
+        ) -> Pin<Box<dyn Future<Output = anyhow::Result<DeviceScreenshotResult>> + Send>>
+        + Send
+        + Sync,
+>;
 
 // ---------------------------------------------------------------------------
 // ChromeCommand -- re-exported for the daemon crate
@@ -65,6 +85,10 @@ pub struct ActParams {
     pub css: Option<String>,
     #[schemars(description = "Track injected CSS for later revert (for inject_css, default true)")]
     pub temporary: Option<bool>,
+    #[schemars(description = "Device serial for device screenshot (e.g. 'emulator-5554'). When provided with action='screenshot', captures from the device instead of the browser. Uses host window capture for emulators, ADB for physical devices.")]
+    pub device_serial: Option<String>,
+    #[schemars(description = "Device platform hint: 'android' or 'vega'. Used with device_serial to select the right capture method. Defaults to 'android'.")]
+    pub device_platform: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -94,6 +118,7 @@ pub struct DaemonMcp {
     chrome_state: tokio::sync::watch::Receiver<daemonai_chrome::ConnectionState>,
     chrome_endpoint: Mutex<Option<String>>,
     last_checkpoint: Mutex<Checkpoint>,
+    device_screenshot_fn: Option<DeviceScreenshotFn>,
     tool_router: ToolRouter<Self>,
 }
 
@@ -104,6 +129,7 @@ impl DaemonMcp {
         chrome_tx: tokio::sync::mpsc::UnboundedSender<ChromeCommand>,
         chrome_state: tokio::sync::watch::Receiver<daemonai_chrome::ConnectionState>,
         chrome_endpoint: Option<String>,
+        device_screenshot_fn: Option<DeviceScreenshotFn>,
     ) -> Self {
         Self {
             store,
@@ -111,6 +137,7 @@ impl DaemonMcp {
             chrome_state,
             chrome_endpoint: Mutex::new(chrome_endpoint),
             last_checkpoint: Mutex::new(Checkpoint(0)),
+            device_screenshot_fn,
             tool_router: Self::tool_router(),
         }
     }
@@ -311,10 +338,15 @@ impl DaemonMcp {
 
     #[tool(
         name = "debug_act",
-        description = "Perform browser actions on connected Chrome tabs. Available actions:\n\n- eval_js: Execute JavaScript in a tab (requires 'expression'). Use this to inspect DOM, read page state, navigate pages, extract data, or run any browser-side code. Example: expression='document.title' or expression='window.location.href = \"https://example.com\"'\n- screenshot: Capture a PNG screenshot of the viewport or a specific element (optional 'selector').\n- inject_css: Add CSS styles to a page (requires 'css'). Useful for highlighting elements or debugging layout.\n- revert_css: Remove all previously injected CSS styles.\n- list_tabs: Show all monitored Chrome tabs with their IDs, URLs, and titles. Use the tab IDs to target specific tabs.\n- get_perf_metrics: Read Chrome performance counters (JS heap size, DOM node count, layout duration).\n- get_dom: Get HTML content of the full page or a specific element (optional 'selector').\n\nUse tab_id to target a specific tab, or omit to use the default tab. Requires Chrome to be connected via debug_connect or auto-connect."
+        description = "Perform browser or device actions. Available actions:\n\n- eval_js: Execute JavaScript in a browser tab (requires 'expression'). Example: expression='document.title'\n- screenshot: Capture a PNG screenshot. For browser: captures viewport or element (optional 'selector'). For devices: provide 'device_serial' (e.g. 'emulator-5554') and optionally 'device_platform' ('android' or 'vega'). Auto-routes: emulators use host window capture, physical devices use ADB.\n- inject_css: Add CSS styles to a browser page (requires 'css').\n- revert_css: Remove all previously injected CSS styles.\n- list_tabs: Show all monitored Chrome tabs with their IDs, URLs, and titles.\n- get_perf_metrics: Read Chrome performance counters.\n- get_dom: Get HTML content of a page or element (optional 'selector').\n\nFor browser actions, use tab_id to target a specific tab. Requires Chrome connected via debug_connect or auto-connect. For device screenshots, only device_serial is needed."
     )]
     async fn debug_act(&self, Parameters(params): Parameters<ActParams>) -> String {
         use daemonai_chrome::BrowserAction;
+
+        // Device screenshot: bypass Chrome entirely
+        if params.action == "screenshot" && params.device_serial.is_some() {
+            return self.handle_device_screenshot(&params).await;
+        }
 
         if let Err(e) = self.ensure_chrome_connected(std::time::Duration::from_secs(10)).await {
             return error_json(&e);
@@ -354,9 +386,7 @@ impl DaemonMcp {
                         .map_err(|_| anyhow::anyhow!("chrome task died"))
                         .and_then(|r| r)
                         .and_then(|bytes: Vec<u8>| {
-                            let path = std::env::temp_dir().join(
-                                format!("daemonai-screenshot-{}.png", std::process::id()),
-                            );
+                            let path = screenshot_path("browser", selector.as_deref());
                             std::fs::write(&path, &bytes)
                                 .map_err(|e| anyhow::anyhow!("failed to write screenshot: {e}"))?;
                             Ok(serde_json::json!({
@@ -482,6 +512,55 @@ impl DaemonMcp {
             Ok(Err(_)) => error_json("reply channel dropped (chrome task died?)"),
         }
     }
+}
+
+impl DaemonMcp {
+    async fn handle_device_screenshot(&self, params: &ActParams) -> String {
+        let screenshot_fn = match &self.device_screenshot_fn {
+            Some(f) => f,
+            None => return error_json("device screenshots not available (ADB not enabled)"),
+        };
+
+        let serial = params.device_serial.clone().unwrap_or_default();
+        let platform = match params.device_platform.as_deref() {
+            Some("vega") => DevicePlatform::Vega,
+            _ => DevicePlatform::Android,
+        };
+
+        let result = tokio::time::timeout(
+            std::time::Duration::from_secs(15),
+            (screenshot_fn)(serial.clone(), platform),
+        )
+        .await;
+
+        match result {
+            Err(_) => error_json("device screenshot timed out (15s)"),
+            Ok(Err(e)) => error_json(&format!("device screenshot failed for {serial}: {e}")),
+            Ok(Ok(shot)) => {
+                let path = screenshot_path(&serial, Some(&shot.source));
+                if let Err(e) = std::fs::write(&path, &shot.png_bytes) {
+                    return error_json(&format!("failed to write screenshot: {e}"));
+                }
+                serde_json::to_string(&serde_json::json!({
+                    "screenshot": path.display().to_string(),
+                    "size_bytes": shot.png_bytes.len(),
+                    "source": shot.source,
+                    "serial": serial,
+                }))
+                .unwrap_or_default()
+            }
+        }
+    }
+}
+
+fn screenshot_path(target: &str, label: Option<&str>) -> std::path::PathBuf {
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let safe_target = target.replace(['/', '\\', ':'], "-");
+    let suffix = label.map(|l| format!("-{l}")).unwrap_or_default();
+    std::env::temp_dir().join(format!("daemonai-screenshot-{ts}-{safe_target}{suffix}.png"))
 }
 
 fn error_json(msg: &str) -> String {

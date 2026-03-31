@@ -46,10 +46,13 @@ ed25519-dalek.workspace = true
 sha2.workspace = true
 base64.workspace = true
 ureq.workspace = true
+xcap = { version = "0.9", optional = true }
+image = { version = "0.25", optional = true, default-features = false, features = ["png"] }
 
 [features]
 default = []
-dev = []
+dev = ["xcap"]
+xcap = ["dep:xcap", "dep:image"]
 
 [dev-dependencies]
 tempfile = "3"
