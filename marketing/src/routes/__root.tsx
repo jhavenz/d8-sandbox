@@ -1,4 +1,5 @@
 import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
+import { StickyHeader } from '../components/StickyHeader'
 
 import fontsCss from '../styles/fonts.css?url'
 import themeCss from '../styles/theme.css?url'
@@ -26,6 +27,7 @@ function RootShell({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body style={{ margin: 0, backgroundColor: 'var(--da-bg)' }}>
+        <StickyHeader />
         {children}
         <Scripts />
       </body>
