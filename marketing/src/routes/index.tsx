@@ -639,27 +639,40 @@ function InstallSection() {
 
           <div className="da-install-step">
             <div className="da-install-step__number">Step 3</div>
-            <div className="da-install-step__title">Platform Notes</div>
+            <div className="da-install-step__title">macOS Permissions</div>
             <div className="da-platform-note">
-              <div className="da-platform-note__label">macOS</div>
+              <div className="da-platform-note__label">1. Gatekeeper</div>
               <div className="da-platform-note__text">
-                macOS will show a security warning for unrecognized developer
-                software. Open System Settings &gt; Privacy &amp; Security and
-                click "Allow Anyway" to proceed.
+                macOS will block the binary the first time you run it:
+                "daemon8 cannot be opened because the developer cannot be
+                verified." Open <strong>System Settings &gt; Privacy &amp;
+                Security</strong>, scroll down, and click <strong>"Allow
+                Anyway"</strong> next to the daemon8 warning.
               </div>
             </div>
             <div className="da-platform-note" style={{ marginTop: '0.5rem' }}>
-              <div className="da-platform-note__label">Linux</div>
+              <div className="da-platform-note__label">2. App Management</div>
               <div className="da-platform-note__text">
-                No special permissions required. The daemon runs as a
-                user-level systemd service.
+                When daemon8 installs itself to your PATH, macOS will ask
+                you to allow it under <strong>System Settings &gt; Privacy
+                &amp; Security &gt; App Management</strong>. Toggle daemon8
+                on to let it place the binary and manage the background service.
+              </div>
+            </div>
+            <div className="da-platform-note" style={{ marginTop: '0.5rem' }}>
+              <div className="da-platform-note__label">3. Network</div>
+              <div className="da-platform-note__text">
+                On first launch, macOS may ask to allow incoming network
+                connections. Click <strong>Allow</strong> &mdash; the daemon
+                only binds to localhost (port 9077), so nothing is exposed
+                to your network.
               </div>
             </div>
             <div className="da-platform-note" style={{ marginTop: '0.5rem', borderLeftColor: 'var(--da-green)' }}>
-              <div className="da-platform-note__label" style={{ color: 'var(--da-green)' }}>All Platforms</div>
+              <div className="da-platform-note__label" style={{ color: 'var(--da-green)' }}>Linux</div>
               <div className="da-platform-note__text">
-                The daemon binds to localhost only (port 9077). No firewall
-                configuration needed.
+                No special permissions required. The daemon runs as a
+                user-level systemd service on localhost.
               </div>
             </div>
           </div>

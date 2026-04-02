@@ -901,24 +901,38 @@ fn find_chrome_binary() -> Option<std::path::PathBuf> {
     None
 }
 
-/// Launch Chrome with a random debug port and return the discovered endpoint.
+/// Launch or reattach to the daemon-managed Chrome instance.
 ///
-/// Uses --remote-debugging-port=0 so Chrome picks a free port, then reads
-/// the DevToolsActivePort file to discover the actual port. This eliminates
-/// port conflicts entirely -- no more "port already in use" errors.
+/// First checks if a previously-launched daemon Chrome is still running by
+/// reading DevToolsActivePort from the daemon's user-data-dir. If the port
+/// is responsive, reattaches without spawning a new process.
+///
+/// If no existing instance is found, launches Chrome with
+/// --remote-debugging-port=0 so Chrome picks a free port, then reads
+/// the DevToolsActivePort file to discover the actual port.
 async fn launch_chrome() -> Result<String> {
+    let user_data_dir = std::env::temp_dir().join("daemon8-chrome");
+    let active_port_file = user_data_dir.join("DevToolsActivePort");
+
+    // Check if a previously-launched daemon Chrome is still running
+    if let Ok(contents) = std::fs::read_to_string(&active_port_file) {
+        if let Some(port) = contents.lines().next().and_then(|s| s.trim().parse::<u16>().ok()) {
+            let endpoint = format!("http://127.0.0.1:{port}");
+            if cdp_client::discover_ws_url(&endpoint).await.is_ok() {
+                tracing::info!("Reattached to existing daemon Chrome on port {port}");
+                return Ok(endpoint);
+            }
+        }
+        // Port file exists but Chrome is dead -- remove stale file
+        let _ = std::fs::remove_file(&active_port_file);
+    }
+
     let chrome = match find_chrome_binary() {
         Some(path) => path,
         None => {
             anyhow::bail!("Chrome not found on this system");
         }
     };
-
-    let user_data_dir = std::env::temp_dir().join("daemon8-chrome");
-
-    // Remove stale DevToolsActivePort from previous runs
-    let active_port_file = user_data_dir.join("DevToolsActivePort");
-    let _ = std::fs::remove_file(&active_port_file);
 
     tracing::info!("Launching Chrome (random debug port)...");
 

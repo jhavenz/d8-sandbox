@@ -17,6 +17,7 @@ target/
 
 # Explicitly tracked
 !/.gitignore
+!/.github/
 !/.github/**
 !/README.md
 !/DEPLOY.md
