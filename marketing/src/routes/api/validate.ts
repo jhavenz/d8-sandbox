@@ -2,20 +2,43 @@ import { createFileRoute } from '@tanstack/react-router'
 import { signToken } from '#/lib/license'
 import { supabase } from '#/lib/supabase'
 
+const MAX_KEY_LENGTH = 30
+const MAX_MACHINE_LENGTH = 128
+
+function json(data: Record<string, unknown>, status: number, extra?: HeadersInit) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...extra },
+  })
+}
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+}
+
 export const Route = createFileRoute('/api/validate')({
   server: {
     handlers: {
+      OPTIONS: async () => new Response(null, { status: 204, headers: CORS_HEADERS }),
+
       POST: async ({ request }) => {
         let body: { key?: string; machine?: string }
         try {
           body = await request.json()
         } catch {
-          return new Response('invalid request', { status: 400 })
+          return json({ error: 'invalid request body' }, 400, CORS_HEADERS)
         }
 
         const { key, machine } = body
-        if (!key || !machine || typeof key !== 'string' || typeof machine !== 'string') {
-          return new Response('invalid request', { status: 400 })
+        if (
+          !key || !machine ||
+          typeof key !== 'string' || typeof machine !== 'string' ||
+          key.length > MAX_KEY_LENGTH || machine.length > MAX_MACHINE_LENGTH ||
+          !key.startsWith('k_')
+        ) {
+          return json({ error: 'invalid request' }, 400, CORS_HEADERS)
         }
 
         const { data: license, error } = await supabase
@@ -25,12 +48,12 @@ export const Route = createFileRoute('/api/validate')({
           .single()
 
         if (error || !license) {
-          return new Response('invalid license key', { status: 401 })
+          return json({ error: 'invalid license key' }, 401, CORS_HEADERS)
         }
 
         const now = new Date().toISOString().split('T')[0]
         if (license.expires_at < now && !license.stripe_subscription_id) {
-          return new Response('subscription expired', { status: 402 })
+          return json({ error: 'subscription expired' }, 402, CORS_HEADERS)
         }
 
         if (license.machine_id === null) {
@@ -43,10 +66,10 @@ export const Route = createFileRoute('/api/validate')({
             .eq('id', key)
 
           if (updateError) {
-            return new Response('internal error', { status: 500 })
+            return json({ error: 'internal error' }, 500, CORS_HEADERS)
           }
         } else if (license.machine_id !== machine) {
-          return new Response('license bound to another machine', { status: 403 })
+          return json({ error: 'license bound to another machine' }, 403, CORS_HEADERS)
         }
 
         const token = signToken({
@@ -58,7 +81,7 @@ export const Route = createFileRoute('/api/validate')({
 
         return new Response(token, {
           status: 200,
-          headers: { 'Content-Type': 'text/plain' },
+          headers: { 'Content-Type': 'text/plain', ...CORS_HEADERS },
         })
       },
     },

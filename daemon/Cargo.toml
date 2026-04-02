@@ -9,6 +9,7 @@ members = [
     "crates/mcp",
     "crates/daemon",
     "tools/vda-probe",
+    "xtask",
 ]
 resolver = "3"
 

@@ -1,7 +1,7 @@
 import * as ed from '@noble/ed25519'
 import { sha512 } from '@noble/hashes/sha2.js'
 
-ed.etc.sha512Sync = (...m: Uint8Array[]) => sha512(ed.etc.concatBytes(...m))
+ed.hashes.sha512 = (...m: Uint8Array[]) => sha512(ed.etc.concatBytes(...m))
 
 const getPrivateKey = () =>
   Buffer.from(process.env.DAEMON8_LICENSE_PRIVATE_KEY!, 'base64')

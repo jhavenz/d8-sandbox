@@ -39,7 +39,7 @@ async function sendLicenseEmail(email: string, licenseKey: string, isTrial: bool
 
 async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
   const email = session.customer_email ?? session.customer_details?.email
-  if (!email) return
+  if (!email) throw new Error('checkout session missing customer email')
 
   const isTrial = session.payment_status === 'no_payment_required'
   const licenseKey = generateLicenseKey()
@@ -54,14 +54,9 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
     expires_at: expiresAt,
   })
 
-  if (error) {
-    console.error('Failed to insert license:', error)
-    return
-  }
+  if (error) throw new Error(`license insert failed: ${error.message}`)
 
-  await sendLicenseEmail(email, licenseKey, isTrial).catch((err) =>
-    console.error('Failed to send license email:', err),
-  )
+  await sendLicenseEmail(email, licenseKey, isTrial)
 }
 
 async function handleInvoicePaid(invoice: Stripe.Invoice) {
@@ -77,7 +72,7 @@ async function handleInvoicePaid(invoice: Stripe.Invoice) {
     .update({ expires_at: expiresOneYearFromNow() })
     .eq('stripe_subscription_id', subscriptionId)
 
-  if (error) console.error('Failed to update license expiry:', error)
+  if (error) throw new Error(`license expiry update failed: ${error.message}`)
 }
 
 async function handleTrialWillEnd(subscription: Stripe.Subscription) {
@@ -92,21 +87,19 @@ async function handleTrialWillEnd(subscription: Stripe.Subscription) {
   const { Resend } = await import('resend')
   const resend = new Resend(process.env.RESEND_API_KEY)
 
-  await resend.emails
-    .send({
-      from: 'Daemon8 <hello@daemon8.ai>',
-      to: license.email,
-      subject: 'Your Daemon8 trial ends in 3 days',
-      text: [
-        'Your 7-day Daemon8 trial ends in 3 days.',
-        '',
-        'Your card on file will be charged $50/year to continue.',
-        'No action needed if you want to keep using Daemon8.',
-        '',
-        'To cancel, visit your Stripe billing portal or reply to this email.',
-      ].join('\n'),
-    })
-    .catch((err) => console.error('Failed to send trial ending email:', err))
+  await resend.emails.send({
+    from: 'Daemon8 <hello@daemon8.ai>',
+    to: license.email,
+    subject: 'Your Daemon8 trial ends in 3 days',
+    text: [
+      'Your 7-day Daemon8 trial ends in 3 days.',
+      '',
+      'Your card on file will be charged $49/year to continue.',
+      'No action needed if you want to keep using Daemon8.',
+      '',
+      'To cancel, visit your Stripe billing portal or reply to this email.',
+    ].join('\n'),
+  })
 }
 
 async function handleSubscriptionDeleted(subscription: Stripe.Subscription) {
@@ -121,14 +114,12 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription) {
   const { Resend } = await import('resend')
   const resend = new Resend(process.env.RESEND_API_KEY)
 
-  await resend.emails
-    .send({
-      from: 'Daemon8 <hello@daemon8.ai>',
-      to: license.email,
-      subject: 'Daemon8 subscription cancelled',
-      text: `Your Daemon8 license will remain active until ${license.expires_at}. After that date, the daemon will stop running.`,
-    })
-    .catch((err) => console.error('Failed to send cancellation email:', err))
+  await resend.emails.send({
+    from: 'Daemon8 <hello@daemon8.ai>',
+    to: license.email,
+    subject: 'Daemon8 subscription cancelled',
+    text: `Your Daemon8 license will remain active until ${license.expires_at}. After that date, the daemon will stop running.`,
+  })
 }
 
 export const Route = createFileRoute('/api/stripe/webhook')({
@@ -140,7 +131,10 @@ export const Route = createFileRoute('/api/stripe/webhook')({
         const sig = request.headers.get('stripe-signature')
 
         if (!sig) {
-          return new Response('missing signature', { status: 400 })
+          return new Response(
+            JSON.stringify({ error: 'missing signature' }),
+            { status: 400, headers: { 'Content-Type': 'application/json' } },
+          )
         }
 
         let event: Stripe.Event
@@ -150,27 +144,40 @@ export const Route = createFileRoute('/api/stripe/webhook')({
             sig,
             process.env.STRIPE_WEBHOOK_SECRET!,
           )
+        } catch {
+          return new Response(
+            JSON.stringify({ error: 'invalid signature' }),
+            { status: 400, headers: { 'Content-Type': 'application/json' } },
+          )
+        }
+
+        try {
+          switch (event.type) {
+            case 'checkout.session.completed':
+              await handleCheckoutCompleted(event.data.object as Stripe.Checkout.Session)
+              break
+            case 'invoice.paid':
+              await handleInvoicePaid(event.data.object as Stripe.Invoice)
+              break
+            case 'customer.subscription.trial_will_end':
+              await handleTrialWillEnd(event.data.object as Stripe.Subscription)
+              break
+            case 'customer.subscription.deleted':
+              await handleSubscriptionDeleted(event.data.object as Stripe.Subscription)
+              break
+          }
         } catch (err) {
-          console.error('Webhook signature verification failed:', err)
-          return new Response('invalid signature', { status: 400 })
+          console.error(`Webhook handler failed for ${event.type}:`, err)
+          return new Response(
+            JSON.stringify({ error: 'handler failed' }),
+            { status: 500, headers: { 'Content-Type': 'application/json' } },
+          )
         }
 
-        switch (event.type) {
-          case 'checkout.session.completed':
-            await handleCheckoutCompleted(event.data.object as Stripe.Checkout.Session)
-            break
-          case 'invoice.paid':
-            await handleInvoicePaid(event.data.object as Stripe.Invoice)
-            break
-          case 'customer.subscription.trial_will_end':
-            await handleTrialWillEnd(event.data.object as Stripe.Subscription)
-            break
-          case 'customer.subscription.deleted':
-            await handleSubscriptionDeleted(event.data.object as Stripe.Subscription)
-            break
-        }
-
-        return new Response('ok', { status: 200 })
+        return new Response(
+          JSON.stringify({ received: true }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
       },
     },
   },
