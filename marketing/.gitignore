@@ -1,0 +1,39 @@
+# Blanket ignores
+.*
+*.md
+*.log
+
+# OS
+Thumbs.db
+
+# Node
+node_modules/
+dist/
+dist-ssr/
+
+# TanStack / Vite
+.tanstack/
+.vinxi/
+.nitro/
+.wrangler/
+.output/
+
+# Environment
+.env
+.env.*
+
+# AI tools
+.claude/
+.cursorrules
+.cursor/
+
+# Misc
+__unconfig*
+todos.json
+
+# Explicitly tracked
+!/.gitignore
+!/.github/**
+!/.env.example
+!/README.md
+!/CHANGELOG.md

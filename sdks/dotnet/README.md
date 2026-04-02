@@ -1,11 +1,11 @@
-# DaemonAI SDK for .NET
+# Daemon8 SDK for .NET
 
 Give your AI coding agent eyes into your .NET runtime.
 
-One static method call anywhere in your C# application -- ASP.NET, console app, Blazor, MAUI -- and your AI agent sees structured runtime data through DaemonAI's MCP tools. The SDK captures file path, line number, and method name automatically via compiler attributes. Zero reflection. Zero overhead.
+One static method call anywhere in your C# application -- ASP.NET, console app, Blazor, MAUI -- and your AI agent sees structured runtime data through Daemon8's MCP tools. The SDK captures file path, line number, and method name automatically via compiler attributes. Zero reflection. Zero overhead.
 
 ```csharp
-using DaemonAI;
+using Daemon8;
 
 Daemon.Log("order processed");
 Daemon.Query("SELECT * FROM orders WHERE status = @s", 3.2);
@@ -15,12 +15,12 @@ Daemon.Exception(caughtError);
 ## Requirements
 
 - .NET 8+
-- DaemonAI daemon running (`daemonai install` or `daemonai serve`)
+- Daemon8 daemon running (`daemon8 install` or `daemon8 serve`)
 
 ## Install
 
 ```bash
-dotnet add package DaemonAI
+dotnet add package Daemon8
 ```
 
 ---
@@ -44,7 +44,7 @@ dotnet add package DaemonAI
 `Daemon.Send()` accepts any object that `System.Text.Json` can serialize.
 
 ```csharp
-using DaemonAI;
+using Daemon8;
 
 // String becomes { "message": "..." }
 Daemon.Send("cache cleared");
@@ -96,7 +96,7 @@ Daemon.Query("SELECT * FROM Users WHERE Active = 1", sw.Elapsed.TotalMillisecond
 With Entity Framework Core interceptor:
 
 ```csharp
-public class DaemonAIInterceptor : DbCommandInterceptor
+public class Daemon8Interceptor : DbCommandInterceptor
 {
     public override DbDataReader ReaderExecuted(
         DbCommand command, CommandExecutedEventData eventData, DbDataReader result)
@@ -107,7 +107,7 @@ public class DaemonAIInterceptor : DbCommandInterceptor
 }
 
 // In DbContext configuration
-optionsBuilder.AddInterceptors(new DaemonAIInterceptor());
+optionsBuilder.AddInterceptors(new Daemon8Interceptor());
 ```
 
 Every EF Core query your application executes now flows to the AI agent.
@@ -180,7 +180,7 @@ Daemon.Send(
 ### Daemon endpoint
 
 ```bash
-DAEMONAI_URL=http://10.0.0.5:9077/ingest dotnet run
+DAEMON8_URL=http://10.0.0.5:9077/ingest dotnet run
 ```
 
 Or in `launchSettings.json`:
@@ -188,7 +188,7 @@ Or in `launchSettings.json`:
 ```json
 {
   "environmentVariables": {
-    "DAEMONAI_URL": "http://127.0.0.1:9077/ingest"
+    "DAEMON8_URL": "http://127.0.0.1:9077/ingest"
   }
 }
 ```
@@ -227,7 +227,7 @@ app.Use(async (context, next) =>
 ### Console apps / Top-level statements
 
 ```csharp
-using DaemonAI;
+using Daemon8;
 
 Daemon.Log("script started");
 // ... your code ...
@@ -242,10 +242,10 @@ The daemon normalizes the payload into a structured observation. AI agents query
 
 ## Debugging
 
-Set `DAEMONAI_DEBUG=1` to log SDK errors to stderr. Useful when observations aren't arriving:
+Set `DAEMON8_DEBUG=1` to log SDK errors to stderr. Useful when observations aren't arriving:
 
 ```bash
-DAEMONAI_DEBUG=1 dotnet run
+DAEMON8_DEBUG=1 dotnet run
 ```
 
-When enabled, failed HTTP requests print `[daemonai] <error message>` to stderr.
+When enabled, failed HTTP requests print `[daemon8] <error message>` to stderr.

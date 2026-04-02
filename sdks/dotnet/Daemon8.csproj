@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PackageId>Daemon8</PackageId>
+    <Version>0.1.0</Version>
+    <Description>Daemon8 SDK for .NET -- send runtime observations to the daemon</Description>
+    <Authors>Jonathan Havens</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/havy-tech/daemon8</RepositoryUrl>
+    <PackageProjectUrl>https://daemon8.ai</PackageProjectUrl>
+    <PackageTags>daemon8;observability;debugging;ai-agents</PackageTags>
+  </PropertyGroup>
+</Project>

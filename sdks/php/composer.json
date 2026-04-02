@@ -1,11 +1,11 @@
 {
-  "name": "daemonai/sdk",
-  "description": "DaemonAI SDK for PHP -- send runtime observations to the daemon",
+  "name": "daemon8/sdk",
+  "description": "Daemon8 SDK for PHP -- send runtime observations to the daemon",
   "type": "library",
   "license": "MIT",
   "autoload": {
     "psr-4": {
-      "DaemonAI\\": "src/"
+      "Daemon8\\": "src/"
     },
     "files": ["src/functions.php"]
   },
@@ -17,10 +17,10 @@
     "ext-curl": "Recommended for reliable HTTP transport (falls back to file_get_contents)",
     "ext-sockets": "Required for UDP fire-and-forget sending via sendUdp()"
   },
-  "homepage": "https://daemonai.havy.tech",
+  "homepage": "https://daemon8.ai",
   "support": {
-    "source": "https://github.com/havy-tech/daemonai",
-    "issues": "https://github.com/havy-tech/daemonai/issues"
+    "source": "https://github.com/havy-tech/daemon8",
+    "issues": "https://github.com/havy-tech/daemon8/issues"
   },
-  "keywords": ["daemonai", "observability", "debugging", "ai-agents"]
+  "keywords": ["daemon8", "observability", "debugging", "ai-agents"]
 }

@@ -1,7 +1,7 @@
-const DAEMONAI_URL = process.env.DAEMONAI_URL || "http://127.0.0.1:9077/ingest";
+const DAEMON8_URL = process.env.DAEMON8_URL || "http://127.0.0.1:9077/ingest";
 
 /**
- * Send an observation to DaemonAI.
+ * Send an observation to Daemon8.
  *
  * @param {any} data - Any JSON-serializable value
  * @param {object} [opts] - Optional metadata
@@ -10,7 +10,7 @@ const DAEMONAI_URL = process.env.DAEMONAI_URL || "http://127.0.0.1:9077/ingest";
  * @param {string} [opts.channel] - Custom channel name
  * @param {string} [opts.app] - Application name
  */
-function daemonai(data, opts = {}) {
+function daemon8(data, opts = {}) {
   const stack = new Error().stack || "";
   const frame = stack.split("\n")[2] || "";
   const match = frame.match(/\((.+):(\d+):\d+\)/) || frame.match(/at (.+):(\d+):\d+/);
@@ -24,30 +24,30 @@ function daemonai(data, opts = {}) {
     ...(match && { file: match[1], line: parseInt(match[2], 10) }),
   };
 
-  fetch(DAEMONAI_URL, {
+  fetch(DAEMON8_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(2000),
   }).catch((err) => {
-    if (process.env.DAEMONAI_DEBUG) {
-      console.error("[daemonai]", err.message || err);
+    if (process.env.DAEMON8_DEBUG) {
+      console.error("[daemon8]", err.message || err);
     }
   });
 }
 
-daemonai.log = (msg, opts) => daemonai({ message: msg }, { severity: "info", ...opts });
-daemonai.warn = (msg, opts) => daemonai({ message: msg }, { severity: "warn", ...opts });
-daemonai.error = (msg, opts) => daemonai({ message: msg }, { severity: "error", ...opts });
+daemon8.log = (msg, opts) => daemon8({ message: msg }, { severity: "info", ...opts });
+daemon8.warn = (msg, opts) => daemon8({ message: msg }, { severity: "warn", ...opts });
+daemon8.error = (msg, opts) => daemon8({ message: msg }, { severity: "error", ...opts });
 
-daemonai.query = (sql, durationMs, opts) =>
-  daemonai({ sql, duration_ms: durationMs }, { kind: "query", ...opts });
+daemon8.query = (sql, durationMs, opts) =>
+  daemon8({ sql, duration_ms: durationMs }, { kind: "query", ...opts });
 
-daemonai.exception = (err, opts) =>
-  daemonai(
+daemon8.exception = (err, opts) =>
+  daemon8(
     { message: err.message || String(err), trace: err.stack || null },
     { kind: "exception", severity: "error", ...opts }
   );
 
-export default daemonai;
-export { daemonai };
+export default daemon8;
+export { daemon8 };

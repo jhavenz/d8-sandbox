@@ -5,13 +5,13 @@ use std::sync::LazyLock;
 const DEFAULT_URL: &str = "http://127.0.0.1:9077/ingest";
 
 static URL: LazyLock<String> =
-    LazyLock::new(|| std::env::var("DAEMONAI_URL").unwrap_or_else(|_| DEFAULT_URL.to_string()));
+    LazyLock::new(|| std::env::var("DAEMON8_URL").unwrap_or_else(|_| DEFAULT_URL.to_string()));
 
-static DEBUG: LazyLock<bool> = LazyLock::new(|| std::env::var("DAEMONAI_DEBUG").is_ok());
+static DEBUG: LazyLock<bool> = LazyLock::new(|| std::env::var("DAEMON8_DEBUG").is_ok());
 
 fn debug_error(msg: &str) {
     if *DEBUG {
-        eprintln!("[daemonai] {msg}");
+        eprintln!("[daemon8] {msg}");
     }
 }
 
@@ -117,6 +117,18 @@ pub fn query(sql: &str, duration_ms: f64) {
         json!({"sql": sql, "duration_ms": duration_ms}),
         "debug",
         Some("query"),
+        None,
+        None,
+    ) {
+        debug_error(&e.to_string());
+    }
+}
+
+pub fn exception(err: &dyn std::fmt::Display) {
+    if let Err(e) = send(
+        json!({"message": err.to_string()}),
+        "error",
+        Some("exception"),
         None,
         None,
     ) {

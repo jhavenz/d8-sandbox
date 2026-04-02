@@ -1,11 +1,11 @@
-# DaemonAI SDK for Rust
+# Daemon8 SDK for Rust
 
 Instrument your Rust application so your AI coding agent sees the runtime.
 
-Add `daemonai-sdk` to your `Cargo.toml` and call `daemonai_sdk::log("...")` anywhere. Your AI agent -- Claude, Copilot, Cursor -- queries the observation through DaemonAI's MCP tools and reacts to what your code is actually doing at runtime.
+Add `daemon8-sdk` to your `Cargo.toml` and call `daemon8_sdk::log("...")` anywhere. Your AI agent -- Claude, Copilot, Cursor -- queries the observation through Daemon8's MCP tools and reacts to what your code is actually doing at runtime.
 
 ```rust
-use daemonai_sdk::{log, warn, error, query};
+use daemon8_sdk::{log, warn, error, query};
 use serde_json::json;
 
 log("server started on port 8080");
@@ -16,13 +16,13 @@ error("connection pool exhausted");
 ## Requirements
 
 - Rust 2024+
-- DaemonAI daemon running (`daemonai install` or `daemonai serve`)
+- Daemon8 daemon running (`daemon8 install` or `daemon8 serve`)
 
 ## Install
 
 ```toml
 [dependencies]
-daemonai-sdk = "0.1"
+daemon8-sdk = "0.1"
 serde_json = "1"  # for json! macro
 ```
 
@@ -47,7 +47,7 @@ serde_json = "1"  # for json! macro
 The `send()` function takes a `serde_json::Value` and optional metadata.
 
 ```rust
-use daemonai_sdk::send;
+use daemon8_sdk::send;
 use serde_json::json;
 
 // Structured data
@@ -97,7 +97,7 @@ pub fn send(
 Three convenience functions:
 
 ```rust
-use daemonai_sdk::{log, warn, error};
+use daemon8_sdk::{log, warn, error};
 
 log("processing batch of 500 records");   // severity: info
 warn("rate limit approaching: 480/500");  // severity: warn
@@ -107,7 +107,7 @@ error("disk write failed");               // severity: error
 ## SQL query tracking
 
 ```rust
-use daemonai_sdk::query;
+use daemon8_sdk::query;
 use std::time::Instant;
 
 let start = Instant::now();
@@ -122,7 +122,7 @@ query("SELECT * FROM users WHERE active = true", start.elapsed().as_secs_f64() *
 Build any observation the daemon supports:
 
 ```rust
-use daemonai_sdk::send;
+use daemon8_sdk::send;
 use serde_json::json;
 
 // HTTP exchange
@@ -152,7 +152,7 @@ send(
 Shorthand for `send()` that automatically captures `file!()` and `line!()` at the call site:
 
 ```rust
-use daemonai_sdk::observe;
+use daemon8_sdk::observe;
 use serde_json::json;
 
 observe!(json!({"event": "startup"}));                     // severity: debug
@@ -176,7 +176,7 @@ No async runtime needed. The HTTP call happens synchronously on the calling thre
 
 ```toml
 [dependencies]
-daemonai-sdk = "0.1"
+daemon8-sdk = "0.1"
 ```
 
 ### Async
@@ -185,7 +185,7 @@ Uses `reqwest` and spawns the HTTP call on the tokio runtime. Suitable for async
 
 ```toml
 [dependencies]
-daemonai-sdk = { version = "0.1", default-features = false, features = ["async"] }
+daemon8-sdk = { version = "0.1", default-features = false, features = ["async"] }
 ```
 
 ## Configuration
@@ -193,7 +193,7 @@ daemonai-sdk = { version = "0.1", default-features = false, features = ["async"]
 ### Daemon endpoint
 
 ```bash
-DAEMONAI_URL=http://10.0.0.5:9077/ingest cargo run
+DAEMON8_URL=http://10.0.0.5:9077/ingest cargo run
 ```
 
 Default: `http://127.0.0.1:9077/ingest`
@@ -210,10 +210,10 @@ The daemon runs locally. Data stays on your machine.
 
 ## Debugging
 
-Set `DAEMONAI_DEBUG=1` to log SDK errors to stderr. Useful when observations aren't arriving:
+Set `DAEMON8_DEBUG=1` to log SDK errors to stderr. Useful when observations aren't arriving:
 
 ```bash
-DAEMONAI_DEBUG=1 cargo run
+DAEMON8_DEBUG=1 cargo run
 ```
 
-When enabled, failed sends from convenience functions print `[daemonai] <error message>` to stderr.
+When enabled, failed sends from convenience functions print `[daemon8] <error message>` to stderr.

@@ -1,0 +1,46 @@
+# Daemon8 configuration
+# Place at: ~/.config/daemon8/config.toml (macOS/Linux)
+#
+# All values shown are defaults. Uncomment to override.
+# Environment variables: DAEMON8_SERVER__PORT=9090 (double underscore = nesting)
+
+# [licensing]
+# key = ""                          # License key from havy.tech
+
+# [server]
+# port = 9077                       # HTTP port for API + MCP
+# host = "127.0.0.1"                # Bind address
+
+# [storage]
+# path = ""                         # DB path (empty = platform default)
+# retention = "1h"                  # How long to keep observations (30s, 5m, 1h, 24h)
+
+# [chrome]
+# auto_connect = false              # Connect to Chrome on startup
+# endpoint = "http://localhost:9222" # Chrome DevTools endpoint
+# reconnect_interval_secs = 5       # Seconds between reconnect attempts
+# max_reconnect_interval_secs = 30  # Maximum backoff
+
+# [adb]
+# enabled = true                    # Auto-detect ADB/Vega devices
+# server_addr = "127.0.0.1:5037"   # ADB server address
+# scan_interval_secs = 10           # Seconds between device scans
+
+# [mcp]
+# stdio = true                      # Enable MCP stdio transport
+# http = false                      # Enable MCP HTTP/SSE transport
+
+# [ingestion.udp]
+# enabled = false                   # UDP ingestion listener
+# bind = "127.0.0.1:9078"          # UDP bind address
+# max_packet = 65536                # Max UDP packet size
+
+# [ingestion.unix]
+# enabled = false                   # Unix socket listener
+# path = ""                         # Socket path (empty = /tmp/daemon8.sock)
+
+# [logging]
+# level = "info"                    # trace, debug, info, warn, error
+# file = ""                         # Log directory (empty = platform default)
+# stderr = true                     # Also log to stderr
+# max_log_files = 5                 # Daily log rotation count

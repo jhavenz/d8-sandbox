@@ -1,0 +1,24 @@
+# Blanket ignores
+.*
+*.md
+*.log
+
+# OS
+Thumbs.db
+
+# Rust
+target/
+*.rs.bk
+
+# AI tools
+.claude/
+.cursorrules
+.cursor/
+
+# Explicitly tracked
+!/.gitignore
+!/.github/**
+!/README.md
+!/DEPLOY.md
+!/LICENSE
+!/CHANGELOG.md

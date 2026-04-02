@@ -2,36 +2,36 @@
 
 declare(strict_types=1);
 
-use DaemonAI\Daemon;
+use Daemon8\Daemon8;
 
-function daemonai(mixed $data, string $severity = 'debug', ?string $kind = null, ?string $channel = null, ?string $app = null): void
+function daemon8(mixed $data, string $severity = 'debug', ?string $kind = null, ?string $channel = null, ?string $app = null): void
 {
-    Daemon::send($data, $severity, $kind, $channel, $app);
+    Daemon8::send($data, $severity, $kind, $channel, $app);
 }
 
-function daemonai_log(string $message, string $severity = 'info'): void
+function daemon8_log(string $message, string $severity = 'info'): void
 {
-    Daemon::log($message, $severity);
+    Daemon8::log($message, $severity);
 }
 
-function daemonai_warn(string $message): void
+function daemon8_warn(string $message): void
 {
-    Daemon::warn($message);
+    Daemon8::warn($message);
 }
 
-function daemonai_error(string $message): void
+function daemon8_error(string $message): void
 {
-    Daemon::error($message);
+    Daemon8::error($message);
 }
 
-function daemonai_query(string $sql, float $durationMs, ?string $app = null): void
+function daemon8_query(string $sql, float $durationMs, ?string $app = null): void
 {
-    Daemon::query($sql, $durationMs, $app);
+    Daemon8::query($sql, $durationMs, $app);
 }
 
-function daemonai_exception(\Throwable $e, ?string $app = null): void
+function daemon8_exception(\Throwable $e, ?string $app = null): void
 {
-    Daemon::exception($e, $app);
+    Daemon8::exception($e, $app);
 }
 
 /**
@@ -39,7 +39,7 @@ function daemonai_exception(\Throwable $e, ?string $app = null): void
  * @param list<string>|null $origins
  * @return array{observations: list<array>, checkpoint: int, summary: array}
  */
-function daemonai_observe(
+function daemon8_observe(
     ?array $kinds = null,
     ?string $severityMin = null,
     ?array $origins = null,
@@ -47,15 +47,15 @@ function daemonai_observe(
     ?int $since = null,
     ?int $limit = null,
 ): array {
-    return Daemon::observe($kinds, $severityMin, $origins, $textMatch, $since, $limit);
+    return Daemon8::observe($kinds, $severityMin, $origins, $textMatch, $since, $limit);
 }
 
-function daemonai_send_udp(
+function daemon8_send_udp(
     mixed $data,
     string $severity = 'debug',
     ?string $kind = null,
     ?string $channel = null,
     ?string $app = null,
 ): void {
-    Daemon::sendUdp($data, $severity, $kind, $channel, $app);
+    Daemon8::sendUdp($data, $severity, $kind, $channel, $app);
 }

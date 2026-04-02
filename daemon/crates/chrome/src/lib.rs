@@ -1,0 +1,953 @@
+// Chrome CDP bridge -- connects to a running Chrome instance via raw WebSocket,
+// subscribes to console and network events, normalizes them into Observations.
+// Supports bidirectional browser actions (eval, screenshot, CSS injection).
+// Handles reconnection with exponential backoff.
+//
+// Uses a raw CDP client instead of typed codegen libraries. All CDP events are
+// parsed from serde_json::Value, extracting only the fields we need. This makes
+// the bridge immune to Chrome version drift -- unknown fields are ignored.
+
+mod actions;
+mod cdp_client;
+mod connection;
+mod events;
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::Result;
+use daemon8_types::{Observation, ObservationKind, Origin, Severity};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use tokio_util::sync::CancellationToken;
+
+pub use connection::{ConnectionState, ConnectionStatus};
+use cdp_client::{CdpClient, CdpEvent};
+
+// -- Public types ------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TabInfo {
+    pub id: String,
+    pub url: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PerfMetric {
+    pub name: String,
+    pub value: f64,
+}
+
+impl std::fmt::Debug for BrowserAction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::EvalJs { tab_id, expression, .. } => f
+                .debug_struct("EvalJs")
+                .field("tab_id", tab_id)
+                .field("expression", expression)
+                .finish_non_exhaustive(),
+            Self::Screenshot { tab_id, selector, .. } => f
+                .debug_struct("Screenshot")
+                .field("tab_id", tab_id)
+                .field("selector", selector)
+                .finish_non_exhaustive(),
+            Self::InjectCss { tab_id, css, temporary, .. } => f
+                .debug_struct("InjectCss")
+                .field("tab_id", tab_id)
+                .field("css", css)
+                .field("temporary", temporary)
+                .finish_non_exhaustive(),
+            Self::RevertCss { tab_id, .. } => f
+                .debug_struct("RevertCss")
+                .field("tab_id", tab_id)
+                .finish_non_exhaustive(),
+            Self::ListTabs { .. } => f.debug_struct("ListTabs").finish_non_exhaustive(),
+            Self::GetPerformanceMetrics { tab_id, .. } => f
+                .debug_struct("GetPerformanceMetrics")
+                .field("tab_id", tab_id)
+                .finish_non_exhaustive(),
+            Self::GetDom { tab_id, selector, .. } => f
+                .debug_struct("GetDom")
+                .field("tab_id", tab_id)
+                .field("selector", selector)
+                .finish_non_exhaustive(),
+        }
+    }
+}
+
+pub enum BrowserAction {
+    EvalJs {
+        tab_id: Option<String>,
+        expression: String,
+        reply: tokio::sync::oneshot::Sender<Result<String>>,
+    },
+    Screenshot {
+        tab_id: Option<String>,
+        selector: Option<String>,
+        reply: tokio::sync::oneshot::Sender<Result<Vec<u8>>>,
+    },
+    InjectCss {
+        tab_id: Option<String>,
+        css: String,
+        temporary: bool,
+        reply: tokio::sync::oneshot::Sender<Result<String>>,
+    },
+    RevertCss {
+        tab_id: Option<String>,
+        reply: tokio::sync::oneshot::Sender<Result<u32>>,
+    },
+    ListTabs {
+        reply: tokio::sync::oneshot::Sender<Result<Vec<TabInfo>>>,
+    },
+    GetPerformanceMetrics {
+        tab_id: Option<String>,
+        reply: tokio::sync::oneshot::Sender<Result<Vec<PerfMetric>>>,
+    },
+    GetDom {
+        tab_id: Option<String>,
+        selector: Option<String>,
+        reply: tokio::sync::oneshot::Sender<Result<String>>,
+    },
+}
+
+impl BrowserAction {
+    pub fn reply_error(self, msg: &str) {
+        let msg = msg.to_string();
+        match self {
+            Self::EvalJs { reply, .. } => { let _ = reply.send(Err(anyhow::anyhow!("{msg}"))); }
+            Self::Screenshot { reply, .. } => { let _ = reply.send(Err(anyhow::anyhow!("{msg}"))); }
+            Self::InjectCss { reply, .. } => { let _ = reply.send(Err(anyhow::anyhow!("{msg}"))); }
+            Self::RevertCss { reply, .. } => { let _ = reply.send(Err(anyhow::anyhow!("{msg}"))); }
+            Self::ListTabs { reply, .. } => { let _ = reply.send(Err(anyhow::anyhow!("{msg}"))); }
+            Self::GetPerformanceMetrics { reply, .. } => { let _ = reply.send(Err(anyhow::anyhow!("{msg}"))); }
+            Self::GetDom { reply, .. } => { let _ = reply.send(Err(anyhow::anyhow!("{msg}"))); }
+        }
+    }
+}
+
+// -- Internal types ----------------------------------------------------------
+
+struct SessionState {
+    target_id: String,
+    url: String,
+}
+
+struct InjectedStyle {
+    session_id: String,
+    element_id: String,
+}
+
+struct PendingRequest {
+    method: String,
+    url: String,
+    timestamp: f64,
+}
+
+// -- Public API --------------------------------------------------------------
+
+pub async fn connect_and_monitor(
+    endpoint: String,
+    obs_tx: UnboundedSender<Observation>,
+    mut action_rx: UnboundedReceiver<BrowserAction>,
+    cancel: CancellationToken,
+    status: ConnectionStatus,
+) -> Result<()> {
+    let mut backoff = Duration::from_secs(5);
+    let max_backoff = Duration::from_secs(30);
+    let mut launch_attempted = false;
+    let mut endpoint = endpoint;
+
+    loop {
+        if cancel.is_cancelled() {
+            status.transition(ConnectionState::Disconnected);
+            return Ok(());
+        }
+
+        status.transition(ConnectionState::Disconnected);
+
+        let ws_url = match cdp_client::discover_ws_url(&endpoint).await {
+            Ok(url) => url,
+            Err(e) => {
+                if !launch_attempted {
+                    launch_attempted = true;
+                    match launch_chrome().await {
+                        Ok(new_endpoint) => {
+                            endpoint = new_endpoint;
+                            backoff = Duration::from_secs(1);
+                            continue;
+                        }
+                        Err(launch_err) => {
+                            tracing::warn!("Chrome auto-launch failed: {launch_err}");
+                        }
+                    }
+                }
+                tracing::warn!("Chrome not reachable: {e}, retrying in {}s...", backoff.as_secs());
+                wait_or_cancel(backoff, &cancel).await;
+                backoff = (backoff * 2).min(max_backoff);
+                continue;
+            }
+        };
+
+        status.transition(ConnectionState::Connecting);
+
+        match CdpClient::connect(&ws_url).await {
+            Ok(client) => {
+                backoff = Duration::from_secs(5);
+                tracing::info!("Connected to Chrome at {endpoint}");
+                let client = Arc::new(client);
+                status.transition(ConnectionState::Connected);
+
+                monitor_browser(
+                    client,
+                    &endpoint,
+                    obs_tx.clone(),
+                    &mut action_rx,
+                    cancel.clone(),
+                )
+                .await;
+
+                if cancel.is_cancelled() {
+                    status.transition(ConnectionState::Disconnected);
+                    return Ok(());
+                }
+
+                status.transition(ConnectionState::Reconnecting);
+                tracing::warn!("Chrome disconnected, reconnecting in {}s...", backoff.as_secs());
+            }
+            Err(e) => {
+                tracing::warn!("Chrome connect failed: {e}, retrying in {}s...", backoff.as_secs());
+            }
+        }
+
+        wait_or_cancel(backoff, &cancel).await;
+        backoff = (backoff * 2).min(max_backoff);
+    }
+}
+
+async fn wait_or_cancel(duration: Duration, cancel: &CancellationToken) {
+    tokio::select! {
+        () = tokio::time::sleep(duration) => {}
+        () = cancel.cancelled() => {}
+    }
+}
+
+// -- Monitor loop ------------------------------------------------------------
+
+async fn monitor_browser(
+    client: Arc<CdpClient>,
+    endpoint: &str,
+    obs_tx: UnboundedSender<Observation>,
+    action_rx: &mut UnboundedReceiver<BrowserAction>,
+    cancel: CancellationToken,
+) {
+    // Session registry: session_id -> SessionState
+    let mut sessions: HashMap<String, SessionState> = HashMap::new();
+    // Reverse lookup: target_id -> session_id
+    let mut target_to_session: HashMap<String, String> = HashMap::new();
+    // Pending network requests: (session_id, request_id) -> PendingRequest
+    let mut pending_requests: HashMap<(String, String), PendingRequest> = HashMap::new();
+    // Injected CSS styles
+    let mut injected_styles: Vec<InjectedStyle> = Vec::new();
+    let mut css_counter: u64 = 0;
+
+    let (event_tx, mut event_rx) = tokio::sync::mpsc::channel::<CdpEvent>(4096);
+    let pump_cancel = cancel.clone();
+    let pump_client = client.clone();
+    tokio::spawn(async move {
+        pump_client.run(event_tx, pump_cancel).await;
+    });
+
+    // Initial target discovery
+    discover_and_attach(
+        &client,
+        endpoint,
+        &mut sessions,
+        &mut target_to_session,
+    )
+    .await;
+
+    let mut scan_timer = tokio::time::interval(Duration::from_secs(5));
+    scan_timer.tick().await;
+
+    let mut health_timer = tokio::time::interval(Duration::from_secs(20));
+    health_timer.tick().await;
+
+    loop {
+        tokio::select! {
+            _ = scan_timer.tick() => {
+                scan_for_new_targets(
+                    &client,
+                    &mut sessions,
+                    &mut target_to_session,
+                ).await;
+            }
+            _ = health_timer.tick() => {
+                let health = tokio::time::timeout(
+                    Duration::from_secs(5),
+                    client.send_command("Browser.getVersion", json!({}), None),
+                ).await;
+                match health {
+                    Ok(Ok(_)) => {}
+                    Ok(Err(e)) => {
+                        tracing::warn!("health check failed: {e}");
+                        return;
+                    }
+                    Err(_) => {
+                        tracing::warn!("health check timed out (5s), triggering reconnect");
+                        return;
+                    }
+                }
+            }
+            event = event_rx.recv() => {
+                match event {
+                    Some(ev) => {
+                        handle_cdp_event(
+                            &ev,
+                            &mut sessions,
+                            &mut target_to_session,
+                            &mut pending_requests,
+                            &obs_tx,
+                            &client,
+                        ).await;
+                    }
+                    None => {
+                        tracing::debug!("CDP event pump closed (browser disconnected)");
+                        return;
+                    }
+                }
+            }
+            action = action_rx.recv() => {
+                match action {
+                    Some(action) => {
+                        execute_action(
+                            action,
+                            &client,
+                            &sessions,
+                            &mut injected_styles,
+                            &mut css_counter,
+                        ).await;
+                    }
+                    None => {
+                        tracing::debug!("Action channel closed");
+                        return;
+                    }
+                }
+            }
+            () = cancel.cancelled() => {
+                tracing::debug!("Chrome monitor cancelled");
+                return;
+            }
+        }
+    }
+}
+
+// -- Target discovery --------------------------------------------------------
+
+async fn discover_and_attach(
+    client: &Arc<CdpClient>,
+    endpoint: &str,
+    sessions: &mut HashMap<String, SessionState>,
+    target_to_session: &mut HashMap<String, String>,
+) {
+    let targets = match cdp_client::list_targets(endpoint).await {
+        Ok(t) => t,
+        Err(e) => {
+            tracing::debug!("failed to list targets: {e}");
+            return;
+        }
+    };
+
+    for target in targets.iter().filter(|t| t.target_type == "page" && !t.url.starts_with("devtools://")) {
+        if target_to_session.contains_key(&target.id) {
+            continue;
+        }
+
+        match actions::attach_target(client, &target.id).await {
+            Ok(session_id) => {
+                tracing::info!("Now monitoring tab: {} ({})", target.url, target.id);
+                actions::enable_domains(client, &session_id).await;
+                sessions.insert(
+                    session_id.clone(),
+                    SessionState {
+                        target_id: target.id.clone(),
+                        url: target.url.clone(),
+                    },
+                );
+                target_to_session.insert(target.id.clone(), session_id);
+            }
+            Err(e) => {
+                tracing::debug!("failed to attach to {}: {e}", target.url);
+            }
+        }
+    }
+}
+
+async fn scan_for_new_targets(
+    client: &Arc<CdpClient>,
+    sessions: &mut HashMap<String, SessionState>,
+    target_to_session: &mut HashMap<String, String>,
+) {
+    let targets = match actions::get_targets(client).await {
+        Ok(t) => t,
+        Err(e) => {
+            tracing::debug!("target scan failed: {e}");
+            return;
+        }
+    };
+
+    // Collect live page target IDs
+    let live_ids: std::collections::HashSet<String> = targets
+        .iter()
+        .filter(|t| t["type"].as_str() == Some("page"))
+        .filter_map(|t| t["targetId"].as_str().map(String::from))
+        .collect();
+
+    // Prune stale sessions
+    let stale: Vec<String> = target_to_session
+        .keys()
+        .filter(|id| !live_ids.contains(id.as_str()))
+        .cloned()
+        .collect();
+    for id in stale {
+        if let Some(sid) = target_to_session.remove(&id) {
+            sessions.remove(&sid);
+        }
+    }
+
+    // Attach new targets
+    for target in &targets {
+        let target_type = target["type"].as_str().unwrap_or("");
+        if target_type != "page" {
+            continue;
+        }
+        let target_id = match target["targetId"].as_str() {
+            Some(id) => id,
+            None => continue,
+        };
+        let url = target["url"].as_str().unwrap_or("");
+        if url.starts_with("devtools://") {
+            continue;
+        }
+        if target_to_session.contains_key(target_id) {
+            continue;
+        }
+
+        match actions::attach_target(client, target_id).await {
+            Ok(session_id) => {
+                tracing::info!("Now monitoring tab: {url} ({target_id})");
+                actions::enable_domains(client, &session_id).await;
+                sessions.insert(
+                    session_id.clone(),
+                    SessionState {
+                        target_id: target_id.to_string(),
+                        url: url.to_string(),
+                    },
+                );
+                target_to_session.insert(target_id.to_string(), session_id);
+            }
+            Err(e) => {
+                tracing::debug!("failed to attach to {url}: {e}");
+            }
+        }
+    }
+}
+
+// -- CDP event dispatch ------------------------------------------------------
+
+async fn handle_cdp_event(
+    event: &CdpEvent,
+    sessions: &mut HashMap<String, SessionState>,
+    target_to_session: &mut HashMap<String, String>,
+    pending_requests: &mut HashMap<(String, String), PendingRequest>,
+    obs_tx: &UnboundedSender<Observation>,
+    client: &Arc<CdpClient>,
+) {
+    let session_id = event.session_id.as_deref().unwrap_or("");
+
+    tracing::trace!(
+        method = %event.method,
+        session = session_id,
+        known = sessions.contains_key(session_id),
+        "CDP event received"
+    );
+
+    // Look up the tab info for this session
+    let (tab_id, page_url) = sessions
+        .get(session_id)
+        .map(|s| (s.target_id.as_str(), s.url.as_str()))
+        .unwrap_or(("", ""));
+
+    match event.method.as_str() {
+        "Runtime.consoleAPICalled" => {
+            if let Some(ev) = events::parse_console(&event.params) {
+                tracing::debug!(message = %ev.message, severity = %ev.severity, "console event captured");
+                let obs = Observation {
+                    id: 0,
+                    origin: Origin::Browser {
+                        tab_id: tab_id.to_string(),
+                        url: page_url.to_string(),
+                    },
+                    kind: ObservationKind::Log,
+                    data: json!({
+                        "message": ev.message,
+                        "console_type": ev.console_type,
+                    }),
+                    severity: ev.severity,
+                    source_location: ev.source_location,
+                    timestamp_ns: ev.timestamp_ns,
+                };
+                let _ = obs_tx.send(obs);
+            }
+        }
+
+        "Network.requestWillBeSent" => {
+            if let Some(ev) = events::parse_request(&event.params) {
+                pending_requests.insert(
+                    (session_id.to_string(), ev.request_id),
+                    PendingRequest {
+                        method: ev.method,
+                        url: ev.url,
+                        timestamp: ev.timestamp,
+                    },
+                );
+            }
+        }
+
+        "Network.responseReceived" => {
+            if let Some(ev) = events::parse_response(&event.params) {
+                let key = (session_id.to_string(), ev.request_id.clone());
+                let pending = pending_requests.remove(&key);
+
+                let (method, req_url, duration_ms) = match pending {
+                    Some(p) => (
+                        p.method,
+                        p.url,
+                        Some((ev.timestamp - p.timestamp) * 1000.0),
+                    ),
+                    None => ("?".to_string(), ev.url.clone(), None),
+                };
+
+                let severity = match ev.status {
+                    500..=599 => Severity::Error,
+                    400..=499 => Severity::Warn,
+                    _ => Severity::Debug,
+                };
+
+                let obs = Observation {
+                    id: 0,
+                    origin: Origin::Browser {
+                        tab_id: tab_id.to_string(),
+                        url: page_url.to_string(),
+                    },
+                    kind: ObservationKind::HttpExchange {
+                        method: method.to_string(),
+                        url: req_url.to_string(),
+                        status: Some(ev.status),
+                        duration_ms,
+                    },
+                    data: json!({"mime_type": ev.mime_type}),
+                    severity,
+                    source_location: None,
+                    timestamp_ns: (ev.timestamp * 1_000_000_000.0).clamp(0.0, u64::MAX as f64) as u64,
+                };
+                let _ = obs_tx.send(obs);
+
+                sweep_pending(pending_requests);
+            }
+        }
+
+        "Network.loadingFailed" => {
+            if let Some(ev) = events::parse_loading_failed(&event.params) {
+                let key = (session_id.to_string(), ev.request_id.clone());
+                let pending = pending_requests.remove(&key);
+
+                let (method, req_url) = match &pending {
+                    Some(p) => (p.method.as_str(), p.url.as_str()),
+                    None => ("?", ""),
+                };
+
+                let obs = Observation {
+                    id: 0,
+                    origin: Origin::Browser {
+                        tab_id: tab_id.to_string(),
+                        url: page_url.to_string(),
+                    },
+                    kind: ObservationKind::HttpExchange {
+                        method: method.to_string(),
+                        url: req_url.to_string(),
+                        status: None,
+                        duration_ms: None,
+                    },
+                    data: json!({"error": ev.error_text, "canceled": ev.canceled}),
+                    severity: Severity::Error,
+                    source_location: None,
+                    timestamp_ns: (ev.timestamp * 1_000_000_000.0).clamp(0.0, u64::MAX as f64) as u64,
+                };
+                let _ = obs_tx.send(obs);
+
+                sweep_pending(pending_requests);
+            }
+        }
+
+        "Runtime.exceptionThrown" => {
+            if let Some(ev) = events::parse_exception(&event.params) {
+                let obs = Observation {
+                    id: 0,
+                    origin: Origin::Browser {
+                        tab_id: tab_id.to_string(),
+                        url: page_url.to_string(),
+                    },
+                    kind: ObservationKind::JsException {
+                        message: ev.message.clone(),
+                        line: ev.line,
+                        column: ev.column,
+                    },
+                    data: json!({
+                        "message": ev.message,
+                        "url": ev.url,
+                        "trace": ev.trace,
+                    }),
+                    severity: Severity::Error,
+                    source_location: ev.source_location,
+                    timestamp_ns: ev.timestamp_ns,
+                };
+                let _ = obs_tx.send(obs);
+            }
+        }
+
+        "Page.lifecycleEvent" => {
+            if let Some(ev) = events::parse_lifecycle(&event.params) {
+                let obs = Observation {
+                    id: 0,
+                    origin: Origin::Browser {
+                        tab_id: tab_id.to_string(),
+                        url: page_url.to_string(),
+                    },
+                    kind: ObservationKind::Lifecycle {
+                        event_name: ev.name.clone(),
+                        frame_id: ev.frame_id,
+                    },
+                    data: json!({"event": ev.name}),
+                    severity: Severity::Info,
+                    source_location: None,
+                    timestamp_ns: ev.timestamp_ns,
+                };
+                let _ = obs_tx.send(obs);
+            }
+        }
+
+        "Target.targetCreated" => {
+            let info = &event.params["targetInfo"];
+            if info["type"].as_str() == Some("page")
+                && let Some(target_id) = info["targetId"].as_str() {
+                    let url = info["url"].as_str().unwrap_or("");
+                    if !target_to_session.contains_key(target_id) {
+                        match actions::attach_target(client, target_id).await {
+                            Ok(sid) => {
+                                tracing::info!("Now monitoring new tab: {url} ({target_id})");
+                                actions::enable_domains(client, &sid).await;
+                                sessions.insert(
+                                    sid.clone(),
+                                    SessionState {
+                                        target_id: target_id.to_string(),
+                                        url: url.to_string(),
+                                    },
+                                );
+                                target_to_session.insert(target_id.to_string(), sid);
+                            }
+                            Err(e) => {
+                                tracing::debug!("failed to attach to new tab {url}: {e}");
+                            }
+                        }
+                    }
+                }
+        }
+
+        "Target.targetDestroyed" => {
+            if let Some(target_id) = event.params["targetId"].as_str()
+                && let Some(sid) = target_to_session.remove(target_id) {
+                    sessions.remove(&sid);
+                    tracing::debug!("Tab closed: {target_id}");
+                }
+        }
+
+        "Target.targetCrashed" => {
+            if let Some(target_id) = event.params["targetId"].as_str() {
+                tracing::error!("Tab crashed: {target_id}");
+                if let Some(sid) = target_to_session.remove(target_id) {
+                    sessions.remove(&sid);
+                }
+                let now_ns = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_nanos() as u64;
+                let obs = Observation {
+                    id: 0,
+                    origin: Origin::Browser {
+                        tab_id: target_id.to_string(),
+                        url: String::new(),
+                    },
+                    kind: ObservationKind::Lifecycle {
+                        event_name: "crashed".to_string(),
+                        frame_id: String::new(),
+                    },
+                    data: json!({"event": "tab_crashed", "target_id": target_id}),
+                    severity: Severity::Error,
+                    source_location: None,
+                    timestamp_ns: now_ns,
+                };
+                let _ = obs_tx.send(obs);
+            }
+        }
+
+        "Inspector.detached" => {
+            let reason = event.params["reason"].as_str().unwrap_or("unknown");
+            tracing::warn!("Inspector detached from session {session_id}: {reason}");
+            if let Some(state) = sessions.remove(session_id) {
+                target_to_session.remove(&state.target_id);
+            }
+        }
+
+        "Page.frameNavigated" => {
+            let frame = &event.params["frame"];
+            let parent_id = frame["parentFrameId"].as_str().unwrap_or("");
+            if parent_id.is_empty() && !session_id.is_empty() && sessions.contains_key(session_id) {
+                tracing::debug!("Main frame navigated, re-enabling domains for session {session_id}");
+                actions::enable_domains(client, session_id).await;
+                if let Some(state) = sessions.get_mut(session_id)
+                    && let Some(url) = frame["url"].as_str() {
+                        state.url = url.to_string();
+                    }
+            }
+        }
+
+        // All other CDP events are silently ignored.
+        // This is the Chrome-version-immunity guarantee.
+        _ => {}
+    }
+}
+
+fn sweep_pending(pending: &mut HashMap<(String, String), PendingRequest>) {
+    if pending.len() < 50 {
+        return;
+    }
+    let max_ts = pending.values().map(|p| p.timestamp).fold(0.0f64, f64::max);
+    let cutoff = max_ts - 30.0;
+    pending.retain(|_, v| v.timestamp > cutoff);
+}
+
+// -- Action dispatch ---------------------------------------------------------
+
+async fn execute_action(
+    action: BrowserAction,
+    client: &Arc<CdpClient>,
+    sessions: &HashMap<String, SessionState>,
+    injected_styles: &mut Vec<InjectedStyle>,
+    css_counter: &mut u64,
+) {
+    match action {
+        BrowserAction::EvalJs { tab_id, expression, reply } => {
+            let result = match resolve_session(sessions, tab_id.as_deref()) {
+                Ok(sid) => actions::eval_js(client, sid, &expression).await,
+                Err(e) => Err(e),
+            };
+            let _ = reply.send(result);
+        }
+
+        BrowserAction::Screenshot { tab_id, selector, reply } => {
+            let result = match resolve_session(sessions, tab_id.as_deref()) {
+                Ok(sid) => actions::capture_screenshot(client, sid, selector.as_deref()).await,
+                Err(e) => Err(e),
+            };
+            let _ = reply.send(result);
+        }
+
+        BrowserAction::InjectCss { tab_id, css, temporary, reply } => {
+            let result = match resolve_session(sessions, tab_id.as_deref()) {
+                Ok(sid) => {
+                    *css_counter += 1;
+                    let element_id = format!("daemon8-css-{css_counter}");
+                    match actions::inject_css(client, sid, &css, &element_id).await {
+                        Ok(()) => {
+                            if temporary {
+                                injected_styles.push(InjectedStyle {
+                                    session_id: sid.to_string(),
+                                    element_id: element_id.clone(),
+                                });
+                            }
+                            Ok(element_id)
+                        }
+                        Err(e) => Err(e),
+                    }
+                }
+                Err(e) => Err(e),
+            };
+            let _ = reply.send(result);
+        }
+
+        BrowserAction::RevertCss { tab_id, reply } => {
+            let result = match resolve_session(sessions, tab_id.as_deref()) {
+                Ok(sid) => {
+                    let ids: Vec<String> = injected_styles
+                        .iter()
+                        .filter(|s| s.session_id == sid)
+                        .map(|s| s.element_id.clone())
+                        .collect();
+                    let count = actions::revert_css(client, sid, &ids).await.unwrap_or(0);
+                    injected_styles.retain(|s| s.session_id != sid);
+                    Ok(count)
+                }
+                Err(e) => Err(e),
+            };
+            let _ = reply.send(result);
+        }
+
+        BrowserAction::ListTabs { reply } => {
+            let mut tabs = Vec::new();
+            for (sid, state) in sessions {
+                let title = actions::get_tab_title(client, sid).await;
+                tabs.push(TabInfo {
+                    id: state.target_id.clone(),
+                    url: state.url.clone(),
+                    title,
+                });
+            }
+            let _ = reply.send(Ok(tabs));
+        }
+
+        BrowserAction::GetPerformanceMetrics { tab_id, reply } => {
+            let result = match resolve_session(sessions, tab_id.as_deref()) {
+                Ok(sid) => actions::get_performance_metrics(client, sid).await,
+                Err(e) => Err(e),
+            };
+            let _ = reply.send(result);
+        }
+
+        BrowserAction::GetDom { tab_id, selector, reply } => {
+            let result = match resolve_session(sessions, tab_id.as_deref()) {
+                Ok(sid) => actions::get_dom(client, sid, selector.as_deref()).await,
+                Err(e) => Err(e),
+            };
+            let _ = reply.send(result);
+        }
+    }
+}
+
+fn resolve_session<'a>(
+    sessions: &'a HashMap<String, SessionState>,
+    tab_id: Option<&str>,
+) -> Result<&'a str> {
+    if let Some(tid) = tab_id {
+        // Find the session for this target ID
+        for (sid, state) in sessions {
+            if state.target_id == tid {
+                return Ok(sid);
+            }
+        }
+        anyhow::bail!("no session for tab {tid}");
+    }
+
+    // Default to first session
+    sessions
+        .keys()
+        .next()
+        .map(|s| s.as_str())
+        .ok_or_else(|| anyhow::anyhow!("no Chrome tabs connected"))
+}
+
+// -- Chrome auto-launch ------------------------------------------------------
+
+fn find_chrome_binary() -> Option<std::path::PathBuf> {
+    use std::path::PathBuf;
+
+    #[cfg(target_os = "macos")]
+    {
+        let path = PathBuf::from("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+        if path.exists() {
+            return Some(path);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        for name in &["google-chrome", "google-chrome-stable", "chromium-browser", "chromium"] {
+            if let Ok(output) = std::process::Command::new("which").arg(name).output() {
+                if output.status.success() {
+                    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                    if !path.is_empty() {
+                        return Some(PathBuf::from(path));
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        for dir in &[
+            r"C:\Program Files\Google\Chrome\Application",
+            r"C:\Program Files (x86)\Google\Chrome\Application",
+        ] {
+            let path = PathBuf::from(dir).join("chrome.exe");
+            if path.exists() {
+                return Some(path);
+            }
+        }
+    }
+
+    None
+}
+
+/// Launch Chrome with a random debug port and return the discovered endpoint.
+///
+/// Uses --remote-debugging-port=0 so Chrome picks a free port, then reads
+/// the DevToolsActivePort file to discover the actual port. This eliminates
+/// port conflicts entirely -- no more "port already in use" errors.
+async fn launch_chrome() -> Result<String> {
+    let chrome = match find_chrome_binary() {
+        Some(path) => path,
+        None => {
+            anyhow::bail!("Chrome not found on this system");
+        }
+    };
+
+    let user_data_dir = std::env::temp_dir().join("daemon8-chrome");
+
+    // Remove stale DevToolsActivePort from previous runs
+    let active_port_file = user_data_dir.join("DevToolsActivePort");
+    let _ = std::fs::remove_file(&active_port_file);
+
+    tracing::info!("Launching Chrome (random debug port)...");
+
+    std::process::Command::new(&chrome)
+        .arg("--remote-debugging-port=0")
+        .arg(format!("--user-data-dir={}", user_data_dir.display()))
+        .arg("--no-first-run")
+        .arg("--no-default-browser-check")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| anyhow::anyhow!("failed to launch Chrome: {e}"))?;
+
+    // Chrome writes DevToolsActivePort once the debug server is ready.
+    // First line: port number. Second line: browser WebSocket path.
+    for _ in 0..20 {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        if let Ok(contents) = std::fs::read_to_string(&active_port_file) {
+            let mut lines = contents.lines();
+            if let Some(port_str) = lines.next()
+                && let Ok(port) = port_str.trim().parse::<u16>() {
+                    let endpoint = format!("http://127.0.0.1:{port}");
+                    if cdp_client::discover_ws_url(&endpoint).await.is_ok() {
+                        tracing::info!("Chrome debug instance ready on port {port}");
+                        return Ok(endpoint);
+                    }
+                }
+        }
+    }
+
+    anyhow::bail!("Chrome launched but DevToolsActivePort not found after 5s")
+}

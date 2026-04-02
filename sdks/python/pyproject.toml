@@ -3,16 +3,16 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "daemonai"
+name = "daemon8"
 version = "0.1.0"
-description = "DaemonAI SDK for Python -- send runtime observations to the daemon"
+description = "Daemon8 SDK for Python -- send runtime observations to the daemon"
 license = "MIT"
 requires-python = ">=3.9"
-keywords = ["daemonai", "observability", "debugging", "ai-agents"]
+keywords = ["daemon8", "observability", "debugging", "ai-agents"]
 
 [project.urls]
-Repository = "https://github.com/havy-tech/daemonai"
-Homepage = "https://daemonai.havy.tech"
+Repository = "https://github.com/havy-tech/daemon8"
+Homepage = "https://daemon8.ai"
 
 [tool.hatch.build.targets.wheel]
-packages = ["daemonai"]
+packages = ["daemon8"]

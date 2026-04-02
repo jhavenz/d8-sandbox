@@ -1,19 +1,19 @@
-# DaemonAI SDK for PHP
+# Daemon8 SDK for PHP
 
 Replace `dd()` with something your AI agent actually reads.
 
-One function call anywhere in your PHP application -- Laravel, Symfony, vanilla -- and your AI coding agent sees the runtime data instantly. No browser tab. No log file. The agent queries DaemonAI's MCP tools and gets structured observations: your dump data, SQL queries, exceptions, whatever you send.
+One function call anywhere in your PHP application -- Laravel, Symfony, vanilla -- and your AI coding agent sees the runtime data instantly. No browser tab. No log file. The agent queries Daemon8's MCP tools and gets structured observations: your dump data, SQL queries, exceptions, whatever you send.
 
 ```php
 require_once 'vendor/autoload.php';
 
 // Global functions -- quick and easy
-daemonai_log('order processed: #' . $order->id);
-daemonai_query('SELECT * FROM orders WHERE status = ?', 4.7);
-daemonai_exception($e);
+daemon8_log('order processed: #' . $order->id);
+daemon8_query('SELECT * FROM orders WHERE status = ?', 4.7);
+daemon8_exception($e);
 
 // Or use the namespaced class directly
-use DaemonAI\Daemon;
+use Daemon8\Daemon;
 
 Daemon::log('order processed: #' . $order->id);
 Daemon::query('SELECT * FROM orders WHERE status = ?', 4.7);
@@ -23,13 +23,13 @@ Daemon::exception($e);
 ## Requirements
 
 - PHP 8.1+
-- DaemonAI daemon running (`daemonai install` or `daemonai serve`)
+- Daemon8 daemon running (`daemon8 install` or `daemon8 serve`)
 - `allow_url_fopen` enabled (PHP default)
 
 ## Install
 
 ```bash
-composer require daemonai/sdk
+composer require daemon8/sdk
 ```
 
 ---
@@ -56,23 +56,23 @@ The SDK provides two equivalent APIs: global functions and a namespaced class. B
 
 ```php
 // String becomes { "message": "..." }
-daemonai('cache cleared');
+daemon8('cache cleared');
 
 // Array/object sent as-is
-daemonai(['users_online' => 47, 'queue_depth' => 12]);
+daemon8(['users_online' => 47, 'queue_depth' => 12]);
 
 // With severity, kind, and channel
-daemonai(['latency_p99' => 240], 'warn', 'metric');
-daemonai(['event' => 'deploy'], 'info', 'custom', 'deploys');
+daemon8(['latency_p99' => 240], 'warn', 'metric');
+daemon8(['event' => 'deploy'], 'info', 'custom', 'deploys');
 
 // With app name (identifies this source)
-daemonai($request->all(), 'debug', null, null, 'api-gateway');
+daemon8($request->all(), 'debug', null, null, 'api-gateway');
 ```
 
 ### Class-based API
 
 ```php
-use DaemonAI\Daemon;
+use Daemon8\Daemon;
 
 Daemon::send('cache cleared');
 Daemon::send(['users_online' => 47, 'queue_depth' => 12]);
@@ -84,7 +84,7 @@ Daemon::send($request->all(), 'debug', null, null, 'api-gateway');
 ### Function signatures
 
 ```php
-function daemonai(
+function daemon8(
     mixed   $data,
     string  $severity = 'debug',
     ?string $kind = null,
@@ -106,10 +106,10 @@ Daemon::send(
 
 ```php
 // Global functions
-daemonai_log('user signed in');                    // severity: info
-daemonai_log('rate limit approaching', 'warn');    // severity: warn
-daemonai_warn('rate limit approaching');            // severity: warn
-daemonai_error('connection pool exhausted');        // severity: error
+daemon8_log('user signed in');                    // severity: info
+daemon8_log('rate limit approaching', 'warn');    // severity: warn
+daemon8_warn('rate limit approaching');            // severity: warn
+daemon8_error('connection pool exhausted');        // severity: error
 
 // Class-based
 Daemon::log('user signed in');                     // severity: info
@@ -124,7 +124,7 @@ Track every query your application runs. Your AI agent uses this to find N+1 pat
 ```php
 $start = microtime(true);
 $users = DB::select('SELECT * FROM users WHERE active = 1');
-daemonai_query(
+daemon8_query(
     'SELECT * FROM users WHERE active = 1',
     (microtime(true) - $start) * 1000  // milliseconds
 );
@@ -134,7 +134,7 @@ In Laravel, hook into the query listener:
 
 ```php
 DB::listen(function (QueryExecuted $query) {
-    daemonai_query($query->sql, $query->time, 'laravel');
+    daemon8_query($query->sql, $query->time, 'laravel');
 });
 ```
 
@@ -146,7 +146,7 @@ Two lines. Every query your app executes now flows to the AI agent in real time.
 try {
     $this->processPayment($order);
 } catch (\Throwable $e) {
-    daemonai_exception($e);
+    daemon8_exception($e);
     // Captures: message, full stack trace
     throw $e;
 }
@@ -160,35 +160,35 @@ For global exception capture in Laravel:
 // app/Exceptions/Handler.php
 public function report(\Throwable $e): void
 {
-    daemonai_exception($e, 'laravel');
+    daemon8_exception($e, 'laravel');
     parent::report($e);
 }
 ```
 
 ## Custom observations
 
-Use the base `daemonai()` function or `Daemon::send()` with the `kind` parameter:
+Use the base `daemon8()` function or `Daemon::send()` with the `kind` parameter:
 
 ```php
 // HTTP exchange
-daemonai(
+daemon8(
     ['method' => 'POST', 'url' => '/api/checkout', 'status' => 502, 'duration_ms' => 1200],
     'error',
     'http'
 );
 
 // Metric
-daemonai(['name' => 'queue_depth', 'value' => 342], 'debug', 'metric');
+daemon8(['name' => 'queue_depth', 'value' => 342], 'debug', 'metric');
 
 // State snapshot
-daemonai(
+daemon8(
     ['label' => 'cart_state', 'items' => $cart->items()->count(), 'total' => $cart->total],
     'debug',
     'state_snapshot'
 );
 
 // Custom channel
-daemonai(
+daemon8(
     ['event' => 'deploy', 'version' => '2.4.1'],
     'info',
     'custom',
@@ -208,16 +208,16 @@ daemonai(
 
 ### Daemon endpoint
 
-Set the `DAEMONAI_URL` environment variable:
+Set the `DAEMON8_URL` environment variable:
 
 ```bash
-DAEMONAI_URL=http://10.0.0.5:9077/ingest php artisan serve
+DAEMON8_URL=http://10.0.0.5:9077/ingest php artisan serve
 ```
 
 Or in your `.env`:
 
 ```
-DAEMONAI_URL=http://127.0.0.1:9077/ingest
+DAEMON8_URL=http://127.0.0.1:9077/ingest
 ```
 
 Default: `http://127.0.0.1:9077/ingest`
@@ -239,7 +239,7 @@ Add the query listener and exception handler shown above. For dump debugging, re
 dd($user->roles);
 
 // After -- agent sees it, execution continues
-daemonai($user->roles->toArray(), 'debug', null, null, 'laravel');
+daemon8($user->roles->toArray(), 'debug', null, null, 'laravel');
 ```
 
 ### Symfony
@@ -248,7 +248,7 @@ Register as a service or use directly in controllers:
 
 ```php
 // In a controller
-daemonai($request->request->all(), 'debug', null, null, 'symfony');
+daemon8($request->request->all(), 'debug', null, null, 'symfony');
 ```
 
 ### Vanilla PHP
@@ -256,8 +256,8 @@ daemonai($request->request->all(), 'debug', null, null, 'symfony');
 The SDK has no framework dependencies. Load it and go:
 
 ```php
-require_once '/path/to/daemonai/src/functions.php';
-daemonai('it works');
+require_once '/path/to/daemon8/src/functions.php';
+daemon8('it works');
 ```
 
 ## How it works
@@ -270,10 +270,10 @@ The daemon runs locally. Data stays on your machine.
 
 ## Debugging
 
-Set `DAEMONAI_DEBUG=1` to log SDK errors to stderr. Useful when observations aren't arriving:
+Set `DAEMON8_DEBUG=1` to log SDK errors to stderr. Useful when observations aren't arriving:
 
 ```bash
-DAEMONAI_DEBUG=1 php artisan serve
+DAEMON8_DEBUG=1 php artisan serve
 ```
 
-When enabled, failed HTTP requests print `[daemonai] <error message>` to stderr.
+When enabled, failed HTTP requests print `[daemon8] <error message>` to stderr.

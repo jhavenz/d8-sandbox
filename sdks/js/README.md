@@ -1,19 +1,19 @@
-# DaemonAI SDK for JavaScript
+# Daemon8 SDK for JavaScript
 
 Your AI coding agent can't see your runtime. This SDK changes that.
 
-Drop a one-liner anywhere in your Node.js application and your AI agent -- Claude, Copilot, Cursor -- sees it instantly through DaemonAI's MCP tools. Logs, SQL queries, exceptions, custom metrics. Zero configuration. No dashboard to check. The agent reads it directly.
+Drop a one-liner anywhere in your Node.js application and your AI agent -- Claude, Copilot, Cursor -- sees it instantly through Daemon8's MCP tools. Logs, SQL queries, exceptions, custom metrics. Zero configuration. No dashboard to check. The agent reads it directly.
 
 ```js
 // ESM
-import daemonai from "daemonai";
+import daemon8 from "daemon8";
 
 // CommonJS
-const daemonai = require("daemonai");
+const daemon8 = require("daemon8");
 
-daemonai.log("user signed in");
-daemonai.query("SELECT * FROM orders WHERE user_id = ?", 3.2);
-daemonai.error("payment gateway timeout");
+daemon8.log("user signed in");
+daemon8.query("SELECT * FROM orders WHERE user_id = ?", 3.2);
+daemon8.error("payment gateway timeout");
 ```
 
 Your AI agent sees these observations in real time via `debug_observe`. It reacts to your runtime -- not just your source code.
@@ -21,12 +21,12 @@ Your AI agent sees these observations in real time via `debug_observe`. It react
 ## Requirements
 
 - Node.js 18+ (uses native `fetch`)
-- DaemonAI daemon running (`daemonai install` or `daemonai serve`)
+- Daemon8 daemon running (`daemon8 install` or `daemon8 serve`)
 
 ## Install
 
 ```bash
-npm install daemonai
+npm install daemon8
 ```
 
 ---
@@ -51,19 +51,19 @@ The default export is a function. Pass it anything JSON-serializable. Works with
 
 ```js
 // ESM
-import daemonai from "daemonai";
+import daemon8 from "daemon8";
 
 // CommonJS
-const daemonai = require("daemonai");
+const daemon8 = require("daemon8");
 
 // String becomes { message: "..." }
-daemonai("server started on port 3000");
+daemon8("server started on port 3000");
 
 // Object is sent as-is
-daemonai({ users_online: 47, cache_hit_rate: 0.92 });
+daemon8({ users_online: 47, cache_hit_rate: 0.92 });
 
 // With options
-daemonai({ latency_p99: 240 }, { kind: "metric", severity: "warn", app: "api" });
+daemon8({ latency_p99: 240 }, { kind: "metric", severity: "warn", app: "api" });
 ```
 
 Every call automatically captures the file path and line number from the call site. The daemon stores it alongside your data.
@@ -73,15 +73,15 @@ Every call automatically captures the file path and line number from the call si
 Three severity shortcuts that mirror `console.log`, `console.warn`, `console.error`:
 
 ```js
-daemonai.log("processing batch of 500 records");  // severity: info
-daemonai.warn("rate limit approaching: 480/500");  // severity: warn
-daemonai.error("connection pool exhausted");        // severity: error
+daemon8.log("processing batch of 500 records");  // severity: info
+daemon8.warn("rate limit approaching: 480/500");  // severity: warn
+daemon8.error("connection pool exhausted");        // severity: error
 ```
 
 All three accept an options object as a second argument:
 
 ```js
-daemonai.log("cache miss", { app: "redis-proxy", channel: "cache" });
+daemon8.log("cache miss", { app: "redis-proxy", channel: "cache" });
 ```
 
 ## SQL query tracking
@@ -91,7 +91,7 @@ Track queries with their execution time. Your AI agent uses this to spot N+1 que
 ```js
 const start = performance.now();
 const rows = await db.query("SELECT * FROM users WHERE active = true");
-daemonai.query("SELECT * FROM users WHERE active = true", performance.now() - start);
+daemon8.query("SELECT * FROM users WHERE active = true", performance.now() - start);
 ```
 
 The daemon normalizes this into a structured `query` observation with the SQL and duration in milliseconds.
@@ -104,7 +104,7 @@ Capture errors with their full stack trace:
 try {
   await processPayment(order);
 } catch (err) {
-  daemonai.exception(err);
+  daemon8.exception(err);
   // err.message and err.stack are both captured
 }
 ```
@@ -112,8 +112,8 @@ try {
 Works with any `Error` instance or plain string:
 
 ```js
-daemonai.exception("something unexpected happened");
-daemonai.exception(new TypeError("cannot read property 'id' of null"));
+daemon8.exception("something unexpected happened");
+daemon8.exception(new TypeError("cannot read property 'id' of null"));
 ```
 
 ## Custom observations
@@ -122,25 +122,25 @@ The base function accepts any observation kind the daemon supports:
 
 ```js
 // HTTP exchange
-daemonai(
+daemon8(
   { method: "POST", url: "/api/checkout", status: 502, duration_ms: 1200 },
   { kind: "http" }
 );
 
 // Metric
-daemonai(
+daemon8(
   { name: "queue_depth", value: 342 },
   { kind: "metric" }
 );
 
 // State snapshot
-daemonai(
+daemon8(
   { label: "cart_state", items: cart.items, total: cart.total },
   { kind: "state_snapshot" }
 );
 
 // Custom channel
-daemonai(
+daemon8(
   { event: "deploy", version: "2.4.1", environment: "staging" },
   { channel: "deploys" }
 );
@@ -159,10 +159,10 @@ daemonai(
 
 ### Daemon endpoint
 
-Set the `DAEMONAI_URL` environment variable to change the daemon address:
+Set the `DAEMON8_URL` environment variable to change the daemon address:
 
 ```bash
-DAEMONAI_URL=http://10.0.0.5:9077/ingest node app.js
+DAEMON8_URL=http://10.0.0.5:9077/ingest node app.js
 ```
 
 Default: `http://127.0.0.1:9077/ingest`
@@ -176,13 +176,13 @@ Every call is fire-and-forget. If the daemon isn't running, the SDK silently dro
 Full type definitions are included. Import works with both CommonJS and ESM:
 
 ```ts
-import daemonai from "daemonai";
+import daemon8 from "daemon8";
 
-daemonai.log("typed and checked");
-daemonai.query("SELECT 1", 0.1);
+daemon8.log("typed and checked");
+daemon8.query("SELECT 1", 0.1);
 ```
 
-The `DaemonAIOptions` interface provides autocompletion for `kind`, `severity`, `channel`, and `app`.
+The `Daemon8Options` interface provides autocompletion for `kind`, `severity`, `channel`, and `app`.
 
 ## How it works
 
@@ -194,10 +194,10 @@ The daemon runs locally on your machine. Data never leaves localhost.
 
 ## Debugging
 
-Set `DAEMONAI_DEBUG=1` to log SDK errors to stderr. Useful when observations aren't arriving and you want to see connection failures:
+Set `DAEMON8_DEBUG=1` to log SDK errors to stderr. Useful when observations aren't arriving and you want to see connection failures:
 
 ```bash
-DAEMONAI_DEBUG=1 node app.js
+DAEMON8_DEBUG=1 node app.js
 ```
 
-When enabled, failed HTTP requests print `[daemonai] <error message>` to stderr.
+When enabled, failed HTTP requests print `[daemon8] <error message>` to stderr.

@@ -1,0 +1,20 @@
+:root {
+  --font-display: 'Cormorant Garamond', serif;
+  --font-body: 'DM Sans', sans-serif;
+  --font-mono: 'Inconsolata', monospace;
+
+  --basalt: #1E2A42;
+  --bone: #E8E0D0;
+  --border-default: rgba(201, 168, 76, 0.10);
+  --surface-2: #111828;
+
+  --da-bg: #0D1117;
+  --da-blue: #58A6FF;
+  --da-blue-deep: #3B82CC;
+  --da-blue-glow: rgba(88, 166, 255, 0.08);
+  --da-green: #7EE787;
+  --da-green-deep: #56B85E;
+  --da-green-glow: rgba(126, 231, 135, 0.08);
+  --da-text: #E6EDF3;
+  --da-muted: #8B949E;
+}

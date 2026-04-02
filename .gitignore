@@ -1,54 +1,27 @@
-# Hidden files/folders (blanket)
+# Blanket ignores
 .*
-
-# Markdown files (blanket)
 *.md
-
-# AI context (vault is the persistence layer)
-CLAUDE.md
-.claude/
-.aimind/
-.cursorrules
-.gemini/
-.github/copilot-instructions.md
-tasks/
-
-# Rust
-target/
-**/*.rs.bk
-
-# Python
-dist/
-*.egg-info/
-__pycache__/
-
-# SDK build artifacts
-sdks/rust/target/
-sdks/python/dist/
-sdks/dotnet/bin/
-sdks/dotnet/obj/
-sdks/js/node_modules/
+*.log
 
 # OS
-.DS_Store
 Thumbs.db
 
-# Logs
-vegacli.log
+# Build artifacts
+target/
+node_modules/
+dist/
+__pycache__/
+*.egg-info/
+
+# Environment
+.env
+.env.*
 
 # Explicitly tracked
 !/.gitignore
+!/.github/
 !/.github/**
-!/sdks/python/.gitignore
-!/sdks/dotnet/.gitignore
-!/README.md
-!/DEPLOY.md
-!/CHANGELOG.md
-!/LICENSE*
-!/CONTRIBUTING.md
-!/SECURITY.md
-!/Cargo.toml
-!/Cargo.lock
-!/crates/**
+!/daemon/**
 !/sdks/**
-!/tools/**
+!/marketing/**
+!/LICENSE

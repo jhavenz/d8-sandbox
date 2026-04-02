@@ -1,0 +1,106 @@
+name: Publish SDKs
+
+on:
+  push:
+    tags:
+      - 'sdk-*'  # e.g. sdk-js-0.1.1, sdk-php-0.2.0, sdk-all-0.1.0
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      js: ${{ steps.check.outputs.js }}
+      php: ${{ steps.check.outputs.php }}
+      python: ${{ steps.check.outputs.python }}
+      rust: ${{ steps.check.outputs.rust }}
+      dotnet: ${{ steps.check.outputs.dotnet }}
+    steps:
+      - id: check
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          echo "js=$([[ "$TAG" == sdk-js-* || "$TAG" == sdk-all-* ]] && echo true || echo false)" >> $GITHUB_OUTPUT
+          echo "php=$([[ "$TAG" == sdk-php-* || "$TAG" == sdk-all-* ]] && echo true || echo false)" >> $GITHUB_OUTPUT
+          echo "python=$([[ "$TAG" == sdk-python-* || "$TAG" == sdk-all-* ]] && echo true || echo false)" >> $GITHUB_OUTPUT
+          echo "rust=$([[ "$TAG" == sdk-rust-* || "$TAG" == sdk-all-* ]] && echo true || echo false)" >> $GITHUB_OUTPUT
+          echo "dotnet=$([[ "$TAG" == sdk-dotnet-* || "$TAG" == sdk-all-* ]] && echo true || echo false)" >> $GITHUB_OUTPUT
+
+  npm:
+    needs: detect
+    if: needs.detect.outputs.js == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: js
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          registry-url: https://registry.npmjs.org
+      - run: npm publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  pypi:
+    needs: detect
+    if: needs.detect.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write  # trusted publisher, no API key needed
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install hatch
+      - run: hatch build
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: python/dist/
+
+  crates-io:
+    needs: detect
+    if: needs.detect.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+
+  packagist:
+    needs: detect
+    if: needs.detect.outputs.php == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: php
+    steps:
+      - uses: actions/checkout@v4
+      - name: Notify Packagist
+        working-directory: .
+        run: |
+          curl -s -X POST "https://packagist.org/api/update-package?username=${{ secrets.PACKAGIST_USER }}&apiToken=${{ secrets.PACKAGIST_TOKEN }}" \
+            -d '{"repository":{"url":"https://github.com/havy-tech/daemon8"}}'
+
+  nuget:
+    needs: detect
+    if: needs.detect.outputs.dotnet == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dotnet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.x
+      - run: dotnet pack -c Release
+      - run: dotnet nuget push bin/Release/*.nupkg --api-key ${{ secrets.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json

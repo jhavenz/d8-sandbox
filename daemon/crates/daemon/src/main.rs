@@ -1,0 +1,798 @@
+mod client;
+mod config;
+#[cfg_attr(debug_assertions, allow(dead_code))]
+mod license;
+mod screenshot;
+mod service;
+
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use anyhow::{Context, Result};
+use clap::{Parser, Subcommand};
+use tokio::sync::{broadcast, mpsc};
+use tokio::task::JoinSet;
+use tokio_util::sync::CancellationToken;
+
+use daemon8_mcp::ChromeCommand;
+use daemon8_store::{SqliteStore, StateModel};
+use daemon8_types::Observation;
+
+// ---------------------------------------------------------------------------
+// CLI
+// ---------------------------------------------------------------------------
+
+#[derive(Parser)]
+#[command(name = "daemon8", about = "Runtime observation layer for AI coding agents")]
+struct Cli {
+    #[arg(long, global = true)]
+    config: Option<String>,
+
+    #[arg(short, long, global = true)]
+    verbose: bool,
+
+    #[command(subcommand)]
+    command: Option<Commands>,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Start the daemon server
+    Serve(ServeArgs),
+    /// Show daemon health and status
+    Status(client::ClientArgs),
+    /// Stream observations in real-time
+    Tail(client::TailArgs),
+    /// Query stored observations
+    Query(client::QueryArgs),
+    /// Connect daemon to a Chrome instance
+    Connect(client::ConnectArgs),
+    /// List active data source connections
+    Connections(client::ClientArgs),
+    /// Chrome browser commands
+    #[command(subcommand)]
+    Chrome(client::ChromeSubcommand),
+    /// Show log file location or tail logs
+    Logs {
+        /// Follow the log file (like tail -f)
+        #[arg(short, long)]
+        follow: bool,
+    },
+    /// Show resolved configuration
+    Config,
+    /// Generate shell completions
+    Completions {
+        #[arg(value_enum)]
+        shell: clap_complete::aot::Shell,
+    },
+    /// Install daemon8 as a system service (starts on login, restarts on crash)
+    Install,
+    /// Remove daemon8 system service
+    Uninstall,
+    /// Transfer your license to this machine
+    Activate,
+}
+
+#[derive(clap::Args)]
+#[derive(Default)]
+struct ServeArgs {
+    #[arg(long)]
+    port: Option<u16>,
+    #[arg(long)]
+    db: Option<String>,
+    #[arg(long)]
+    chrome: Option<String>,
+    #[arg(long)]
+    retention: Option<String>,
+    #[arg(long)]
+    mcp_stdio: bool,
+    #[arg(long)]
+    mcp_http: bool,
+    /// Log directory path (default: platform data dir)
+    #[arg(long)]
+    log_dir: Option<String>,
+    /// Log level: trace, debug, info, warn, error
+    #[arg(long)]
+    log_level: Option<String>,
+    /// Disable stderr logging (useful when running as MCP server)
+    #[arg(long)]
+    no_stderr: bool,
+}
+
+
+// ---------------------------------------------------------------------------
+// Entrypoint
+// ---------------------------------------------------------------------------
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let cli = Cli::parse();
+
+    let command = cli.command.unwrap_or(Commands::Serve(ServeArgs::default()));
+
+    // For the serve command, load full config so logging config is available.
+    // CLI args override config file values.
+    // For client commands, use stderr-only logging (no file).
+    let _log_guard = match &command {
+        Commands::Serve(args) => {
+            let mut cfg = config::load(cli.config.as_deref()).unwrap_or_default();
+            if let Some(ref dir) = args.log_dir {
+                cfg.logging.file = dir.clone();
+            }
+            if let Some(ref level) = args.log_level {
+                cfg.logging.level = level.clone();
+            }
+            if args.no_stderr {
+                cfg.logging.stderr = false;
+            }
+            init_tracing(cli.verbose, &cfg.logging)
+        }
+        _ => {
+            let logging = config::LoggingConfig { file: "disabled".into(), ..Default::default() };
+            init_tracing(cli.verbose, &logging)
+        }
+    };
+
+    match command {
+        Commands::Serve(args) => cmd_serve(cli.config, args).await,
+        Commands::Status(args) => client::cmd_status(args).await,
+        Commands::Tail(args) => client::cmd_tail(args).await,
+        Commands::Query(args) => client::cmd_query(args).await,
+        Commands::Connect(args) => client::cmd_connect(args).await,
+        Commands::Connections(args) => client::cmd_connections(args).await,
+        Commands::Chrome(sub) => client::cmd_chrome(sub).await,
+        Commands::Logs { follow } => cmd_logs(cli.config, follow),
+        Commands::Config => cmd_config(cli.config),
+        Commands::Completions { shell } => cmd_completions(shell),
+        Commands::Install => service::cmd_install(),
+        Commands::Uninstall => service::cmd_uninstall(),
+        Commands::Activate => {
+            eprintln!("License activation is not yet available.");
+            eprintln!("Contact support@havy.tech for license transfers.");
+            std::process::exit(1);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Tracing setup
+// ---------------------------------------------------------------------------
+
+/// Guard that must be held for the lifetime of the process to ensure
+/// non-blocking file log writes are flushed on shutdown.
+struct LogGuard {
+    _file_guard: Option<tracing_appender::non_blocking::WorkerGuard>,
+}
+
+fn init_tracing(verbose: bool, logging: &config::LoggingConfig) -> LogGuard {
+    use tracing_subscriber::fmt;
+    use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::util::SubscriberInitExt;
+    use tracing_subscriber::EnvFilter;
+
+    let daemon8_level = if verbose { "debug" } else { &logging.level };
+    let default_filter = format!(
+        "daemon8={l},daemon8_chrome={l},daemon8_mcp={l},daemon8_store={l},\
+         daemon8_ingest={l},daemon8_api={l},daemon8_adb={l},daemon={l},\
+         adb_client=off,warn",
+        l = daemon8_level,
+    );
+    let filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new(&default_filter));
+
+    let file_logging = logging.file != "disabled";
+
+    let (file_layer, file_guard) = if file_logging {
+        let log_dir = config::resolve_log_dir(&logging.file);
+        std::fs::create_dir_all(&log_dir).ok();
+
+        let file_appender = tracing_appender::rolling::Builder::new()
+            .rotation(tracing_appender::rolling::Rotation::DAILY)
+            .filename_prefix("daemon8")
+            .filename_suffix("log")
+            .max_log_files(logging.max_log_files)
+            .build(&log_dir)
+            .expect("failed to create log file appender");
+
+        let (non_blocking, guard) = tracing_appender::non_blocking(file_appender);
+
+        let layer = fmt::layer()
+            .with_writer(non_blocking)
+            .with_ansi(false)
+            .with_target(true);
+
+        (Some(layer), Some(guard))
+    } else {
+        (None, None)
+    };
+
+    let stderr_layer = if logging.stderr {
+        Some(fmt::layer()
+            .with_writer(std::io::stderr)
+            .with_target(false))
+    } else {
+        None
+    };
+
+    tracing_subscriber::registry()
+        .with(filter)
+        .with(stderr_layer)
+        .with(file_layer)
+        .init();
+
+    LogGuard { _file_guard: file_guard }
+}
+
+// ---------------------------------------------------------------------------
+// cmd_serve -- main daemon startup
+// ---------------------------------------------------------------------------
+
+async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
+    // License check -- must pass before anything else starts (skipped in debug builds)
+    #[cfg(not(debug_assertions))]
+    {
+        let config_dir = config::config_dir();
+        match license::check(&config_dir)? {
+            license::LicenseStatus::Valid => {}
+            license::LicenseStatus::GracePeriod { .. } => {}
+            license::LicenseStatus::ReadOnly { days_past } => {
+                tracing::warn!("License expired {days_past} days ago -- read-only mode");
+            }
+        }
+    }
+
+    // Config: figment layers (defaults < file < env), then CLI overrides
+    let mut cfg = config::load(config_path.as_deref())
+        .context("failed to load configuration")?;
+
+    if let Some(port) = args.port {
+        cfg.server.port = port;
+    }
+    if let Some(ref db) = args.db {
+        cfg.storage.path = db.clone();
+    }
+    if let Some(ref retention) = args.retention {
+        cfg.storage.retention = retention.clone();
+    }
+    if let Some(ref chrome) = args.chrome {
+        cfg.chrome.auto_connect = true;
+        cfg.chrome.endpoint = chrome.clone();
+    }
+    if args.mcp_stdio {
+        cfg.mcp.stdio = true;
+    }
+    if args.mcp_http {
+        cfg.mcp.http = true;
+    }
+
+    // Storage
+    let db_path = config::resolve_db_path(&cfg.storage.path);
+    if let Some(parent) = db_path.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("creating db directory: {}", parent.display()))?;
+    }
+
+    let store: Arc<dyn StateModel> = Arc::new(
+        SqliteStore::open(&db_path)
+            .with_context(|| format!("opening database: {}", db_path.display()))?,
+    );
+
+    // Observation channel -- ingest handlers send, writer task receives
+    let (obs_tx, obs_rx) = mpsc::unbounded_channel::<Observation>();
+
+    // Broadcast channel for real-time SSE streaming
+    let (broadcast_tx, _broadcast_rx) = broadcast::channel::<String>(1000);
+
+    // Cancellation token drives graceful shutdown across all tasks
+    let cancel = CancellationToken::new();
+    let mut tasks = JoinSet::new();
+
+    // -- Store writer task: drains the observation channel into sqlite --------
+    spawn_store_writer(&mut tasks, obs_rx, store.clone(), broadcast_tx.clone(), cancel.clone());
+
+    // -- TTL cleanup task: prunes expired observations every 60s -------------
+    let retention = config::parse_retention(&cfg.storage.retention)
+        .context("invalid retention in config")?;
+    let screenshot_retention = if cfg.storage.screenshot_retention == "0" {
+        None // explicitly disabled
+    } else {
+        Some(config::parse_retention(&cfg.storage.screenshot_retention)
+            .context("invalid screenshot_retention in config")?)
+    };
+    spawn_ttl_cleanup(&mut tasks, store.clone(), retention, screenshot_retention, cancel.clone());
+
+    // -- Chrome CDP bridge ---------------------------------------------------
+    // Channel for MCP -> chrome commands (connect/disconnect). Even when the
+    // MCP crate is a stub, we keep the plumbing ready.
+    let (chrome_cmd_tx, chrome_cmd_rx) = mpsc::unbounded_channel::<ChromeCommand>();
+
+    // Spawn the chrome command handler that listens for connect requests
+    let chrome_state_rx = spawn_chrome_command_handler(
+        &mut tasks,
+        chrome_cmd_rx,
+        obs_tx.clone(),
+        cancel.clone(),
+    );
+
+    // Store the chrome endpoint for lazy connection (triggered on first tool use).
+    // No auto-connect -- the MCP tools handle it on demand.
+    let chrome_endpoint = if cfg.chrome.auto_connect {
+        Some(cfg.chrome.endpoint.clone())
+    } else {
+        None
+    };
+
+    // -- ADB device monitor ----------------------------------------------------
+    let device_screenshot_fn: Option<daemon8_mcp::DeviceScreenshotFn> = if cfg.adb.enabled {
+        let addr: std::net::SocketAddrV4 = cfg
+            .adb
+            .server_addr
+            .parse()
+            .unwrap_or_else(|_| std::net::SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, 5037));
+        let scan_interval = cfg.adb.scan_interval_secs;
+        let tx = obs_tx.clone();
+        let ct = cancel.clone();
+        tasks.spawn(async move {
+            if let Err(e) = daemon8_adb::connect_and_monitor(addr, scan_interval, tx, ct).await {
+                tracing::error!("ADB device monitor error: {e}");
+            }
+        });
+        Some(screenshot::build_screenshot_fn(addr))
+    } else {
+        None
+    };
+
+    // -- UDP listener ---------------------------------------------------------
+    if cfg.ingestion.udp.enabled {
+        let bind = cfg.ingestion.udp.bind.clone();
+        let max_packet = cfg.ingestion.udp.max_packet;
+        let tx = obs_tx.clone();
+        let ct = cancel.clone();
+        tasks.spawn(async move {
+            if let Err(e) = daemon8_ingest::udp::run_udp_listener(&bind, max_packet, tx, ct).await {
+                tracing::error!("UDP listener error: {e}");
+            }
+        });
+    }
+
+    // -- Unix socket listener -------------------------------------------------
+    #[cfg(unix)]
+    if cfg.ingestion.unix.enabled {
+        let path = config::resolve_unix_socket_path(&cfg.ingestion.unix.path);
+        let tx = obs_tx.clone();
+        let ct = cancel.clone();
+        tasks.spawn(async move {
+            if let Err(e) = daemon8_ingest::unix::run_unix_listener(&path, tx, ct).await {
+                tracing::error!("Unix socket listener error: {e}");
+            }
+        });
+    }
+
+    // -- MCP stdio server ----------------------------------------------------
+    // Only start MCP stdio when stdin is actually piped from an MCP client.
+    // Running it on a TTY blocks shutdown because stdin never gets EOF.
+    let stdin_is_pipe = !atty_check();
+    if stdin_is_pipe {
+        use rmcp::ServiceExt;
+
+        let mcp = daemon8_mcp::DaemonMcp::new(
+            store.clone(),
+            chrome_cmd_tx.clone(),
+            chrome_state_rx.clone(),
+            chrome_endpoint.clone(),
+            device_screenshot_fn.clone(),
+        );
+        let cancel_on_eof = cancel.clone();
+        tasks.spawn(async move {
+            match mcp.serve(rmcp::transport::stdio()).await {
+                Ok(service) => {
+                    tracing::info!("MCP stdio server running");
+                    let _ = service.waiting().await;
+                    // MCP client was connected and then disconnected (stdin closed).
+                    // This means the parent (Claude Code) exited. Trigger full
+                    // shutdown so the daemon doesn't linger as an orphan.
+                    tracing::info!("MCP client disconnected (stdin closed), shutting down");
+                    cancel_on_eof.cancel();
+                }
+                Err(e) => {
+                    // Initialization failed (e.g. stdin is /dev/null from shell &).
+                    // Don't cancel -- the daemon should keep running for HTTP clients.
+                    tracing::error!("MCP stdio error: {e}");
+                }
+            }
+        });
+    } else if cfg.mcp.stdio {
+        tracing::debug!("MCP stdio requested but stdin is a TTY -- skipping (use via MCP client)");
+    }
+
+    // -- MCP HTTP transport (multi-session) ------------------------------------
+    let mcp_store = store.clone();
+    let mcp_chrome_tx = chrome_cmd_tx.clone();
+    let mcp_state_rx = chrome_state_rx.clone();
+    let mcp_ep = chrome_endpoint.clone();
+    let mcp_screenshot_fn = device_screenshot_fn.clone();
+    let mcp_cancel = cancel.child_token();
+
+    let mcp_http = rmcp::transport::streamable_http_server::StreamableHttpService::new(
+        move || {
+            Ok(daemon8_mcp::DaemonMcp::new(
+                mcp_store.clone(),
+                mcp_chrome_tx.clone(),
+                mcp_state_rx.clone(),
+                mcp_ep.clone(),
+                mcp_screenshot_fn.clone(),
+            ))
+        },
+        Arc::new(rmcp::transport::streamable_http_server::session::local::LocalSessionManager::default()),
+        rmcp::transport::streamable_http_server::StreamableHttpServerConfig {
+            stateful_mode: true,
+            cancellation_token: mcp_cancel,
+            ..Default::default()
+        },
+    );
+
+    // -- HTTP server ---------------------------------------------------------
+    let api_state = daemon8_api::ApiState {
+        store: store.clone(),
+        stream_tx: broadcast_tx.clone(),
+        chrome_cmd_tx: chrome_cmd_tx.clone(),
+    };
+    let app = daemon8_ingest::ingest_router(obs_tx.clone())
+        .merge(daemon8_api::api_router(api_state))
+        .nest_service("/mcp", mcp_http);
+
+    let bind_addr = format!("{}:{}", cfg.server.host, cfg.server.port);
+    let listener = bind_with_retry(&bind_addr, cfg.server.port).await?;
+
+    let mut transports = vec!["http"];
+    if cfg.ingestion.udp.enabled { transports.push("udp"); }
+    #[cfg(unix)]
+    if cfg.ingestion.unix.enabled { transports.push("unix"); }
+
+    let log_dir = config::resolve_log_dir(&cfg.logging.file);
+    tracing::info!(
+        port = cfg.server.port,
+        mcp = %format!("http://{}:{}/mcp", cfg.server.host, cfg.server.port),
+        db = %db_path.display(),
+        logs = %log_dir.display(),
+        chrome = if cfg.chrome.auto_connect { &cfg.chrome.endpoint } else { "disabled" },
+        retention = %cfg.storage.retention,
+        transports = %transports.join(", "),
+        "daemon8 started"
+    );
+
+    // Axum with graceful shutdown tied to the cancellation token
+    let cancel_for_server = cancel.clone();
+    tasks.spawn(async move {
+        axum::serve(listener, app)
+            .with_graceful_shutdown(cancel_for_server.cancelled_owned())
+            .await
+            .unwrap_or_else(|e| tracing::error!("HTTP server error: {e}"));
+    });
+
+    // -- Wait for shutdown signal --------------------------------------------
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => {
+            tracing::info!("received ctrl-c, shutting down...");
+        }
+        _ = cancel.cancelled() => {}
+    }
+
+    cancel.cancel();
+
+    // Give spawned tasks up to 5 seconds to finish
+    let shutdown_deadline = tokio::time::timeout(Duration::from_secs(5), async {
+        while tasks.join_next().await.is_some() {}
+    });
+
+    if shutdown_deadline.await.is_err() {
+        tracing::warn!("shutdown timed out after 5s, aborting remaining tasks");
+        tasks.abort_all();
+        // Drain the aborted tasks
+        while tasks.join_next().await.is_some() {}
+    }
+
+    tracing::info!("daemon8 stopped");
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// cmd_logs -- show or tail log files
+// ---------------------------------------------------------------------------
+
+fn cmd_logs(config_path: Option<String>, follow: bool) -> Result<()> {
+    let cfg = config::load(config_path.as_deref()).unwrap_or_default();
+    let log_dir = config::resolve_log_dir(&cfg.logging.file);
+
+    if !log_dir.exists() {
+        anyhow::bail!("log directory does not exist: {}", log_dir.display());
+    }
+
+    // Find the most recent log file
+    let mut logs: Vec<_> = std::fs::read_dir(&log_dir)?
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            e.path()
+                .extension()
+                .map(|ext| ext == "log")
+                .unwrap_or(false)
+        })
+        .collect();
+
+    logs.sort_by_key(|e| std::cmp::Reverse(e.metadata().ok().and_then(|m| m.modified().ok())));
+
+    let latest = logs.first().map(|e| e.path());
+
+    match latest {
+        Some(path) => {
+            println!("{}", path.display());
+            if follow {
+                // Hand off to tail -f for live following
+                let status = std::process::Command::new("tail")
+                    .args(["-f", "-n", "100"])
+                    .arg(&path)
+                    .status()
+                    .context("failed to run tail")?;
+                std::process::exit(status.code().unwrap_or(1));
+            }
+        }
+        None => {
+            println!("no log files found in {}", log_dir.display());
+        }
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// cmd_config -- print resolved configuration
+// ---------------------------------------------------------------------------
+
+fn cmd_config(config_path: Option<String>) -> Result<()> {
+    let cfg = config::load(config_path.as_deref())
+        .context("failed to load configuration")?;
+
+    // Serialize to TOML for human-readable output
+    let toml_str = toml::to_string_pretty(&cfg)
+        .context("failed to serialize configuration to TOML")?;
+    print!("{toml_str}");
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// cmd_completions -- generate shell completion scripts
+// ---------------------------------------------------------------------------
+
+fn cmd_completions(shell: clap_complete::aot::Shell) -> Result<()> {
+    use clap::CommandFactory;
+    clap_complete::aot::generate(
+        shell,
+        &mut Cli::command(),
+        "daemon8",
+        &mut std::io::stdout(),
+    );
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Port binding with retry
+// ---------------------------------------------------------------------------
+
+async fn bind_with_retry(addr: &str, port: u16) -> Result<tokio::net::TcpListener> {
+    const MAX_ATTEMPTS: u32 = 5;
+    let mut delay = Duration::from_millis(500);
+
+    for attempt in 1..=MAX_ATTEMPTS {
+        match tokio::net::TcpListener::bind(addr).await {
+            Ok(listener) => return Ok(listener),
+            Err(e) if attempt < MAX_ATTEMPTS => {
+                let holder = find_port_holder(port);
+                tracing::warn!(
+                    attempt,
+                    port,
+                    delay_ms = delay.as_millis() as u64,
+                    holder = holder.as_deref().unwrap_or("unknown"),
+                    "port in use, retrying"
+                );
+                tokio::time::sleep(delay).await;
+                delay = (delay * 2).min(Duration::from_secs(5));
+            }
+            Err(e) => {
+                let msg = if let Some(pid) = find_port_holder(port) {
+                    format!(
+                        "port {port} is held by PID {pid}. \
+                         Kill it with: kill {pid}"
+                    )
+                } else {
+                    format!("port {port} is in use by another process")
+                };
+                return Err(e).with_context(|| msg);
+            }
+        }
+    }
+    unreachable!()
+}
+
+fn find_port_holder(port: u16) -> Option<String> {
+    let output = std::process::Command::new("lsof")
+        .args(["-ti", &format!(":{port}")])
+        .output()
+        .ok()?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    stdout.lines().next().map(|s| s.trim().to_string())
+}
+
+// ---------------------------------------------------------------------------
+// Spawned tasks
+// ---------------------------------------------------------------------------
+
+/// Drain observations from the channel into the store, broadcasting each
+/// as JSON for SSE consumers.
+fn spawn_store_writer(
+    tasks: &mut JoinSet<()>,
+    mut rx: mpsc::UnboundedReceiver<Observation>,
+    store: Arc<dyn StateModel>,
+    broadcast_tx: broadcast::Sender<String>,
+    cancel: CancellationToken,
+) {
+    tasks.spawn(async move {
+        loop {
+            tokio::select! {
+                msg = rx.recv() => {
+                    match msg {
+                        Some(obs) => {
+                            // Serialize before insert since insert takes ownership
+                            let json = serde_json::to_string(&obs).unwrap_or_default();
+                            if let Err(e) = store.insert(obs) {
+                                tracing::error!("store insert failed: {e}");
+                                continue;
+                            }
+                            // Broadcast only persisted observations
+                            let _ = broadcast_tx.send(json);
+                        }
+                        None => break, // channel closed
+                    }
+                }
+                () = cancel.cancelled() => break,
+            }
+        }
+        tracing::debug!("store writer stopped");
+    });
+}
+
+/// Periodically delete observations and screenshots older than their retention windows.
+fn spawn_ttl_cleanup(
+    tasks: &mut JoinSet<()>,
+    store: Arc<dyn StateModel>,
+    retention: Duration,
+    screenshot_retention: Option<Duration>,
+    cancel: CancellationToken,
+) {
+    tasks.spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(60));
+        interval.tick().await; // first tick is immediate, skip it
+
+        loop {
+            tokio::select! {
+                _ = interval.tick() => {
+                    let cutoff = SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .saturating_sub(retention)
+                        .as_nanos() as u64;
+
+                    match store.cleanup_before(cutoff) {
+                        Ok(0) => {}
+                        Ok(n) => tracing::debug!(deleted = n, "TTL cleanup"),
+                        Err(e) => tracing::error!("TTL cleanup failed: {e}"),
+                    }
+
+                    if let Some(ss_ret) = screenshot_retention {
+                        cleanup_screenshots(ss_ret);
+                    }
+                }
+                () = cancel.cancelled() => break,
+            }
+        }
+        tracing::debug!("TTL cleanup stopped");
+    });
+}
+
+fn cleanup_screenshots(retention: Duration) {
+    let tmp = std::env::temp_dir();
+    let Ok(entries) = std::fs::read_dir(&tmp) else { return };
+    let now = SystemTime::now();
+    let mut deleted = 0u32;
+
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if !name.starts_with("daemon8-screenshot-") || !name.ends_with(".png") {
+            continue;
+        }
+        let Ok(meta) = entry.metadata() else { continue };
+        let Ok(modified) = meta.modified() else { continue };
+        if now.duration_since(modified).unwrap_or_default() > retention
+            && std::fs::remove_file(entry.path()).is_ok()
+        {
+            deleted += 1;
+        }
+    }
+
+    if deleted > 0 {
+        tracing::debug!(deleted, "screenshot cleanup");
+    }
+}
+
+/// Listen for ChromeCommand messages and spawn connect_and_monitor accordingly.
+/// Returns a watch::Receiver so MCP and other consumers can observe connection state.
+fn spawn_chrome_command_handler(
+    tasks: &mut JoinSet<()>,
+    mut rx: mpsc::UnboundedReceiver<ChromeCommand>,
+    obs_tx: mpsc::UnboundedSender<Observation>,
+    cancel: CancellationToken,
+) -> tokio::sync::watch::Receiver<daemon8_chrome::ConnectionState> {
+    let (status, state_rx) = daemon8_chrome::ConnectionStatus::new();
+
+    tasks.spawn(async move {
+        let mut chrome_handle: Option<tokio::task::JoinHandle<()>> = None;
+        let mut action_tx: Option<mpsc::UnboundedSender<daemon8_chrome::BrowserAction>> = None;
+
+        loop {
+            tokio::select! {
+                cmd = rx.recv() => {
+                    match cmd {
+                        Some(ChromeCommand::Connect { endpoint }) => {
+                            if let Some(handle) = chrome_handle.take() {
+                                handle.abort();
+                            }
+
+                            let tx = obs_tx.clone();
+                            let token = cancel.clone();
+                            let (atx, action_rx) = mpsc::unbounded_channel();
+                            action_tx = Some(atx);
+
+                            let task_status = status.clone();
+                            chrome_handle = Some(tokio::spawn(async move {
+                                if let Err(e) = daemon8_chrome::connect_and_monitor(
+                                    endpoint, tx, action_rx, token, task_status,
+                                ).await {
+                                    tracing::error!("chrome monitor exited with error: {e}");
+                                }
+                            }));
+                        }
+                        Some(ChromeCommand::Action(browser_action)) => {
+                            if let Some(ref atx) = action_tx {
+                                if atx.send(browser_action).is_err() {
+                                    tracing::warn!("Chrome action channel closed (browser disconnected?)");
+                                    action_tx = None;
+                                }
+                            } else {
+                                tracing::warn!("Chrome action received but no active connection");
+                                browser_action.reply_error("Chrome not connected");
+                            }
+                        }
+                        None => break,
+                    }
+                }
+                () = cancel.cancelled() => break,
+            }
+        }
+
+        if let Some(handle) = chrome_handle.take() {
+            handle.abort();
+        }
+        tracing::debug!("chrome command handler stopped");
+    });
+
+    state_rx
+}
+
+// ---------------------------------------------------------------------------
+// Utility
+// ---------------------------------------------------------------------------
+
+/// Check if stdin is a TTY (returns true if it IS a tty, false if piped).
+fn atty_check() -> bool {
+    use std::io::IsTerminal;
+    std::io::stdin().is_terminal()
+}

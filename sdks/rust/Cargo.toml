@@ -1,12 +1,12 @@
 [package]
-name = "daemonai-sdk"
+name = "daemon8-sdk"
 version = "0.1.0"
 edition = "2024"
-description = "DaemonAI SDK for Rust -- send runtime observations to the daemon"
+description = "Daemon8 SDK for Rust -- send runtime observations to the daemon"
 license = "MIT"
-repository = "https://github.com/havy-tech/daemonai"
-homepage = "https://daemonai.havy.tech"
-keywords = ["daemonai", "observability", "debugging", "ai-agents"]
+repository = "https://github.com/havy-tech/daemon8"
+homepage = "https://daemon8.ai"
+keywords = ["daemon8", "observability", "debugging", "ai-agents"]
 
 [dependencies]
 reqwest = { version = "0.13", features = ["json"], default-features = false, optional = true }
