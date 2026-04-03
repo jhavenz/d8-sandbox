@@ -144,6 +144,7 @@ function Hero() {
           <DemoVideo
               title="Multi-agent coordination in action"
               description="VIDEO: Screen recording of 3 Claude Code terminal sessions side-by-side. Each agent writes console.log messages that the others can read via daemon8. Show them coordinating on a shared task -- one agent refactors code, another watches for regressions in the browser, a third monitors network requests. Real-time DOM changes visible in a browser window. 30-60 seconds. Landscape 16:9."
+              src="/vids/daemon8-basic-bug-demo.mov"
             />
         </div>
       </ScrollReveal>
@@ -251,6 +252,7 @@ function MultiAgentSection() {
           <DemoVideo
             title="Multi-agent coordination via browser console"
             description="VIDEO: Focused demo of 2 agents coordinating through the browser console. Split screen: Agent A (Claude) and Agent B (Cursor) terminals, with a browser window visible. Agent A writes a console.log message, Agent B reads it via daemon8 and responds. Show the back-and-forth conversation happening through console messages. Emphasize that this is a new communication primitive. 20-30 seconds. Landscape 16:9."
+            src="/vids/daemon8-pong-demo.mov"
           />
         </div>
       </ScrollReveal>

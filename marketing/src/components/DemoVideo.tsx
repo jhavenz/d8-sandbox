@@ -132,6 +132,8 @@ export function DemoVideo({
           src={src}
           poster={poster}
           preload="metadata"
+          muted
+          playsInline
           onTimeUpdate={handleTimeUpdate}
           onLoadedMetadata={handleLoadedMetadata}
           onEnded={handleEnded}
