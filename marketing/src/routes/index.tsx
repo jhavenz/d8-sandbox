@@ -1,5 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { useState } from 'react';
 import { Daemon8Icon } from '#/components/Daemon8Logo';
 import { DemoVideo } from '#/components/DemoVideo';
 import { GradientDivider } from '#/components/GradientDivider';
@@ -26,8 +25,6 @@ function Daemon8Page() {
       <ArchitectureSection />
       <HexDivider />
       <ObserveRespondSection />
-      <HexDivider />
-      <SourcesSection />
       <HexDivider />
       <MultiAgentSection />
       <HexDivider />
@@ -102,17 +99,19 @@ function Hero() {
 
         <ScrollReveal delay={0.15}>
           <h1 className="da-hero__headline">
-            Your AI agents just learned<br />
-            <em>to talk to each other.</em>
+            Your entire runtime,<br />
+            <em>visible to every agent.</em>
           </h1>
         </ScrollReveal>
 
         <ScrollReveal delay={0.2}>
           <p className="da-hero__sub">
-            Daemon8 turns the browser console into a real-time coordination
-            channel between AI agents. They observe. They respond. They
-            collaborate &mdash; all through one local daemon. No browser
-            extension. Direct connection. Built in Rust.
+            Daemon8 runs locally on macOS and gives every connected AI agent
+            a shared window into your running stack &mdash; Chromium via CDP,
+            Android and Fire TV (Vega Virtual Device) via ADB, your own apps
+            via lightweight SDKs. Agents observe together, issue commands back,
+            and pick up each other&rsquo;s messages in real time. Multi-agent
+            coordination, no framework required.
           </p>
         </ScrollReveal>
 
@@ -173,13 +172,15 @@ function ArchitectureSection() {
 
 function ObserveRespondSection() {
   return (
-    <section className="da-section">
+    <section className="da-section da-section--centered">
       <ScrollReveal>
         <h2 className="da-section__heading">They don't just watch. They act.</h2>
         <p className="da-section__subhead">
-          Every connected agent sees the full event stream in real time.
-          But observation is only half the story &mdash; agents can send
-          commands back to the source, making changes as they go.
+          Every agent connected via MCP gets read access to the full event stream &mdash;
+          console output, network requests, JS exceptions, device logs from Android
+          and Fire TV&rsquo;s Vega Virtual Device, and telemetry from your own apps.
+          They can also issue commands back: evaluate JavaScript, capture screenshots,
+          control the Vega Virtual Device, run ADB commands. macOS. No browser extension.
         </p>
       </ScrollReveal>
 
@@ -194,9 +195,9 @@ function ObserveRespondSection() {
               <li>Network requests &mdash; method, URL, status, timing</li>
               <li>JS exceptions with full stack traces</li>
               <li>Page lifecycle events and tab management</li>
-              <li>Device logs &mdash; logcat and Fire TV (Vega OS) loggingctl</li>
-              <li>Application telemetry from your SDKs</li>
-              <li>Checkpoint system &mdash; pick up the stream from any point in time</li>
+              <li>Device logs &mdash; Android logcat and Fire TV via Vega Virtual Device (VVD)</li>
+              <li>Application telemetry via SDK &mdash; JS, PHP, Python, Rust, .NET</li>
+              <li>Checkpoint system &mdash; resume the stream from any point in time</li>
             </ul>
           </div>
 
@@ -207,10 +208,10 @@ function ObserveRespondSection() {
             <ul className="da-observe-respond__list">
               <li>Execute JavaScript in any browser tab</li>
               <li>Inject and revert CSS in real time</li>
-              <li>Capture screenshots &mdash; browser and devices</li>
+              <li>Capture screenshots &mdash; browser and Vega Virtual Device</li>
               <li>Read the DOM on demand</li>
               <li>Open new browser tabs and navigate pages</li>
-              <li>Control device emulators &mdash; press buttons, navigate</li>
+              <li>Control the Vega Virtual Device &mdash; buttons, navigation, input</li>
               <li>Read Chrome performance counters</li>
             </ul>
           </div>
@@ -221,201 +222,21 @@ function ObserveRespondSection() {
 }
 
 /* ═══════════════════════════════════════════
-   4. SOURCES (Chrome + Devices + SDK -- tabbed)
-   ═══════════════════════════════════════════ */
-
-const SDK_SNIPPETS: Record<string, { label: string; code: string }> = {
-  js: {
-    label: 'JavaScript',
-    code: `<span class="da-t-kw">import</span> { daemon8 } <span class="da-t-kw">from</span> <span class="da-t-str">'@daemon8/sdk'</span>;
-
-daemon8.<span class="da-t-fn">query</span>(<span class="da-t-str">'SELECT * FROM users'</span>, <span class="da-t-num">2.3</span>);
-daemon8.<span class="da-t-fn">log</span>(<span class="da-t-str">'checkout started'</span>);
-daemon8.<span class="da-t-fn">send</span>({ <span class="da-t-fn">queue_depth</span>: <span class="da-t-num">147</span> });`,
-  },
-  php: {
-    label: 'PHP',
-    code: `<span class="da-t-kw">use</span> Daemon8\\Daemon8;
-
-Daemon8::<span class="da-t-fn">query</span>(<span class="da-t-str">'SELECT * FROM users'</span>, <span class="da-t-num">2.3</span>);
-Daemon8::<span class="da-t-fn">log</span>(<span class="da-t-str">'checkout started'</span>);
-Daemon8::<span class="da-t-fn">send</span>([<span class="da-t-str">'queue_depth'</span> => <span class="da-t-num">147</span>]);`,
-  },
-  python: {
-    label: 'Python',
-    code: `<span class="da-t-kw">from</span> daemon8 <span class="da-t-kw">import</span> query, log, send
-
-<span class="da-t-fn">query</span>(<span class="da-t-str">"SELECT * FROM users"</span>, <span class="da-t-num">2.3</span>)
-<span class="da-t-fn">log</span>(<span class="da-t-str">"checkout started"</span>)
-<span class="da-t-fn">send</span>({<span class="da-t-str">"queue_depth"</span>: <span class="da-t-num">147</span>})`,
-  },
-  rust: {
-    label: 'Rust',
-    code: `<span class="da-t-kw">use</span> daemon8_sdk::{query, log, send};
-
-<span class="da-t-fn">query</span>(<span class="da-t-str">"SELECT * FROM users"</span>, <span class="da-t-num">2.3</span>);
-<span class="da-t-fn">log</span>(<span class="da-t-str">"checkout started"</span>);
-<span class="da-t-fn">send</span>(json!({<span class="da-t-str">"queue_depth"</span>: <span class="da-t-num">147</span>}), <span class="da-t-str">"debug"</span>, None, None, None);`,
-  },
-  dotnet: {
-    label: '.NET',
-    code: `<span class="da-t-kw">using</span> Daemon8;
-
-Daemon8.<span class="da-t-fn">Query</span>(<span class="da-t-str">"SELECT * FROM users"</span>, <span class="da-t-num">2.3</span>);
-Daemon8.<span class="da-t-fn">Log</span>(<span class="da-t-str">"checkout started"</span>);
-Daemon8.<span class="da-t-fn">Send</span>(<span class="da-t-kw">new</span> { <span class="da-t-fn">queue_depth</span> = <span class="da-t-num">147</span> });`,
-  },
-};
-
-function SourcesSection() {
-  const [source, setSource] = useState<'chrome' | 'devices' | 'sdk'>('chrome');
-  const [sdkTab, setSdkTab] = useState('js');
-  const sdkSnippet = SDK_SNIPPETS[sdkTab];
-
-  return (
-    <section className="da-section">
-      <ScrollReveal>
-        <h2 className="da-section__heading">Connect to anything.</h2>
-        <p className="da-section__subhead">
-          Three input sources. One daemon. Every event streamed to every agent.
-        </p>
-      </ScrollReveal>
-
-      <ScrollReveal delay={0.1}>
-        <div className="da-source-tabs" style={{ marginTop: '2rem' }}>
-          <button
-            className={`da-source-tabs__tab${source === 'chrome' ? ' da-source-tabs__tab--active' : ''}`}
-            onClick={() => setSource('chrome')}
-          >
-            Chrome
-          </button>
-          <button
-            className={`da-source-tabs__tab${source === 'devices' ? ' da-source-tabs__tab--active' : ''}`}
-            onClick={() => setSource('devices')}
-          >
-            Devices
-          </button>
-          <button
-            className={`da-source-tabs__tab${source === 'sdk' ? ' da-source-tabs__tab--active' : ''}`}
-            onClick={() => setSource('sdk')}
-          >
-            Your App
-          </button>
-        </div>
-
-        {source === 'chrome' && (
-          <div>
-            <p className="da-section__subhead" style={{ marginBottom: '1.5rem' }}>
-              This is not another browser extension. Daemon8 connects directly
-              to Chrome via DevTools Protocol &mdash; a raw, low-level connection
-              that's orders of magnitude faster than any extension-based approach.
-              Four agents managing four windows. Or eight. Or twenty. However many you need.
-            </p>
-            <DemoVideo
-              title="Chrome observation -- console, network, exceptions"
-              description="VIDEO: Screen recording showing daemon8 connected to Chrome. Left side: terminal with daemon8 output streaming console logs and network requests. Right side: a web app in Chrome being used. Show a JS exception appearing in daemon8 output with full stack trace, then an agent reacting -- evaluating JS to fix the issue or injecting CSS. Emphasize the direct CDP connection speed. 20-40 seconds. Landscape 16:9."
-            />
-            <div className="da-feature-grid" style={{ marginTop: '1.5rem' }}>
-              {[
-                { title: 'Console Output', body: 'Every console.log, warn, error, and info. Structured. Timestamped. Attributed to the originating tab.' },
-                { title: 'Network Requests', body: 'URL, method, status, timing, headers. Your agent sees the same waterfall you see in DevTools.' },
-                { title: 'Active Inspection', body: 'Evaluate JavaScript, capture screenshots, inject CSS, read the DOM on demand. Your agent can look at anything in the browser.' },
-              ].map((f) => (
-                <div className="da-hex-card" key={f.title}>
-                  <div className="da-hex-card__title">{f.title}</div>
-                  <div className="da-hex-card__body">{f.body}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {source === 'devices' && (
-          <div>
-            <p className="da-section__subhead" style={{ marginBottom: '1.5rem' }}>
-              ADB bridge for Android and Fire TV (Vega OS). The daemon
-              auto-detects connected devices, streams logs as observations,
-              and captures screenshots. Your agent can issue commands in real time.
-            </p>
-            <DemoVideo
-              title="Fire TV (Vega OS) -- real-time device control"
-              description="VIDEO: Screen recording of the Fire TV (Vega OS) emulator on screen. Daemon8 terminal output showing device logs streaming in real time. An AI agent takes a screenshot of the emulator, reads the screen content, then issues ADB commands to navigate the UI -- pressing buttons, scrolling, launching apps. Show the agent reacting to loggingctl output. 20-40 seconds. Landscape 16:9."
-            />
-            <div className="da-feature-grid" style={{ marginTop: '1.5rem' }}>
-              {[
-                { title: 'Auto-Detection', body: 'Plug in a device or start an emulator. The daemon finds it, identifies the platform, and starts streaming.' },
-                { title: 'Device Logs', body: 'Logcat and Fire TV (Vega OS) logging streamed as observations. Your AI agent reads device logs the same way it reads console output.' },
-                { title: 'Screenshots', body: 'Capture device screenshots on demand. Host window capture for emulators, ADB capture for physical devices.' },
-              ].map((f) => (
-                <div className="da-hex-card" key={f.title}>
-                  <div className="da-hex-card__title">{f.title}</div>
-                  <div className="da-hex-card__body">{f.body}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {source === 'sdk' && (
-          <div>
-            <p className="da-section__subhead" style={{ marginBottom: '1.5rem' }}>
-              Drop-in SDKs for every language. Your app sends observations
-              to the daemon over HTTP, UDP, or Unix socket. Three lines of code.
-              No config files.
-            </p>
-            <div className="da-code-wrap">
-              <div className="da-code-tabs">
-                {Object.entries(SDK_SNIPPETS).map(([key, { label }]) => (
-                  <button
-                    key={key}
-                    className={`da-code-tabs__tab${sdkTab === key ? ' da-code-tabs__tab--active' : ''}`}
-                    onClick={() => setSdkTab(key)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <div
-                className="da-code-panel"
-                dangerouslySetInnerHTML={{ __html: sdkSnippet.code }}
-              />
-            </div>
-          </div>
-        )}
-      </ScrollReveal>
-    </section>
-  );
-}
-
-/* ═══════════════════════════════════════════
    7. MULTI-AGENT COORDINATION
    ═══════════════════════════════════════════ */
 
-const AGENT_A_TERMINAL = `<span class="da-t-ts">[14:35:01]</span> <span class="da-t-blue">claude</span>  refactoring CartService...
-<span class="da-t-ts">[14:35:03]</span> <span class="da-t-green">console</span> [agent:claude] "Refactored getCart query"
-<span class="da-t-ts">[14:35:05]</span> <span class="da-t-green">console</span> [agent:cursor] "Seeing 500 on /api/cart"
-<span class="da-t-ts">[14:35:06]</span> <span class="da-t-blue">claude</span>  reading cursor's console message...
-<span class="da-t-ts">[14:35:07]</span> <span class="da-t-blue">claude</span>  fixing missing column alias`;
-
-const AGENT_B_TERMINAL = `<span class="da-t-ts">[14:35:01]</span> <span class="da-t-blue">cursor</span>  watching frontend for regressions
-<span class="da-t-ts">[14:35:04]</span> <span class="da-t-warn">network</span> POST /api/cart 500  <span class="da-t-perf">3ms</span>
-<span class="da-t-ts">[14:35:04]</span> <span class="da-t-kw">error</span>   Column "price" not found
-<span class="da-t-ts">[14:35:05]</span> <span class="da-t-green">console</span> [agent:cursor] "Seeing 500 on /api/cart"
-<span class="da-t-ts">[14:35:08]</span> <span class="da-t-green">network</span> POST /api/cart 201  <span class="da-t-perf">8ms</span>
-<span class="da-t-ts">[14:35:08]</span> <span class="da-t-blue">cursor</span>  regression resolved, resuming watch`;
-
 function MultiAgentSection() {
   return (
-    <section className="da-section">
+    <section className="da-section da-section--centered">
       <ScrollReveal>
-        <div className="da-direction da-direction--out">
-          <span className="da-direction__arrow">&rarr;</span> Outbound
-        </div>
         <h2 className="da-section__heading">The browser console, reimagined.</h2>
         <p className="da-section__subhead">
-          Two agents. One daemon. Both see the same runtime. They coordinate
-          through console.log messages that both can read &mdash; the browser
-          becomes a real-time coordination channel between agents. First of its kind.
+          When multiple agents connect to the same daemon, they all read the same
+          stream &mdash; including each other&rsquo;s console.log messages. Agents on
+          opposite sides of your machine can coordinate in real time without any
+          application code or messaging infrastructure. Drop a message in the browser
+          console and every connected agent sees it instantly. Multi-agent collaboration
+          comes baked in, for free.
         </p>
       </ScrollReveal>
 
@@ -425,17 +246,6 @@ function MultiAgentSection() {
             title="Multi-agent coordination via browser console"
             description="VIDEO: Focused demo of 2 agents coordinating through the browser console. Split screen: Agent A (Claude) and Agent B (Cursor) terminals, with a browser window visible. Agent A writes a console.log message, Agent B reads it via daemon8 and responds. Show the back-and-forth conversation happening through console messages. Emphasize that this is a new communication primitive. 20-30 seconds. Landscape 16:9."
           />
-        </div>
-      </ScrollReveal>
-
-      <ScrollReveal delay={0.15}>
-        <div className="da-split-terminals" style={{ marginTop: '2rem' }}>
-          <Terminal title="Agent A -- Claude Code">
-            <div dangerouslySetInnerHTML={{ __html: AGENT_A_TERMINAL }} />
-          </Terminal>
-          <Terminal title="Agent B -- Cursor">
-            <div dangerouslySetInnerHTML={{ __html: AGENT_B_TERMINAL }} />
-          </Terminal>
         </div>
       </ScrollReveal>
     </section>
@@ -483,7 +293,7 @@ function SpeedSection() {
           {[
             { title: 'Zero-Copy Pipeline', body: 'Observations flow from ingestion to MCP delivery without unnecessary copies. Built for throughput.' },
             { title: 'Back-Pressure Safe', body: 'Configurable pipeline depth. Back-pressure propagates to senders. No unbounded queues, no OOM surprises.' },
-            { title: 'Crash Resilience', body: 'launchd (macOS) and systemd (Linux) keep the daemon alive. Chrome disconnects trigger automatic reconnection with exponential backoff.' },
+            { title: 'Crash Resilience', body: 'launchd on macOS keeps the daemon alive. Chrome disconnects trigger automatic reconnection with exponential backoff.' },
             { title: 'Hot Reload', body: 'Configuration changes apply without restart. New SDK connections register instantly. Agent sessions are additive -- connect or disconnect at any time.' },
           ].map((f) => (
             <div className="da-hex-card" key={f.title}>
@@ -542,7 +352,7 @@ function InstallSection() {
             </div>
             <ul style={{ listStyle: 'none', padding: 0, marginTop: '0.75rem' }}>
               <li className="da-install-step__body">Places binary in your PATH</li>
-              <li className="da-install-step__body">Sets up launchd (macOS) or systemd (Linux) service</li>
+              <li className="da-install-step__body">Sets up launchd service (macOS)</li>
               <li className="da-install-step__body">Prompts for your license key</li>
             </ul>
           </div>
