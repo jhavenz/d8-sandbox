@@ -1223,6 +1223,31 @@
   }
 }
 
+.da-video:fullscreen,
+.da-video:-webkit-full-screen {
+  width: 100vw;
+  height: 100vh;
+  border-radius: 0;
+  border: none;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  aspect-ratio: auto;
+}
+
+.da-video:fullscreen .da-video__frame,
+.da-video:-webkit-full-screen .da-video__frame {
+  flex: 1;
+  min-height: 0;
+}
+
+.da-video:fullscreen video,
+.da-video:-webkit-full-screen video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
 /* --- Source Cards (Chrome / Devices / Your App) --- */
 
 .da-source-cards {
@@ -1860,4 +1885,463 @@
 
 @media (max-width: 640px) {
   .efv-svg { display: none; }
+}
+
+/* ═══════════════════════════════════════════════════════
+   Auth Pages (Login)
+   ═══════════════════════════════════════════════════════ */
+
+.da-auth-shell {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1rem;
+  background: var(--da-bg);
+}
+
+.da-auth-wrap {
+  width: 100%;
+  max-width: 420px;
+}
+
+/* Centered logo above card */
+.da-auth-logo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  text-decoration: none;
+  margin-bottom: 2rem;
+}
+
+.da-auth-logo__wordmark {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--da-text);
+}
+
+.da-auth-logo__wordmark span {
+  color: var(--da-blue);
+}
+
+.da-auth-card {
+  /* Inherits da-hex-card, just needs the ::before hex removed for centering */
+  padding: 2rem;
+}
+
+.da-auth-card::before {
+  display: none;
+}
+
+.da-auth-card__header {
+  margin-bottom: 1.5rem;
+}
+
+.da-auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.da-auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.da-auth-field__label {
+  font-family: var(--font-mono);
+  font-size: 0.5625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--da-muted);
+}
+
+.da-auth-input {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  background: var(--da-bg);
+  border: 1px solid rgba(48, 54, 61, 0.8);
+  border-radius: 2px;
+  color: var(--da-text);
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.2s ease;
+  min-height: 48px;
+}
+
+.da-auth-input:focus {
+  border-color: var(--da-blue);
+}
+
+.da-auth-input::placeholder {
+  color: var(--da-muted);
+  opacity: 0.6;
+}
+
+.da-auth-error {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--da-red, #f85149);
+  background: rgba(248, 81, 73, 0.08);
+  border: 1px solid rgba(248, 81, 73, 0.2);
+  border-radius: 2px;
+  padding: 0.625rem 0.875rem;
+}
+
+.da-auth-submit {
+  width: 100%;
+  justify-content: center;
+}
+
+/* Sent confirmation state */
+.da-auth-sent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1rem 0;
+  text-align: center;
+}
+
+.da-auth-sent__icon {
+  margin-bottom: 0.5rem;
+}
+
+.da-auth-resend {
+  background: none;
+  border: none;
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--da-blue);
+  cursor: pointer;
+  padding: 0.5rem 0;
+  margin-top: 0.5rem;
+}
+
+.da-auth-resend:hover {
+  opacity: 0.75;
+}
+
+/* Footer links below the card */
+.da-auth-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+
+.da-auth-footer__sep {
+  width: 1px;
+  height: 12px;
+  background: var(--da-muted);
+  opacity: 0.3;
+}
+
+.da-auth-back {
+  font-family: var(--font-mono);
+  font-size: 0.5625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--da-muted);
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.da-auth-back:hover {
+  color: var(--da-text);
+}
+
+/* ═══════════════════════════════════════════════════════
+   Dashboard
+   ═══════════════════════════════════════════════════════ */
+
+.da-dashboard {
+  min-height: 100vh;
+  background: var(--da-bg);
+  color: var(--da-text);
+}
+
+/* Persistent dashboard header — always visible, no scroll trigger */
+.da-dashboard-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: rgba(13, 17, 23, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(48, 54, 61, 0.5);
+}
+
+.da-dashboard-header__inner {
+  max-width: 1100px;
+  margin-inline: auto;
+  padding: 0.75rem 1.5rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.da-dashboard-header__brand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  text-decoration: none;
+}
+
+.da-dashboard-header__user {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.da-dashboard-header__email {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--da-muted);
+}
+
+.da-dashboard-header__signout {
+  background: none;
+  border: none;
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--da-blue);
+  cursor: pointer;
+  padding: 0;
+  min-height: 44px;
+}
+
+.da-dashboard-header__signout:hover {
+  opacity: 0.75;
+}
+
+/* Body / content area */
+.da-dashboard-body {
+  max-width: 1100px;
+  margin-inline: auto;
+  padding: 2.5rem 1.5rem 4rem;
+}
+
+/* Top row: heading + buy button */
+.da-dashboard-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+  margin-bottom: 2rem;
+  flex-wrap: wrap;
+}
+
+.da-dashboard-top__buy {
+  font-size: 0.6875rem;
+  padding: 0.75rem 1.25rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Stats bar */
+.da-dashboard-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.75rem;
+  margin-bottom: 2rem;
+}
+
+.da-dashboard-stat {
+  padding: 1.25rem;
+  text-align: center;
+}
+
+.da-dashboard-stat::before {
+  display: none;
+}
+
+/* Stat value variants */
+.da-stat__value--warn {
+  color: #D29922;
+}
+
+/* License list */
+.da-dashboard-licenses {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* License Card */
+.da-lic-card::before {
+  display: none;
+}
+
+.da-lic-card__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.25rem;
+}
+
+.da-lic-card__key {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--da-text);
+  word-break: break-all;
+}
+
+.da-lic-card__toggle {
+  background: none;
+  border: none;
+  font-family: var(--font-mono);
+  font-size: 0.5625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--da-blue);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.da-lic-card__toggle:hover {
+  opacity: 0.75;
+}
+
+.da-lic-card__meta {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+/* Status badges */
+.da-lic-badge {
+  font-family: var(--font-mono);
+  font-size: 0.5625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  padding: 4px 10px;
+  border-radius: 2px;
+  display: inline-block;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.da-lic-badge--active {
+  color: var(--da-green);
+  border: 1px solid rgba(126, 231, 135, 0.3);
+}
+
+.da-lic-badge--warn {
+  color: #D29922;
+  border: 1px solid rgba(210, 153, 34, 0.3);
+}
+
+.da-lic-badge--expired {
+  color: var(--da-red, #f85149);
+  border: 1px solid rgba(248, 81, 73, 0.3);
+}
+
+/* Install snippet inside license card */
+.da-lic-install {
+  background: var(--da-bg);
+  border: 1px solid rgba(48, 54, 61, 0.6);
+  border-radius: 2px;
+  padding: 0.875rem 1rem;
+}
+
+.da-lic-install__label {
+  font-family: var(--font-mono);
+  font-size: 0.5625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--da-muted);
+  margin-bottom: 0.5rem;
+}
+
+.da-lic-install__row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.da-lic-install__cmd {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--da-blue);
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.da-lic-install__copy {
+  background: none;
+  border: 1px solid rgba(48, 54, 61, 0.6);
+  border-radius: 2px;
+  padding: 0.375rem;
+  color: var(--da-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  transition: border-color 0.2s ease, color 0.2s ease;
+  flex-shrink: 0;
+}
+
+.da-lic-install__copy:hover {
+  border-color: var(--da-blue);
+  color: var(--da-text);
+}
+
+/* ─── Dashboard Responsive ─────────────────────────────── */
+
+@media (max-width: 768px) {
+  .da-dashboard-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .da-lic-card__meta {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 540px) {
+  .da-dashboard-header__inner {
+    padding: 0.625rem 1rem;
+  }
+
+  .da-dashboard-header__email {
+    display: none;
+  }
+
+  .da-dashboard-body {
+    padding: 1.5rem 1rem 3rem;
+  }
+
+  .da-dashboard-top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .da-dashboard-top__buy {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .da-lic-install__cmd {
+    font-size: 0.625rem;
+  }
 }
