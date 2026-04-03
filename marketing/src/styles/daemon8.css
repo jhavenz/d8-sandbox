@@ -20,16 +20,6 @@
   50%, 100% { opacity: 0; }
 }
 
-@keyframes da-flow-in {
-  from { stroke-dashoffset: 40; }
-  to { stroke-dashoffset: 0; }
-}
-
-@keyframes da-flow-out {
-  from { stroke-dashoffset: 0; }
-  to { stroke-dashoffset: -40; }
-}
-
 /* --- Sticky Header --- */
 
 .da-header {
@@ -490,68 +480,6 @@
     min-width: 85vw;
     scroll-snap-align: center;
     flex-shrink: 0;
-  }
-}
-
-/* --- Data Flow Visualization --- */
-
-.da-flow-viz {
-  width: 100%;
-  max-width: 900px;
-  margin-inline: auto;
-  display: block;
-}
-
-.da-flow-viz__hex {
-  fill: var(--da-bg);
-  stroke: var(--da-blue);
-  stroke-width: 1.5;
-}
-
-.da-flow-viz__ring {
-  fill: none;
-  stroke: var(--da-blue);
-  stroke-width: 0.6;
-}
-
-.da-flow-viz__center {
-  fill: var(--da-blue);
-}
-
-.da-flow-viz__center-inner {
-  fill: var(--da-bg);
-}
-
-.da-flow-line {
-  fill: none;
-  stroke-width: 1.5;
-  stroke-dasharray: 6 8;
-  stroke-linecap: round;
-}
-
-.da-flow-line--inbound {
-  stroke: var(--da-green);
-  animation: da-flow-in 1.8s linear infinite;
-}
-
-.da-flow-line--outbound {
-  stroke: var(--da-blue);
-  animation: da-flow-out 1.8s linear infinite;
-}
-
-.da-flow-viz__node {
-  font-family: var(--font-mono);
-  font-size: 9px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-
-.da-flow-viz__node--app { fill: var(--da-green); }
-.da-flow-viz__node--agent { fill: var(--da-blue); }
-
-@media (max-width: 640px) {
-  .da-flow-viz {
-    display: none;
   }
 }
 

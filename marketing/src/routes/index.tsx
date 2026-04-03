@@ -161,91 +161,9 @@ function ArchitectureSection() {
       </ScrollReveal>
 
       <ScrollReveal delay={0.15}>
-        <DataFlowVisualization />
-      </ScrollReveal>
-
-      <ScrollReveal delay={0.2}>
         <EventStreamVisualization />
       </ScrollReveal>
     </section>
-  );
-}
-
-/* --- Data Flow Visualization --- */
-
-function DataFlowVisualization() {
-  return (
-    <svg className="da-flow-viz" viewBox="0 0 800 340" aria-hidden="true" style={{ marginTop: '3rem' }}>
-      <defs>
-        <radialGradient id="da-viz-green">
-          <stop offset="0%" stopColor="#7EE787" stopOpacity={0.5} />
-          <stop offset="100%" stopColor="#7EE787" stopOpacity={0} />
-        </radialGradient>
-        <radialGradient id="da-viz-blue">
-          <stop offset="0%" stopColor="#58A6FF" stopOpacity={0.5} />
-          <stop offset="100%" stopColor="#58A6FF" stopOpacity={0} />
-        </radialGradient>
-      </defs>
-
-      <polygon
-        points="400,120 440,140 440,180 400,200 360,180 360,140"
-        className="da-flow-viz__hex"
-      />
-      <text x={400} y={166} textAnchor="middle" className="da-flow-viz__node da-flow-viz__node--agent" fontSize={8}>
-        DAEMON
-      </text>
-
-      {[
-        { x: 80, y: 60, label: 'JS APP' },
-        { x: 60, y: 130, label: 'PHP API' },
-        { x: 80, y: 200, label: 'CHROME' },
-        { x: 60, y: 270, label: 'ANDROID' },
-        { x: 80, y: 310, label: 'FIRE TV' },
-      ].map((node, i) => (
-        <g key={node.label}>
-          <circle cx={node.x} cy={node.y} r={16} fill="url(#da-viz-green)" />
-          <circle cx={node.x} cy={node.y} r={5} fill="#7EE787" />
-          <text x={node.x} y={node.y + 28} textAnchor="middle" className="da-flow-viz__node da-flow-viz__node--app">
-            {node.label}
-          </text>
-          <path
-            d={`M ${node.x + 20},${node.y} Q ${230},${node.y} ${355},${160}`}
-            className="da-flow-line da-flow-line--inbound"
-            style={{ animationDelay: `${i * 0.3}s` }}
-          />
-        </g>
-      ))}
-
-      {[
-        { x: 720, y: 120, label: 'CLAUDE' },
-        { x: 720, y: 200, label: 'CURSOR' },
-      ].map((node, i) => (
-        <g key={node.label}>
-          <circle cx={node.x} cy={node.y} r={14} fill="url(#da-viz-blue)" />
-          <circle cx={node.x} cy={node.y} r={4.5} fill="#58A6FF" />
-          <text x={node.x} y={node.y + 24} textAnchor="middle" className="da-flow-viz__node da-flow-viz__node--agent">
-            {node.label}
-          </text>
-          <path
-            d={`M ${445},${160} Q ${580},${node.y} ${node.x - 20},${node.y}`}
-            className="da-flow-line da-flow-line--outbound"
-            style={{ animationDelay: `${i * 0.5}s` }}
-          />
-          <path
-            d={`M ${node.x - 20},${node.y + 8} Q ${580},${node.y + 16} ${445},${168}`}
-            className="da-flow-line da-flow-line--inbound"
-            style={{ animationDelay: `${i * 0.5 + 0.8}s` }}
-          />
-        </g>
-      ))}
-
-      <text x={180} y={24} className="da-flow-viz__node da-flow-viz__node--app" fontSize={7}>
-        SOURCES
-      </text>
-      <text x={640} y={74} className="da-flow-viz__node da-flow-viz__node--agent" fontSize={7}>
-        AI AGENTS
-      </text>
-    </svg>
   );
 }
 

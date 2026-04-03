@@ -113,8 +113,8 @@ export function EventStreamVisualization() {
       tl: gsap.core.Timeline,
     ) {
       tl.fromTo(cls,
-        { scale: 1, opacity: 0.82, stroke: color, transformOrigin: `${DCX}px ${DCY}px` },
-        { scale: 1.95, opacity: 0, duration: 0.65, ease: 'power2.out', transformOrigin: `${DCX}px ${DCY}px` },
+        { scale: 1, opacity: 0.82, stroke: color, transformOrigin: '50% 50%' },
+        { scale: 1.95, opacity: 0, duration: 0.65, ease: 'power2.out' },
         at,
       );
     }
@@ -123,8 +123,8 @@ export function EventStreamVisualization() {
     function srcFlash(id: string, at: number, tl: gsap.core.Timeline) {
       const s = SOURCES.find(s => s.id === id)!;
       tl.fromTo(`.efv-src-flash-${id}`,
-        { scale: 1, opacity: 0.9, transformOrigin: `${s.x}px ${s.y}px` },
-        { scale: 2.6, opacity: 0, duration: 0.45, ease: 'power2.out', transformOrigin: `${s.x}px ${s.y}px` },
+        { scale: 1, opacity: 0.9, transformOrigin: '50% 50%' },
+        { scale: 2.6, opacity: 0, duration: 0.45, ease: 'power2.out' },
         at,
       );
     }
@@ -133,8 +133,8 @@ export function EventStreamVisualization() {
     function agentPulse(id: string, at: number, tl: gsap.core.Timeline) {
       const a = AGENTS.find(a => a.id === id)!;
       tl.fromTo(`.efv-agent-ring-${id}`,
-        { scale: 1, opacity: 0.75, transformOrigin: `${a.x}px ${a.y}px` },
-        { scale: 1.85, opacity: 0, duration: 0.6, ease: 'power2.out', transformOrigin: `${a.x}px ${a.y}px` },
+        { scale: 1, opacity: 0.75, transformOrigin: '50% 50%' },
+        { scale: 1.85, opacity: 0, duration: 0.6, ease: 'power2.out' },
         at,
       );
     }
