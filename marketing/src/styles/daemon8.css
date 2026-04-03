@@ -1380,6 +1380,95 @@
   }
 }
 
+/* --- Observe / Respond Panels (Option A redesign) --- */
+
+.da-or-panels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+  margin-top: 3rem;
+  max-width: 900px;
+  margin-inline: auto;
+  text-align: left;
+}
+
+.da-or-panel {
+  background: var(--surface-2);
+  border: 1px solid var(--border-default);
+  border-top-width: 2px;
+  border-radius: 2px;
+  padding: 2rem;
+}
+
+.da-or-panel--observe {
+  border-top-color: var(--da-green);
+}
+
+.da-or-panel--respond {
+  border-top-color: var(--da-blue);
+}
+
+.da-or-panel__label {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  margin-bottom: 1.5rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.da-or-panel--observe .da-or-panel__label {
+  color: var(--da-green);
+}
+
+.da-or-panel--respond .da-or-panel__label {
+  color: var(--da-blue);
+}
+
+.da-or-panel__list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.da-or-panel__list li {
+  font-family: var(--font-body);
+  font-weight: 300;
+  font-size: 0.875rem;
+  color: var(--da-text);
+  padding-left: 1.25rem;
+  position: relative;
+  line-height: 1.5;
+}
+
+.da-or-panel__list li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.45em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+
+.da-or-panel--observe .da-or-panel__list li::before {
+  background: var(--da-green);
+}
+
+.da-or-panel--respond .da-or-panel__list li::before {
+  background: var(--da-blue);
+}
+
+@media (max-width: 768px) {
+  .da-or-panels {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* --- Install Section --- */
 
 .da-install-steps {
@@ -1638,6 +1727,130 @@
 }
 .efv-legend-text--blue  { fill: rgba(88, 166, 255, 0.5); }
 .efv-legend-text--amber { fill: rgba(245, 158, 11, 0.5); }
+
+/* ═══════════════════════════════════════════
+   Waitlist Gate Page
+   ═══════════════════════════════════════════ */
+
+.da-waitlist {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  padding: 2rem 1.5rem;
+}
+
+.da-waitlist__inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: 480px;
+  width: 100%;
+}
+
+.da-waitlist__logo {
+  margin-bottom: 2rem;
+}
+
+.da-waitlist__heading {
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: clamp(1.75rem, 5vw, 2.75rem);
+  line-height: 1.2;
+  color: var(--da-text);
+  margin-bottom: 1rem;
+}
+
+.da-waitlist__sub {
+  font-family: var(--font-body);
+  font-weight: 300;
+  font-size: 1rem;
+  color: var(--da-muted);
+  line-height: 1.7;
+  margin-bottom: 2rem;
+}
+
+.da-waitlist__sub strong {
+  color: var(--da-text);
+  font-weight: 400;
+}
+
+.da-waitlist__form {
+  display: flex;
+  gap: 0.75rem;
+  width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.da-waitlist__input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  color: var(--da-text);
+  background: var(--surface-2);
+  border: 1px solid var(--border-default);
+  border-radius: 2px;
+  padding: 0.875rem 1rem;
+  outline: none;
+  transition: border-color 0.2s ease;
+}
+
+.da-waitlist__input::placeholder {
+  color: var(--da-muted);
+  opacity: 0.6;
+}
+
+.da-waitlist__input:focus {
+  border-color: var(--da-blue);
+}
+
+.da-waitlist__input:disabled {
+  opacity: 0.5;
+}
+
+.da-waitlist__error {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: #FF7B72;
+  margin-top: 0.75rem;
+}
+
+.da-waitlist__back {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--da-muted);
+  text-decoration: none;
+  margin-top: 3rem;
+  transition: color 0.2s ease;
+}
+
+.da-waitlist__back:hover {
+  color: var(--da-text);
+}
+
+@media (max-width: 480px) {
+  .da-waitlist__form {
+    flex-direction: column;
+  }
+
+  .da-waitlist__input {
+    width: 100%;
+  }
+
+  .da-waitlist .da-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
 
 /* Particles */
 .efv-p {

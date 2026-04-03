@@ -1,4 +1,6 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, redirect } from '@tanstack/react-router';
+import { createServerFn } from '@tanstack/react-start';
+import { getRequest } from '@tanstack/react-start/server';
 import { Daemon8Icon } from '#/components/Daemon8Logo';
 import { DemoVideo } from '#/components/DemoVideo';
 import { GradientDivider } from '#/components/GradientDivider';
@@ -7,6 +9,10 @@ import { EventStreamVisualization } from '#/components/EventStreamVisualization'
 import { seo } from '#/lib/seo';
 
 export const Route = createFileRoute('/')({
+  loader: async () => {
+    const isMac = await detectMac()
+    if (!isMac) throw redirect({ to: '/waitlist' })
+  },
   head: () => seo({
     title: 'Daemon8 -- Runtime observation for AI agents',
     description: 'A local runtime daemon that streams console output, network traffic, JS exceptions, application telemetry, and device logs to every connected AI agent. Built in Rust.',
@@ -16,6 +22,12 @@ export const Route = createFileRoute('/')({
 });
 
 const STRIPE_CHECKOUT_URL = '/api/stripe/checkout';
+
+const detectMac = createServerFn({ method: 'GET' }).handler(async () => {
+  const request = getRequest()
+  const ua = request?.headers.get('user-agent') ?? ''
+  return /Macintosh|Mac OS X/.test(ua)
+});
 
 function Daemon8Page() {
   return (
@@ -109,9 +121,7 @@ function Hero() {
             Daemon8 runs locally on macOS and gives every connected AI agent
             a shared window into your running stack &mdash; Chromium via CDP,
             Android and Fire TV (Vega Virtual Device) via ADB, your own apps
-            via lightweight SDKs. Agents observe together, issue commands back,
-            and pick up each other&rsquo;s messages in real time. Multi-agent
-            coordination, no framework required.
+            via lightweight SDKs.
           </p>
         </ScrollReveal>
 
@@ -185,27 +195,23 @@ function ObserveRespondSection() {
       </ScrollReveal>
 
       <ScrollReveal delay={0.15}>
-        <div className="da-observe-respond">
-          <div className="da-observe-respond__col">
-            <div className="da-observe-respond__heading da-observe-respond__heading--observe">
-              Observe
-            </div>
-            <ul className="da-observe-respond__list">
+        <div className="da-or-panels">
+          <div className="da-or-panel da-or-panel--observe">
+            <div className="da-or-panel__label">Observe</div>
+            <ul className="da-or-panel__list">
               <li>Console output &mdash; log, warn, error, info, debug</li>
               <li>Network requests &mdash; method, URL, status, timing</li>
               <li>JS exceptions with full stack traces</li>
               <li>Page lifecycle events and tab management</li>
-              <li>Device logs &mdash; Android logcat and Fire TV via Vega Virtual Device (VVD)</li>
+              <li>Device logs &mdash; Android logcat and Fire TV via Vega Virtual Device</li>
               <li>Application telemetry via SDK &mdash; JS, PHP, Python, Rust, .NET</li>
               <li>Checkpoint system &mdash; resume the stream from any point in time</li>
             </ul>
           </div>
 
-          <div className="da-observe-respond__col">
-            <div className="da-observe-respond__heading da-observe-respond__heading--respond">
-              Respond
-            </div>
-            <ul className="da-observe-respond__list">
+          <div className="da-or-panel da-or-panel--respond">
+            <div className="da-or-panel__label">Respond</div>
+            <ul className="da-or-panel__list">
               <li>Execute JavaScript in any browser tab</li>
               <li>Inject and revert CSS in real time</li>
               <li>Capture screenshots &mdash; browser and Vega Virtual Device</li>
@@ -333,12 +339,6 @@ function InstallSection() {
               <a className="da-download-btn" href="https://daemon8.ai/releases/latest/daemon8-macos-x86_64.tar.gz">
                 macOS (Intel)
               </a>
-              <a className="da-download-btn" href="https://daemon8.ai/releases/latest/daemon8-linux-x86_64.tar.gz">
-                Linux (x86_64)
-              </a>
-              <a className="da-download-btn" href="https://daemon8.ai/releases/latest/daemon8-linux-arm64.tar.gz">
-                Linux (ARM)
-              </a>
             </div>
           </div>
 
@@ -388,13 +388,6 @@ function InstallSection() {
                 to your network.
               </div>
             </div>
-            <div className="da-platform-note" style={{ marginTop: '0.5rem', borderLeftColor: 'var(--da-green)' }}>
-              <div className="da-platform-note__label" style={{ color: 'var(--da-green)' }}>Linux</div>
-              <div className="da-platform-note__text">
-                No special permissions required. The daemon runs as a
-                user-level systemd service on localhost.
-              </div>
-            </div>
           </div>
         </div>
       </ScrollReveal>
@@ -413,7 +406,7 @@ const FEATURES = [
   'ADB / Fire TV (Vega OS) device observation',
   'Device screenshots',
   'Multi-session MCP (unlimited concurrent agents)',
-  'launchd / systemd service management',
+  'launchd service management',
   'Updates for 1 year',
 ];
 

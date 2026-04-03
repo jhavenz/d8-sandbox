@@ -22,3 +22,17 @@ ALTER TABLE daemon8_licenses ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Users can read own licenses"
   ON daemon8_licenses FOR SELECT
   USING (email = auth.jwt() ->> 'email');
+
+-- Waitlist for non-macOS visitors
+CREATE TABLE IF NOT EXISTS daemon8_waitlist (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email TEXT NOT NULL UNIQUE,
+  platform TEXT NOT NULL,                 -- 'windows', 'linux', 'other'
+  confirmed BOOLEAN NOT NULL DEFAULT false,
+  token TEXT NOT NULL UNIQUE,             -- random UUID, confirmation link
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  confirmed_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_waitlist_token ON daemon8_waitlist(token);
+CREATE INDEX IF NOT EXISTS idx_waitlist_email ON daemon8_waitlist(email);
