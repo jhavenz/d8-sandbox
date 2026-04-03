@@ -149,31 +149,18 @@ function ArchitectureSection() {
   return (
     <section className="da-section da-section--centered">
       <ScrollReveal>
-        <h2 className="da-section__heading">One daemon. Every source. Every agent.</h2>
+        <h2 className="da-section__heading">One daemon. One stream. Visible to all.</h2>
         <p className="da-section__subhead">
-          Daemon8 connects to your running applications, browsers, and
-          devices &mdash; then streams every event to every AI agent on your
-          machine, simultaneously. Agents can also send commands back.
+          When an AI agent connects via MCP, the daemon initializes a live session
+          and grants it read access to every debug stream the daemon has open &mdash;
+          Chromium via CDP, Android devices via ADB, and Fire TV (Vega OS) via ADB.
+          Every agent sees the same real-time data. No polling. No configuration.
+          Connect once, observe everything.
         </p>
       </ScrollReveal>
 
       <ScrollReveal delay={0.15}>
         <DataFlowVisualization />
-      </ScrollReveal>
-
-      <ScrollReveal delay={0.25}>
-        <div className="da-source-cards">
-          {[
-            { title: 'Chrome', body: 'Direct CDP connection. Console output, network requests, JS exceptions, page lifecycle. No browser extension -- orders of magnitude faster.' },
-            { title: 'Devices', body: 'Android and Fire TV (Vega OS) via ADB. Logcat, device logs, screenshots. Auto-detects connected devices.' },
-            { title: 'Your App', body: 'SDKs for JavaScript, PHP, Python, Rust, and .NET. Three lines of code. No config files.' },
-          ].map((f) => (
-            <div className="da-hex-card" key={f.title}>
-              <div className="da-hex-card__title">{f.title}</div>
-              <div className="da-hex-card__body">{f.body}</div>
-            </div>
-          ))}
-        </div>
       </ScrollReveal>
     </section>
   );
