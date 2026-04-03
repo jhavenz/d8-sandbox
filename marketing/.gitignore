@@ -27,6 +27,10 @@ dist-ssr/
 .cursorrules
 .cursor/
 
+# Large media
+*.mov
+*.mp4
+
 # Misc
 __unconfig*
 todos.json

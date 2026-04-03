@@ -46,6 +46,12 @@ export const getLicenses = createServerFn({ method: 'GET' }).handler(async () =>
   return data ?? []
 })
 
+export const signOut = createServerFn({ method: 'POST' }).handler(async () => {
+  const supabase = getSupabaseServerClient()
+  await supabase.auth.signOut()
+  return { ok: true }
+})
+
 export const sendMagicLink = createServerFn({ method: 'POST' })
   .inputValidator((input: unknown) => {
     const { email } = input as { email: string }

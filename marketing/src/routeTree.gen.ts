@@ -9,14 +9,23 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as WaitlistRouteImport } from './routes/waitlist'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as WaitlistConfirmedRouteImport } from './routes/waitlist.confirmed'
 import { Route as InstallKeyRouteImport } from './routes/install.$key'
 import { Route as ApiValidateRouteImport } from './routes/api/validate'
+import { Route as ApiWaitlistSubscribeRouteImport } from './routes/api/waitlist/subscribe'
+import { Route as ApiWaitlistConfirmRouteImport } from './routes/api/waitlist/confirm'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
 import { Route as ApiStripeCheckoutRouteImport } from './routes/api/stripe/checkout'
 
+const WaitlistRoute = WaitlistRouteImport.update({
+  id: '/waitlist',
+  path: '/waitlist',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -32,6 +41,11 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WaitlistConfirmedRoute = WaitlistConfirmedRouteImport.update({
+  id: '/confirmed',
+  path: '/confirmed',
+  getParentRoute: () => WaitlistRoute,
+} as any)
 const InstallKeyRoute = InstallKeyRouteImport.update({
   id: '/install/$key',
   path: '/install/$key',
@@ -40,6 +54,16 @@ const InstallKeyRoute = InstallKeyRouteImport.update({
 const ApiValidateRoute = ApiValidateRouteImport.update({
   id: '/api/validate',
   path: '/api/validate',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWaitlistSubscribeRoute = ApiWaitlistSubscribeRouteImport.update({
+  id: '/api/waitlist/subscribe',
+  path: '/api/waitlist/subscribe',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWaitlistConfirmRoute = ApiWaitlistConfirmRouteImport.update({
+  id: '/api/waitlist/confirm',
+  path: '/api/waitlist/confirm',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
@@ -57,29 +81,41 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
+  '/waitlist': typeof WaitlistRouteWithChildren
   '/api/validate': typeof ApiValidateRoute
   '/install/$key': typeof InstallKeyRoute
+  '/waitlist/confirmed': typeof WaitlistConfirmedRoute
   '/api/stripe/checkout': typeof ApiStripeCheckoutRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/waitlist/confirm': typeof ApiWaitlistConfirmRoute
+  '/api/waitlist/subscribe': typeof ApiWaitlistSubscribeRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
+  '/waitlist': typeof WaitlistRouteWithChildren
   '/api/validate': typeof ApiValidateRoute
   '/install/$key': typeof InstallKeyRoute
+  '/waitlist/confirmed': typeof WaitlistConfirmedRoute
   '/api/stripe/checkout': typeof ApiStripeCheckoutRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/waitlist/confirm': typeof ApiWaitlistConfirmRoute
+  '/api/waitlist/subscribe': typeof ApiWaitlistSubscribeRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
+  '/waitlist': typeof WaitlistRouteWithChildren
   '/api/validate': typeof ApiValidateRoute
   '/install/$key': typeof InstallKeyRoute
+  '/waitlist/confirmed': typeof WaitlistConfirmedRoute
   '/api/stripe/checkout': typeof ApiStripeCheckoutRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/waitlist/confirm': typeof ApiWaitlistConfirmRoute
+  '/api/waitlist/subscribe': typeof ApiWaitlistSubscribeRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -87,42 +123,64 @@ export interface FileRouteTypes {
     | '/'
     | '/dashboard'
     | '/login'
+    | '/waitlist'
     | '/api/validate'
     | '/install/$key'
+    | '/waitlist/confirmed'
     | '/api/stripe/checkout'
     | '/api/stripe/webhook'
+    | '/api/waitlist/confirm'
+    | '/api/waitlist/subscribe'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/dashboard'
     | '/login'
+    | '/waitlist'
     | '/api/validate'
     | '/install/$key'
+    | '/waitlist/confirmed'
     | '/api/stripe/checkout'
     | '/api/stripe/webhook'
+    | '/api/waitlist/confirm'
+    | '/api/waitlist/subscribe'
   id:
     | '__root__'
     | '/'
     | '/dashboard'
     | '/login'
+    | '/waitlist'
     | '/api/validate'
     | '/install/$key'
+    | '/waitlist/confirmed'
     | '/api/stripe/checkout'
     | '/api/stripe/webhook'
+    | '/api/waitlist/confirm'
+    | '/api/waitlist/subscribe'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DashboardRoute: typeof DashboardRoute
   LoginRoute: typeof LoginRoute
+  WaitlistRoute: typeof WaitlistRouteWithChildren
   ApiValidateRoute: typeof ApiValidateRoute
   InstallKeyRoute: typeof InstallKeyRoute
   ApiStripeCheckoutRoute: typeof ApiStripeCheckoutRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
+  ApiWaitlistConfirmRoute: typeof ApiWaitlistConfirmRoute
+  ApiWaitlistSubscribeRoute: typeof ApiWaitlistSubscribeRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/waitlist': {
+      id: '/waitlist'
+      path: '/waitlist'
+      fullPath: '/waitlist'
+      preLoaderRoute: typeof WaitlistRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
@@ -144,6 +202,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/waitlist/confirmed': {
+      id: '/waitlist/confirmed'
+      path: '/confirmed'
+      fullPath: '/waitlist/confirmed'
+      preLoaderRoute: typeof WaitlistConfirmedRouteImport
+      parentRoute: typeof WaitlistRoute
+    }
     '/install/$key': {
       id: '/install/$key'
       path: '/install/$key'
@@ -156,6 +221,20 @@ declare module '@tanstack/react-router' {
       path: '/api/validate'
       fullPath: '/api/validate'
       preLoaderRoute: typeof ApiValidateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/waitlist/subscribe': {
+      id: '/api/waitlist/subscribe'
+      path: '/api/waitlist/subscribe'
+      fullPath: '/api/waitlist/subscribe'
+      preLoaderRoute: typeof ApiWaitlistSubscribeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/waitlist/confirm': {
+      id: '/api/waitlist/confirm'
+      path: '/api/waitlist/confirm'
+      fullPath: '/api/waitlist/confirm'
+      preLoaderRoute: typeof ApiWaitlistConfirmRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/stripe/webhook': {
@@ -175,14 +254,29 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface WaitlistRouteChildren {
+  WaitlistConfirmedRoute: typeof WaitlistConfirmedRoute
+}
+
+const WaitlistRouteChildren: WaitlistRouteChildren = {
+  WaitlistConfirmedRoute: WaitlistConfirmedRoute,
+}
+
+const WaitlistRouteWithChildren = WaitlistRoute._addFileChildren(
+  WaitlistRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DashboardRoute: DashboardRoute,
   LoginRoute: LoginRoute,
+  WaitlistRoute: WaitlistRouteWithChildren,
   ApiValidateRoute: ApiValidateRoute,
   InstallKeyRoute: InstallKeyRoute,
   ApiStripeCheckoutRoute: ApiStripeCheckoutRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
+  ApiWaitlistConfirmRoute: ApiWaitlistConfirmRoute,
+  ApiWaitlistSubscribeRoute: ApiWaitlistSubscribeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
