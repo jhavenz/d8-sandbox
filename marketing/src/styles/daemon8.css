@@ -1606,3 +1606,117 @@
   color: var(--da-muted);
   letter-spacing: 0.04em;
 }
+
+/* ═══════════════════════════════════════════
+   Event Stream Visualization (GSAP)
+   ═══════════════════════════════════════════ */
+
+.efv-svg {
+  width: 100%;
+  max-width: 960px;
+  margin: 3.5rem auto 0;
+  display: block;
+  overflow: visible;
+}
+
+/* Guide rails */
+.efv-guide {
+  fill: none;
+  stroke: rgba(126, 231, 135, 0.07);
+  stroke-width: 1.5;
+}
+.efv-guide--blue  { stroke: rgba(88, 166, 255, 0.07); }
+.efv-guide--amber { stroke: rgba(245, 158, 11, 0.05); }
+.efv-guide--dashed { stroke-dasharray: 4 7; }
+
+/* Daemon hexagon */
+.efv-daemon-hex {
+  fill: #0d1117;
+  stroke: var(--da-blue);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 6;
+}
+
+/* Daemon pulse rings */
+.efv-ring {
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+/* DB cylinder */
+.efv-db-body {
+  fill: #131c2b;
+  stroke: rgba(88, 166, 255, 0.25);
+  stroke-width: 1;
+}
+.efv-db-cap {
+  fill: #1a2844;
+  stroke: rgba(88, 166, 255, 0.3);
+  stroke-width: 1;
+}
+.efv-db-glow {
+  pointer-events: none;
+}
+
+/* Source nodes */
+.efv-src-glow {
+  fill: radial-gradient(circle, rgba(126,231,135,0.35) 0%, transparent 70%);
+  fill: rgba(126, 231, 135, 0.12);
+}
+.efv-src-core {
+  fill: #7EE787;
+}
+.efv-src-flash {
+  pointer-events: none;
+}
+
+/* Agent nodes */
+.efv-agent-glow {
+  fill: rgba(88, 166, 255, 0.1);
+}
+.efv-agent-core {
+  fill: #58A6FF;
+}
+.efv-agent-ring {
+  pointer-events: none;
+}
+
+/* Labels */
+.efv-label {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.efv-label--daemon { fill: var(--da-blue); font-size: 7px; }
+.efv-label--db     { fill: rgba(88, 166, 255, 0.5); font-size: 7px; }
+.efv-label--src    { fill: var(--da-green); }
+.efv-label--agent  { fill: var(--da-blue); }
+
+.efv-section-label {
+  font-family: var(--font-mono);
+  font-size: 7px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+.efv-section-label--src   { fill: rgba(126, 231, 135, 0.45); }
+.efv-section-label--agent { fill: rgba(88, 166, 255, 0.45); }
+
+/* Legend */
+.efv-legend-text {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  fill: rgba(255, 255, 255, 0.35);
+}
+.efv-legend-text--blue  { fill: rgba(88, 166, 255, 0.5); }
+.efv-legend-text--amber { fill: rgba(245, 158, 11, 0.5); }
+
+/* Particles */
+.efv-p {
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+@media (max-width: 640px) {
+  .efv-svg { display: none; }
+}

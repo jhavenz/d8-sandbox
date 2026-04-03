@@ -4,6 +4,7 @@ import { Daemon8Icon } from '#/components/Daemon8Logo';
 import { DemoVideo } from '#/components/DemoVideo';
 import { GradientDivider } from '#/components/GradientDivider';
 import { ScrollReveal } from '#/components/ScrollReveal';
+import { EventStreamVisualization } from '#/components/EventStreamVisualization';
 import { seo } from '#/lib/seo';
 
 export const Route = createFileRoute('/')({
@@ -161,6 +162,10 @@ function ArchitectureSection() {
 
       <ScrollReveal delay={0.15}>
         <DataFlowVisualization />
+      </ScrollReveal>
+
+      <ScrollReveal delay={0.2}>
+        <EventStreamVisualization />
       </ScrollReveal>
     </section>
   );
