@@ -276,9 +276,8 @@ function SpeedSection() {
       </ScrollReveal>
 
       <ScrollReveal delay={0.1}>
-        <div className="da-feature-grid" style={{ marginTop: '2rem' }}>
+        <div className="da-feature-grid da-feature-grid--2col" style={{ marginTop: '2rem' }}>
           {[
-            { title: 'Back-Pressure Safe', body: 'Configurable pipeline depth. Back-pressure propagates to senders. No unbounded queues, no OOM surprises.' },
             { title: 'Crash Resilience', body: 'launchd on macOS keeps the daemon alive. Chrome disconnects trigger automatic reconnection with exponential backoff.' },
             { title: 'Hot Reload', body: 'Configuration changes apply without restart. New SDK connections register instantly. Agent sessions are additive -- connect or disconnect at any time.' },
           ].map((f) => (
