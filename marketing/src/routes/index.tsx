@@ -276,30 +276,8 @@ function SpeedSection() {
       </ScrollReveal>
 
       <ScrollReveal delay={0.1}>
-        <div className="da-stats">
-          <div className="da-stat">
-            <div className="da-stat__value">&lt;1ms</div>
-            <div className="da-stat__label">Ingestion Latency</div>
-          </div>
-          <div className="da-stat">
-            <div className="da-stat__value da-stat__value--green">50K</div>
-            <div className="da-stat__label">Events / Second</div>
-          </div>
-          <div className="da-stat">
-            <div className="da-stat__value">~8MB</div>
-            <div className="da-stat__label">Memory Footprint</div>
-          </div>
-          <div className="da-stat">
-            <div className="da-stat__value da-stat__value--green">&infin;</div>
-            <div className="da-stat__label">Concurrent Agents</div>
-          </div>
-        </div>
-      </ScrollReveal>
-
-      <ScrollReveal delay={0.2}>
-        <div className="da-feature-grid--2col da-feature-grid" style={{ marginTop: '2rem' }}>
+        <div className="da-feature-grid" style={{ marginTop: '2rem' }}>
           {[
-            { title: 'Zero-Copy Pipeline', body: 'Observations flow from ingestion to MCP delivery without unnecessary copies. Built for throughput.' },
             { title: 'Back-Pressure Safe', body: 'Configurable pipeline depth. Back-pressure propagates to senders. No unbounded queues, no OOM surprises.' },
             { title: 'Crash Resilience', body: 'launchd on macOS keeps the daemon alive. Chrome disconnects trigger automatic reconnection with exponential backoff.' },
             { title: 'Hot Reload', body: 'Configuration changes apply without restart. New SDK connections register instantly. Agent sessions are additive -- connect or disconnect at any time.' },
