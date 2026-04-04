@@ -1,31 +1,61 @@
 use std::io::{IsTerminal, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use base64::Engine;
 use ed25519_dalek::{Signature, VerifyingKey, PUBLIC_KEY_LENGTH, SIGNATURE_LENGTH};
 use sha2::{Digest, Sha256};
+use tokio::sync::watch;
+use tokio::task::JoinSet;
+use tokio_util::sync::CancellationToken;
+
+use daemon8_types::LicenseInfo;
 
 const LICENSE_SERVER: &str = "https://daemon8.ai/api/validate";
+const CHECK_INTERVAL: Duration = Duration::from_secs(8 * 3600); // ~8 hours
+const CLOCK_SKEW_THRESHOLD_SECS: i64 = 300; // 5 minutes
 
-// Embedded public key -- generated once, never changes.
-// In dev builds this is a placeholder; production builds use the real key.
+// Embedded public key -- production builds use the real key.
 #[cfg(not(feature = "dev"))]
 const PUBLIC_KEY_BYTES: [u8; PUBLIC_KEY_LENGTH] = *include_bytes!("../keys/public.key");
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, serde::Deserialize, Clone)]
 struct LicensePayload {
+    #[allow(dead_code)]
     key: String,
+    #[allow(dead_code)]
     email: String,
     expires: String,
     machine: String,
+    valid_until: Option<String>,
+    server_time: Option<String>,
 }
 
-pub enum LicenseStatus {
-    Valid,
-    GracePeriod { days_past: i64 },
-    ReadOnly { days_past: i64 },
+// ---------------------------------------------------------------------------
+// LicenseGuard -- owns the license state and periodic check
+// ---------------------------------------------------------------------------
+
+pub struct LicenseGuard {
+    state_tx: Arc<watch::Sender<LicenseInfo>>,
+    config_dir: PathBuf,
+    key: String,
+    clock_skew_detected: Arc<AtomicBool>,
+}
+
+fn info_from_payload(payload: &LicensePayload) -> LicenseInfo {
+    let days = days_until_expiry(&iso_today(), &payload.expires);
+    LicenseInfo {
+        valid: true,
+        days_remaining: Some(days),
+        message: if days <= 7 {
+            Some(format!("{days} days remaining"))
+        } else {
+            None
+        },
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -33,39 +63,138 @@ pub enum LicenseStatus {
 // ---------------------------------------------------------------------------
 
 #[cfg(feature = "dev")]
-pub fn check(_config_dir: &Path) -> Result<LicenseStatus> {
-    tracing::debug!("license check skipped (dev build)");
-    Ok(LicenseStatus::Valid)
+impl LicenseGuard {
+    pub async fn initialize(_config_dir: &Path) -> Result<Self> {
+        tracing::debug!("license check skipped (dev build)");
+        let (tx, _rx) = watch::channel(LicenseInfo::valid());
+        Ok(Self {
+            state_tx: Arc::new(tx),
+            config_dir: _config_dir.to_path_buf(),
+            key: String::new(),
+            clock_skew_detected: Arc::new(AtomicBool::new(false)),
+        })
+    }
+
+    pub fn state_rx(&self) -> watch::Receiver<LicenseInfo> {
+        self.state_tx.subscribe()
+    }
+
+    pub fn start_periodic_check(&self, _tasks: &mut JoinSet<()>, _cancel: CancellationToken) {}
 }
 
 #[cfg(not(feature = "dev"))]
-pub fn check(config_dir: &Path) -> Result<LicenseStatus> {
-    let license_path = config_dir.join("license");
-
-    if !license_path.exists() {
+impl LicenseGuard {
+    pub async fn initialize(config_dir: &Path) -> Result<Self> {
         let key = obtain_license_key(config_dir)?;
-        let token = validate_online(&key)?;
-        std::fs::create_dir_all(config_dir).ok();
-        std::fs::write(&license_path, &token)
-            .with_context(|| format!("writing license to {}", license_path.display()))?;
+        let cache_path = config_dir.join("token.cache");
+
+        let payload = match validate_online(&key).await {
+            Ok(token) => {
+                std::fs::create_dir_all(config_dir).ok();
+                std::fs::write(&cache_path, &token)
+                    .with_context(|| format!("writing token cache to {}", cache_path.display()))?;
+                verify_and_decode(&token, &PUBLIC_KEY_BYTES)?
+            }
+            Err(e) => {
+                // Network failure or server error -- try cached token
+                if let Some(payload) = load_cached_token(&cache_path)? {
+                    tracing::warn!("online validation failed ({e}), using cached token");
+                    payload
+                } else {
+                    return Err(e).context("license validation failed and no cached token available");
+                }
+            }
+        };
+
+        check_machine(&payload)?;
+
+        let clock_skew = detect_clock_skew(&payload);
+        if clock_skew {
+            tracing::warn!("clock skew >5min detected -- cache fallback disabled until next successful online check");
+        }
+
+        check_valid_until(&payload, clock_skew)?;
+
+        let info = info_from_payload(&payload);
+        let (tx, _rx) = watch::channel(info);
+
+        Ok(Self {
+            state_tx: Arc::new(tx),
+            config_dir: config_dir.to_path_buf(),
+            key,
+            clock_skew_detected: Arc::new(AtomicBool::new(clock_skew)),
+        })
     }
 
-    let token = std::fs::read_to_string(&license_path)
-        .context("reading license file")?;
-    let payload = verify_and_decode(&token, &PUBLIC_KEY_BYTES)?;
+    pub fn state_rx(&self) -> watch::Receiver<LicenseInfo> {
+        self.state_tx.subscribe()
+    }
 
-    check_machine(&payload)?;
-    let status = check_expiry(&payload)?;
+    pub fn start_periodic_check(&self, tasks: &mut JoinSet<()>, cancel: CancellationToken) {
+        let state_tx = self.state_tx.clone();
+        let config_dir = self.config_dir.clone();
+        let key = self.key.clone();
+        let clock_skew_flag = self.clock_skew_detected.clone();
 
-    if needs_refresh(&payload) {
-        let key = payload.key.clone();
-        let path = license_path.clone();
-        std::thread::spawn(move || {
-            refresh_license(&key, &path);
+        tasks.spawn(async move {
+            let cache_path = config_dir.join("token.cache");
+            let mut interval = tokio::time::interval(CHECK_INTERVAL);
+            interval.tick().await; // skip immediate first tick
+
+            loop {
+                tokio::select! {
+                    _ = interval.tick() => {
+                        match validate_online(&key).await {
+                            Ok(token) => {
+                                let _ = std::fs::write(&cache_path, &token);
+                                match verify_and_decode(&token, &PUBLIC_KEY_BYTES) {
+                                    Ok(payload) => {
+                                        let skew = detect_clock_skew(&payload);
+                                        clock_skew_flag.store(skew, Ordering::Relaxed);
+                                        state_tx.send_replace(info_from_payload(&payload));
+                                        tracing::debug!("license re-validated");
+                                    }
+                                    Err(e) => {
+                                        tracing::error!("token verification failed after online check: {e}");
+                                    }
+                                }
+                            }
+                            Err(e) => {
+                                let is_hard_rejection = is_hard_reject(&e);
+                                if is_hard_rejection {
+                                    tracing::error!("license rejected by server: {e}");
+                                    state_tx.send_replace(LicenseInfo::expired(format!("{e}")));
+                                    cancel.cancel();
+                                    return;
+                                }
+
+                                // Network failure -- check if cached token is still within valid_until window
+                                tracing::warn!("periodic license check failed: {e}");
+
+                                if clock_skew_flag.load(Ordering::Relaxed) {
+                                    tracing::error!("clock skew detected and network unavailable -- stopping");
+                                    state_tx.send_replace(LicenseInfo::expired(
+                                        "Clock skew detected and unable to reach license server".into(),
+                                    ));
+                                    cancel.cancel();
+                                    return;
+                                }
+
+                                if let Ok(Some(payload)) = load_cached_token(&cache_path)
+                                    && let Err(reason) = check_valid_until(&payload, false) {
+                                        tracing::error!("cached token expired: {reason}");
+                                        state_tx.send_replace(LicenseInfo::expired(format!("{reason}")));
+                                        cancel.cancel();
+                                        return;
+                                    }
+                            }
+                        }
+                    }
+                    () = cancel.cancelled() => return,
+                }
+            }
         });
     }
-
-    Ok(status)
 }
 
 // ---------------------------------------------------------------------------
@@ -109,46 +238,70 @@ fn obtain_license_key(config_dir: &Path) -> Result<String> {
 }
 
 // ---------------------------------------------------------------------------
-// Online validation
+// Online validation (async)
 // ---------------------------------------------------------------------------
 
 #[cfg(not(feature = "dev"))]
-fn validate_online(key: &str) -> Result<String> {
+async fn validate_online(key: &str) -> Result<String> {
     let machine = machine_id();
     let body = serde_json::json!({
         "key": key,
         "machine": machine,
     });
 
-    let agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(10)))
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
         .build()
-        .new_agent();
+        .context("building HTTP client")?;
 
-    let mut resp = agent.post(LICENSE_SERVER)
-        .header("Content-Type", "application/json")
-        .send_json(&body)
+    let resp = client
+        .post(LICENSE_SERVER)
+        .json(&body)
+        .send()
+        .await
         .context("license validation request failed")?;
 
-    if resp.status() != 200 {
-        anyhow::bail!("license validation failed (HTTP {})", resp.status());
+    let status = resp.status().as_u16();
+    if status != 200 {
+        let body_text = resp.text().await.unwrap_or_default();
+        let err = match status {
+            400 => anyhow::anyhow!("invalid license request: {body_text}"),
+            401 => anyhow::anyhow!("unknown license key"),
+            402 => anyhow::anyhow!("[402] subscription expired. Renew at https://daemon8.ai"),
+            403 => anyhow::anyhow!("[403] license bound to another machine. Use dashboard to deactivate the other device."),
+            _ => anyhow::anyhow!("license validation failed (HTTP {status}): {body_text}"),
+        };
+        return Err(err);
     }
 
-    let token: String = resp.body_mut().read_to_string()
-        .context("reading license response")?;
+    let token = resp.text().await.context("reading license response")?;
 
-    // Verify the token we just received before saving
+    // Verify the token we just received before caching
     verify_and_decode(&token, &PUBLIC_KEY_BYTES)?;
 
     Ok(token)
 }
 
+/// Check if an error represents a hard rejection (402/403) that should stop the daemon.
 #[cfg(not(feature = "dev"))]
-fn refresh_license(key: &str, license_path: &Path) {
-    if let Ok(token) = validate_online(key) {
-        let _ = std::fs::write(license_path, &token);
-        tracing::debug!("license refreshed");
+fn is_hard_reject(e: &anyhow::Error) -> bool {
+    let msg = format!("{e}");
+    msg.contains("[402]") || msg.contains("[403]")
+}
+
+// ---------------------------------------------------------------------------
+// Cached token loading
+// ---------------------------------------------------------------------------
+
+#[cfg(not(feature = "dev"))]
+fn load_cached_token(cache_path: &Path) -> Result<Option<LicensePayload>> {
+    if !cache_path.exists() {
+        return Ok(None);
     }
+    let token = std::fs::read_to_string(cache_path)
+        .context("reading cached token")?;
+    let payload = verify_and_decode(&token, &PUBLIC_KEY_BYTES)?;
+    Ok(Some(payload))
 }
 
 // ---------------------------------------------------------------------------
@@ -188,48 +341,57 @@ fn verify_and_decode(token: &str, public_key_bytes: &[u8; PUBLIC_KEY_LENGTH]) ->
 }
 
 // ---------------------------------------------------------------------------
-// Expiry and machine checks
+// Validation checks
 // ---------------------------------------------------------------------------
-
-fn check_expiry(payload: &LicensePayload) -> Result<LicenseStatus> {
-    let today = chrono_today();
-    let expires = &payload.expires;
-
-    if today <= *expires {
-        return Ok(LicenseStatus::Valid);
-    }
-
-    let days_past = days_since_expiry(&today, expires);
-
-    if days_past <= 14 {
-        tracing::warn!("License expired {} days ago. Renew at https://daemon8.ai", days_past);
-        Ok(LicenseStatus::GracePeriod { days_past })
-    } else if days_past <= 21 {
-        tracing::warn!("License expired {} days ago. Read-only mode. Renew at https://daemon8.ai", days_past);
-        Ok(LicenseStatus::ReadOnly { days_past })
-    } else {
-        anyhow::bail!(
-            "License expired {} days ago. Renew at https://daemon8.ai",
-            days_past
-        );
-    }
-}
 
 fn check_machine(payload: &LicensePayload) -> Result<()> {
     let current = machine_id();
     if payload.machine != current {
         anyhow::bail!(
             "License is registered to a different machine. \
-             Run 'daemon8 activate' to transfer your license."
+             Deactivate the other device from your dashboard at https://daemon8.ai"
         );
     }
     Ok(())
 }
 
-fn needs_refresh(payload: &LicensePayload) -> bool {
-    let today = chrono_today();
-    let days_until = days_until_expiry(&today, &payload.expires);
-    days_until <= 7
+/// Check the rolling valid_until window. Returns Err if the cached token has expired.
+fn check_valid_until(payload: &LicensePayload, clock_skew: bool) -> Result<()> {
+    if clock_skew {
+        anyhow::bail!("clock skew detected -- online validation required");
+    }
+
+    if let Some(ref valid_until) = payload.valid_until {
+        let now = iso_now();
+        if now > *valid_until {
+            anyhow::bail!(
+                "License cache expired (valid_until: {valid_until}). \
+                 Check your network connection and restart daemon8."
+            );
+        }
+    }
+
+    // Also check the subscription expiry date
+    let today = iso_today();
+    if today > payload.expires {
+        anyhow::bail!(
+            "Subscription expired ({}). Renew at https://daemon8.ai",
+            payload.expires
+        );
+    }
+
+    Ok(())
+}
+
+fn detect_clock_skew(payload: &LicensePayload) -> bool {
+    let Some(ref server_time) = payload.server_time else { return false };
+    let local_secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as i64;
+    let server_secs = parse_iso_timestamp_secs(server_time);
+    let delta = (local_secs - server_secs).abs();
+    delta > CLOCK_SKEW_THRESHOLD_SECS
 }
 
 // ---------------------------------------------------------------------------
@@ -246,16 +408,13 @@ fn machine_id() -> String {
 fn platform_machine_id() -> String {
     #[cfg(target_os = "macos")]
     {
-        if let Ok(output) = std::process::Command::new("ioreg")
-            .args(["-rd1", "-c", "IOPlatformExpertDevice"])
+        if let Ok(output) = std::process::Command::new("sysctl")
+            .args(["-n", "kern.uuid"])
             .output()
         {
-            let text = String::from_utf8_lossy(&output.stdout);
-            for line in text.lines() {
-                if line.contains("IOPlatformSerialNumber")
-                    && let Some(serial) = line.split('"').nth(3) {
-                        return serial.to_string();
-                    }
+            let uuid = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            if !uuid.is_empty() {
+                return uuid;
             }
         }
     }
@@ -279,18 +438,31 @@ fn platform_machine_id() -> String {
 }
 
 // ---------------------------------------------------------------------------
-// Date helpers (no chrono dependency -- simple string comparison)
+// Date/time helpers
 // ---------------------------------------------------------------------------
 
-fn chrono_today() -> String {
+fn iso_today() -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
     let secs = now.as_secs();
     let days = secs / 86400;
-    // Simple epoch-day to YYYY-MM-DD
     let (y, m, d) = epoch_days_to_ymd(days);
     format!("{y:04}-{m:02}-{d:02}")
+}
+
+fn iso_now() -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let total_secs = now.as_secs();
+    let days = total_secs / 86400;
+    let rem = total_secs % 86400;
+    let h = rem / 3600;
+    let m = (rem % 3600) / 60;
+    let s = rem % 60;
+    let (y, mo, d) = epoch_days_to_ymd(days);
+    format!("{y:04}-{mo:02}-{d:02}T{h:02}:{m:02}:{s:02}Z")
 }
 
 fn epoch_days_to_ymd(days: u64) -> (u64, u64, u64) {
@@ -308,22 +480,46 @@ fn epoch_days_to_ymd(days: u64) -> (u64, u64, u64) {
     (y, m, d)
 }
 
-fn days_since_expiry(today: &str, expires: &str) -> i64 {
-    parse_date_days(today) - parse_date_days(expires)
-}
-
 fn days_until_expiry(today: &str, expires: &str) -> i64 {
     parse_date_days(expires) - parse_date_days(today)
 }
 
 fn parse_date_days(date: &str) -> i64 {
     let parts: Vec<&str> = date.split('-').collect();
-    if parts.len() != 3 { return 0; }
+    if parts.len() < 3 { return 0; }
     let y: i64 = parts[0].parse().unwrap_or(0);
     let m: i64 = parts[1].parse().unwrap_or(0);
     let d: i64 = parts[2].parse().unwrap_or(0);
     // Rough day count -- good enough for expiry comparison
     y * 365 + y / 4 - y / 100 + y / 400 + m * 30 + d
+}
+
+/// Parse an ISO 8601 timestamp to unix seconds. Handles both
+/// "2026-04-03T12:00:00Z" and "2026-04-03" formats.
+fn parse_iso_timestamp_secs(s: &str) -> i64 {
+    let (date_part, time_part) = s.split_once('T').unwrap_or((s, "00:00:00Z"));
+
+    let date_parts: Vec<&str> = date_part.split('-').collect();
+    if date_parts.len() < 3 { return 0; }
+    let y: i64 = date_parts[0].parse().unwrap_or(0);
+    let m: i64 = date_parts[1].parse().unwrap_or(0);
+    let d: i64 = date_parts[2].parse().unwrap_or(0);
+
+    // Convert to epoch days using the inverse of epoch_days_to_ymd (civil_from_days)
+    let (adj_y, adj_m) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
+    let era = adj_y / 400;
+    let yoe = adj_y - era * 400;
+    let doy = (153 * adj_m + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let epoch_days = era * 146097 + doe - 719468;
+
+    let time_clean = time_part.trim_end_matches('Z');
+    let time_parts: Vec<&str> = time_clean.split(':').collect();
+    let h: i64 = time_parts.first().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let min: i64 = time_parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+    let sec: i64 = time_parts.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
+
+    epoch_days * 86400 + h * 3600 + min * 60 + sec
 }
 
 // ---------------------------------------------------------------------------
@@ -364,10 +560,12 @@ mod tests {
 
     fn valid_payload() -> serde_json::Value {
         serde_json::json!({
-            "key": "DAI-test-001",
+            "key": "k_testkey123456789012345",
             "email": "test@example.com",
             "expires": "2099-12-31",
             "machine": machine_id(),
+            "valid_until": "2099-12-31T23:59:59Z",
+            "server_time": &iso_now(),
         })
     }
 
@@ -377,7 +575,7 @@ mod tests {
         let token = sign_payload(&signing, &valid_payload());
         let result = verify_and_decode(&token, &verifying.to_bytes());
         assert!(result.is_ok());
-        assert_eq!(result.unwrap().key, "DAI-test-001");
+        assert_eq!(result.unwrap().key, "k_testkey123456789012345");
     }
 
     #[test]
@@ -385,11 +583,10 @@ mod tests {
         let (signing, verifying) = test_keypair();
         let token = sign_payload(&signing, &valid_payload());
 
-        // Tamper with the payload
         let parts: Vec<&str> = token.splitn(2, '.').collect();
         let b64 = base64::engine::general_purpose::STANDARD;
         let mut payload_bytes = b64.decode(parts[0]).unwrap();
-        payload_bytes[5] ^= 0xFF; // flip a byte
+        payload_bytes[5] ^= 0xFF;
         let tampered = format!("{}.{}", b64.encode(&payload_bytes), parts[1]);
 
         let result = verify_and_decode(&tampered, &verifying.to_bytes());
@@ -407,57 +604,14 @@ mod tests {
     }
 
     #[test]
-    fn test_expiry_valid() {
-        let payload = LicensePayload {
-            key: "DAI-test".into(),
-            email: "test@test.com".into(),
-            expires: "2099-12-31".into(),
-            machine: machine_id(),
-        };
-        let result = check_expiry(&payload);
-        assert!(matches!(result, Ok(LicenseStatus::Valid)));
-    }
-
-    #[test]
-    fn test_expiry_grace_period() {
-        let today = chrono_today();
-        let days = parse_date_days(&today) - 10;
-        let (y, m, d) = epoch_days_to_ymd((days as u64).wrapping_sub(719468 - 719468)); // approx
-        // Use a date 10 days in the past
-        let past = format!("{:04}-{:02}-{:02}",
-            today[..4].parse::<i64>().unwrap(),
-            today[5..7].parse::<i64>().unwrap(),
-            (today[8..10].parse::<i64>().unwrap() - 10).max(1),
-        );
-        let payload = LicensePayload {
-            key: "DAI-test".into(),
-            email: "test@test.com".into(),
-            expires: past,
-            machine: machine_id(),
-        };
-        let result = check_expiry(&payload);
-        assert!(matches!(result, Ok(LicenseStatus::GracePeriod { .. })));
-    }
-
-    #[test]
-    fn test_expiry_hard_reject() {
-        let payload = LicensePayload {
-            key: "DAI-test".into(),
-            email: "test@test.com".into(),
-            expires: "2020-01-01".into(),
-            machine: machine_id(),
-        };
-        let result = check_expiry(&payload);
-        assert!(result.is_err());
-    }
-
-    #[test]
     fn test_machine_mismatch() {
         let payload = LicensePayload {
-            key: "DAI-test".into(),
+            key: "k_test".into(),
             email: "test@test.com".into(),
             expires: "2099-12-31".into(),
             machine: "wrong-machine-hash".into(),
+            valid_until: None,
+            server_time: None,
         };
         let result = check_machine(&payload);
         assert!(result.is_err());
@@ -469,5 +623,88 @@ mod tests {
         let id2 = machine_id();
         assert_eq!(id1, id2);
         assert!(!id1.is_empty());
+    }
+
+    #[test]
+    fn test_valid_until_future_passes() {
+        let payload = LicensePayload {
+            key: "k_test".into(),
+            email: "test@test.com".into(),
+            expires: "2099-12-31".into(),
+            machine: machine_id(),
+            valid_until: Some("2099-12-31T23:59:59Z".into()),
+            server_time: None,
+        };
+        assert!(check_valid_until(&payload, false).is_ok());
+    }
+
+    #[test]
+    fn test_valid_until_past_fails() {
+        let payload = LicensePayload {
+            key: "k_test".into(),
+            email: "test@test.com".into(),
+            expires: "2099-12-31".into(),
+            machine: machine_id(),
+            valid_until: Some("2020-01-01T00:00:00Z".into()),
+            server_time: None,
+        };
+        assert!(check_valid_until(&payload, false).is_err());
+    }
+
+    #[test]
+    fn test_clock_skew_detected() {
+        let payload = LicensePayload {
+            key: "k_test".into(),
+            email: "test@test.com".into(),
+            expires: "2099-12-31".into(),
+            machine: machine_id(),
+            valid_until: None,
+            server_time: Some("2020-01-01T00:00:00Z".into()),
+        };
+        assert!(detect_clock_skew(&payload));
+    }
+
+    #[test]
+    fn test_clock_skew_not_detected() {
+        let payload = LicensePayload {
+            key: "k_test".into(),
+            email: "test@test.com".into(),
+            expires: "2099-12-31".into(),
+            machine: machine_id(),
+            valid_until: None,
+            server_time: Some(iso_now()),
+        };
+        assert!(!detect_clock_skew(&payload));
+    }
+
+    #[test]
+    fn test_license_info_from_payload() {
+        let payload = LicensePayload {
+            key: "k_test".into(),
+            email: "test@test.com".into(),
+            expires: "2099-12-31".into(),
+            machine: machine_id(),
+            valid_until: None,
+            server_time: None,
+        };
+        let info = info_from_payload(&payload);
+        assert!(info.valid);
+        assert!(info.days_remaining.unwrap() > 365);
+        assert!(info.message.is_none()); // far-future expiry, no message
+    }
+
+    #[test]
+    fn test_iso_now_format() {
+        let now = iso_now();
+        assert!(now.ends_with('Z'));
+        assert!(now.contains('T'));
+        assert_eq!(now.len(), 20); // "2026-04-04T12:00:00Z"
+    }
+
+    #[test]
+    fn test_parse_iso_timestamp() {
+        let a = parse_iso_timestamp_secs("2026-04-04T12:00:00Z");
+        let b = parse_iso_timestamp_secs("2026-04-04T12:05:00Z");
+        assert_eq!(b - a, 300);
     }
 }

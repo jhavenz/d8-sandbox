@@ -10,7 +10,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{broadcast, mpsc};
 
 use daemon8_store::{MemoryStore, SqliteStore, StateModel};
-use daemon8_types::Observation;
+use daemon8_types::{LicenseInfo, Observation};
 
 // Spin up the full HTTP stack (ingest + api) on a random port.
 // Returns the base URL and a cancellation handle.
@@ -436,4 +436,152 @@ async fn text_search_filter() {
 
     let obs = resp["observations"].as_array().unwrap();
     assert_eq!(obs.len(), 1);
+}
+
+// -----------------------------------------------------------------------
+// License state → MCP tool gating (via rmcp duplex transport)
+// -----------------------------------------------------------------------
+
+fn create_mcp(
+    store: Arc<dyn StateModel>,
+    license_rx: tokio::sync::watch::Receiver<LicenseInfo>,
+) -> daemon8_mcp::DaemonMcp {
+    let (chrome_tx, _) = mpsc::unbounded_channel();
+    let (_, chrome_state_rx) = tokio::sync::watch::channel(
+        daemon8_chrome::ConnectionState::Disconnected,
+    );
+    daemon8_mcp::DaemonMcp::new(store, chrome_tx, chrome_state_rx, None, None, license_rx)
+}
+
+#[tokio::test]
+async fn mcp_tools_gated_by_license_state() {
+    use rmcp::model::CallToolRequestParams;
+    use rmcp::ServiceExt;
+
+    let store: Arc<dyn StateModel> = Arc::new(MemoryStore::new());
+    let (license_tx, license_rx) = tokio::sync::watch::channel(LicenseInfo::valid());
+    let server = create_mcp(store, license_rx);
+
+    let (server_io, client_io) = tokio::io::duplex(4096);
+
+    let server_handle = tokio::spawn(async move {
+        let svc = server.serve(server_io).await.expect("server start failed");
+        svc.waiting().await.expect("server failed");
+    });
+
+    #[derive(Debug, Clone, Default)]
+    struct TestClient;
+    impl rmcp::handler::client::ClientHandler for TestClient {
+        fn get_info(&self) -> rmcp::model::ClientInfo {
+            rmcp::model::ClientInfo::default()
+        }
+    }
+
+    let client = TestClient.serve(client_io).await.expect("client start failed");
+
+    // With valid license, debug_summary should return observation data (not an error)
+    let result = client
+        .call_tool(CallToolRequestParams::new("debug_summary"))
+        .await
+        .expect("tool call failed");
+
+    let text = result
+        .content
+        .first()
+        .and_then(|c| c.raw.as_text())
+        .map(|t| t.text.as_str())
+        .unwrap_or("");
+    assert!(
+        !text.contains("\"error\""),
+        "expected valid response, got: {text}"
+    );
+    assert!(
+        text.contains("observation_count"),
+        "expected summary JSON, got: {text}"
+    );
+
+    // Revoke the license
+    license_tx.send_replace(LicenseInfo::expired("subscription expired".into()));
+
+    // debug_summary should now return license error
+    let result = client
+        .call_tool(CallToolRequestParams::new("debug_summary"))
+        .await
+        .expect("tool call failed");
+
+    let text = result
+        .content
+        .first()
+        .and_then(|c| c.raw.as_text())
+        .map(|t| t.text.as_str())
+        .unwrap_or("");
+    assert!(
+        text.contains("subscription expired"),
+        "expected license error, got: {text}"
+    );
+
+    // debug_observe should also be gated
+    let result = client
+        .call_tool(
+            CallToolRequestParams::new("debug_observe")
+                .with_arguments(serde_json::json!({"limit": 5}).as_object().unwrap().clone()),
+        )
+        .await
+        .expect("tool call failed");
+
+    let text = result
+        .content
+        .first()
+        .and_then(|c| c.raw.as_text())
+        .map(|t| t.text.as_str())
+        .unwrap_or("");
+    assert!(
+        text.contains("subscription expired"),
+        "expected license error on observe, got: {text}"
+    );
+
+    client.cancel().await.ok();
+    server_handle.abort();
+}
+
+#[tokio::test]
+async fn mcp_get_info_shows_trial_days() {
+    use rmcp::ServerHandler;
+
+    let store: Arc<dyn StateModel> = Arc::new(MemoryStore::new());
+
+    let (_tx, rx) = tokio::sync::watch::channel(LicenseInfo {
+        valid: true,
+        days_remaining: Some(3),
+        message: Some("3 days remaining".into()),
+    });
+    let mcp = create_mcp(store.clone(), rx);
+
+    let info = mcp.get_info();
+    let instructions = info.instructions.unwrap_or_default();
+    assert!(
+        instructions.contains("Trial: 3 days remaining"),
+        "expected trial notice, got: {instructions}"
+    );
+}
+
+#[tokio::test]
+async fn mcp_get_info_hides_trial_for_paid() {
+    use rmcp::ServerHandler;
+
+    let store: Arc<dyn StateModel> = Arc::new(MemoryStore::new());
+
+    let (_tx, rx) = tokio::sync::watch::channel(LicenseInfo {
+        valid: true,
+        days_remaining: Some(365),
+        message: None,
+    });
+    let mcp = create_mcp(store, rx);
+
+    let info = mcp.get_info();
+    let instructions = info.instructions.unwrap_or_default();
+    assert!(
+        !instructions.contains("Trial:"),
+        "expected no trial notice for paid license, got: {instructions}"
+    );
 }

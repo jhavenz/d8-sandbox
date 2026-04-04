@@ -1,6 +1,6 @@
 mod client;
 mod config;
-#[cfg_attr(debug_assertions, allow(dead_code))]
+#[cfg_attr(feature = "dev", allow(dead_code, unused_imports))]
 mod license;
 mod screenshot;
 mod service;
@@ -228,18 +228,11 @@ fn init_tracing(verbose: bool, logging: &config::LoggingConfig) -> LogGuard {
 // ---------------------------------------------------------------------------
 
 async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
-    // License check -- must pass before anything else starts (skipped in debug builds)
-    #[cfg(not(debug_assertions))]
-    {
-        let config_dir = config::config_dir();
-        match license::check(&config_dir)? {
-            license::LicenseStatus::Valid => {}
-            license::LicenseStatus::GracePeriod { .. } => {}
-            license::LicenseStatus::ReadOnly { days_past } => {
-                tracing::warn!("License expired {days_past} days ago -- read-only mode");
-            }
-        }
-    }
+    // License check -- must pass before anything else starts
+    let config_dir = config::config_dir();
+    let license_guard = license::LicenseGuard::initialize(&config_dir).await
+        .context("license validation failed")?;
+    let license_state_rx = license_guard.state_rx();
 
     // Config: figment layers (defaults < file < env), then CLI overrides
     let mut cfg = config::load(config_path.as_deref())
@@ -286,6 +279,9 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     // Cancellation token drives graceful shutdown across all tasks
     let cancel = CancellationToken::new();
     let mut tasks = JoinSet::new();
+
+    // -- License periodic re-validation ----------------------------------------
+    license_guard.start_periodic_check(&mut tasks, cancel.clone());
 
     // -- Store writer task: drains the observation channel into sqlite --------
     spawn_store_writer(&mut tasks, obs_rx, store.clone(), broadcast_tx.clone(), cancel.clone());
@@ -381,6 +377,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
             chrome_state_rx.clone(),
             chrome_endpoint.clone(),
             device_screenshot_fn.clone(),
+            license_state_rx.clone(),
         );
         let cancel_on_eof = cancel.clone();
         tasks.spawn(async move {
@@ -411,6 +408,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     let mcp_state_rx = chrome_state_rx.clone();
     let mcp_ep = chrome_endpoint.clone();
     let mcp_screenshot_fn = device_screenshot_fn.clone();
+    let mcp_license_rx = license_state_rx.clone();
     let mcp_cancel = cancel.child_token();
 
     let mcp_http = rmcp::transport::streamable_http_server::StreamableHttpService::new(
@@ -421,6 +419,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
                 mcp_state_rx.clone(),
                 mcp_ep.clone(),
                 mcp_screenshot_fn.clone(),
+                mcp_license_rx.clone(),
             ))
         },
         Arc::new(rmcp::transport::streamable_http_server::session::local::LocalSessionManager::default()),

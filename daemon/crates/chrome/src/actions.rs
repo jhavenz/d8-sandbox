@@ -252,11 +252,34 @@ pub(crate) async fn get_dom(
 // ---------------------------------------------------------------------------
 
 pub(crate) async fn enable_domains(client: &Arc<CdpClient>, session_id: &str) {
-    let domains = ["Runtime.enable", "Network.enable", "Page.enable"];
-    for method in &domains {
-        if let Err(e) = client.send_command(method, json!({}), Some(session_id)).await {
-            tracing::warn!("failed to enable {method} for session {session_id}: {e}");
-        }
+    if let Err(e) = client.send_command("Runtime.enable", json!({}), Some(session_id)).await {
+        tracing::warn!("failed to enable Runtime for session {session_id}: {e}");
+    }
+
+    if let Err(e) = client
+        .send_command(
+            "Network.enable",
+            json!({
+                "maxTotalBufferSize": 50 * 1024 * 1024,
+                "maxResourceBufferSize": 10 * 1024 * 1024,
+            }),
+            Some(session_id),
+        )
+        .await
+    {
+        tracing::warn!("failed to enable Network for session {session_id}: {e}");
+    }
+
+    if let Err(e) = client.send_command("Page.enable", json!({}), Some(session_id)).await {
+        tracing::warn!("failed to enable Page for session {session_id}: {e}");
+    }
+
+    if let Err(e) = client.send_command("Performance.enable", json!({}), Some(session_id)).await {
+        tracing::warn!("failed to enable Performance for session {session_id}: {e}");
+    }
+
+    if let Err(e) = client.send_command("Log.enable", json!({}), Some(session_id)).await {
+        tracing::warn!("failed to enable Log for session {session_id}: {e}");
     }
 
     if let Err(e) = client

@@ -245,6 +245,46 @@ pub(crate) fn parse_lifecycle(params: &Value) -> Option<LifecycleEvent> {
 }
 
 // ---------------------------------------------------------------------------
+// Log.entryAdded -- browser-level log entries (CORS, CSP, deprecation, etc.)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone)]
+pub(crate) struct LogEntryEvent {
+    pub severity: Severity,
+    pub message: String,
+    pub source: String,
+    pub url: String,
+    pub timestamp_ns: u64,
+}
+
+fn severity_from_log_level(level: &str) -> Severity {
+    match level {
+        "error" => Severity::Error,
+        "warning" => Severity::Warn,
+        "info" => Severity::Info,
+        "verbose" => Severity::Debug,
+        _ => Severity::Debug,
+    }
+}
+
+pub(crate) fn parse_log_entry(params: &Value) -> Option<LogEntryEvent> {
+    let entry = params.get("entry")?;
+    let text = entry["text"].as_str()?.to_string();
+    let level = entry["level"].as_str().unwrap_or("info");
+    let source = entry["source"].as_str().unwrap_or("other").to_string();
+    let url = entry["url"].as_str().unwrap_or("").to_string();
+    let timestamp_ns = cdp_timestamp_to_ns(&entry["timestamp"]);
+
+    Some(LogEntryEvent {
+        severity: severity_from_log_level(level),
+        message: text,
+        source,
+        url,
+        timestamp_ns,
+    })
+}
+
+// ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
 

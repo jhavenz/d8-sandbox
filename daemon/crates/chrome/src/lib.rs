@@ -144,6 +144,7 @@ struct PendingRequest {
     method: String,
     url: String,
     timestamp: f64,
+    wall_clock: std::time::Instant,
 }
 
 // -- Public API --------------------------------------------------------------
@@ -260,7 +261,7 @@ async fn monitor_browser(
         pump_client.run(event_tx, pump_cancel).await;
     });
 
-    // Initial target discovery
+    // Initial target discovery via HTTP /json/list
     discover_and_attach(
         &client,
         endpoint,
@@ -269,14 +270,54 @@ async fn monitor_browser(
     )
     .await;
 
-    let mut scan_timer = tokio::time::interval(Duration::from_secs(5));
+    // Enable push-based target discovery so new tabs are detected immediately
+    // instead of waiting for the fallback scan timer.
+    if let Err(e) = client
+        .send_command("Target.setDiscoverTargets", json!({"discover": true}), None)
+        .await
+    {
+        tracing::warn!("failed to enable target discovery: {e}");
+    }
+
+    // Auto-attach to child targets (workers, OOPIFs, popups) so their
+    // console and network activity is captured without manual attachment.
+    if let Err(e) = client
+        .send_command(
+            "Target.setAutoAttach",
+            json!({
+                "autoAttach": true,
+                "waitForDebuggerOnStart": false,
+                "flatten": true,
+            }),
+            None,
+        )
+        .await
+    {
+        tracing::warn!("failed to enable auto-attach: {e}");
+    }
+
+    let mut scan_timer = tokio::time::interval(Duration::from_secs(60));
     scan_timer.tick().await;
 
     let mut health_timer = tokio::time::interval(Duration::from_secs(20));
     health_timer.tick().await;
 
+    let mut sweep_timer = tokio::time::interval(Duration::from_secs(60));
+    sweep_timer.tick().await;
+
     loop {
         tokio::select! {
+            _ = sweep_timer.tick() => {
+                let before = pending_requests.len();
+                if before > 0 {
+                    let now = std::time::Instant::now();
+                    pending_requests.retain(|_, v| now.duration_since(v.wall_clock).as_secs() < 60);
+                    let removed = before - pending_requests.len();
+                    if removed > 0 {
+                        tracing::debug!(removed, remaining = pending_requests.len(), "swept stale pending requests");
+                    }
+                }
+            }
             _ = scan_timer.tick() => {
                 scan_for_new_targets(
                     &client,
@@ -503,6 +544,28 @@ async fn handle_cdp_event(
             }
         }
 
+        "Log.entryAdded" => {
+            if let Some(ev) = events::parse_log_entry(&event.params) {
+                let obs = Observation {
+                    id: 0,
+                    origin: Origin::Browser {
+                        tab_id: tab_id.to_string(),
+                        url: page_url.to_string(),
+                    },
+                    kind: ObservationKind::Log,
+                    data: json!({
+                        "message": ev.message,
+                        "source": ev.source,
+                        "url": ev.url,
+                    }),
+                    severity: ev.severity,
+                    source_location: None,
+                    timestamp_ns: ev.timestamp_ns,
+                };
+                let _ = obs_tx.send(obs);
+            }
+        }
+
         "Network.requestWillBeSent" => {
             if let Some(ev) = events::parse_request(&event.params) {
                 pending_requests.insert(
@@ -511,6 +574,7 @@ async fn handle_cdp_event(
                         method: ev.method,
                         url: ev.url,
                         timestamp: ev.timestamp,
+                        wall_clock: std::time::Instant::now(),
                     },
                 );
             }
@@ -671,6 +735,41 @@ async fn handle_cdp_event(
                 && let Some(sid) = target_to_session.remove(target_id) {
                     sessions.remove(&sid);
                     tracing::debug!("Tab closed: {target_id}");
+                }
+        }
+
+        "Target.attachedToTarget" => {
+            // Auto-attached child target (worker, OOPIF, popup).
+            // The child session ID is in params.sessionId, target info in params.targetInfo.
+            let child_sid = event.params["sessionId"].as_str().unwrap_or("");
+            let info = &event.params["targetInfo"];
+            let target_id = info["targetId"].as_str().unwrap_or("");
+            let target_type = info["type"].as_str().unwrap_or("");
+            let url = info["url"].as_str().unwrap_or("");
+
+            if !child_sid.is_empty() && !target_id.is_empty()
+                && !target_to_session.contains_key(target_id)
+            {
+                tracing::debug!("Auto-attached {target_type}: {url} ({target_id})");
+                actions::enable_domains(client, child_sid).await;
+                sessions.insert(
+                    child_sid.to_string(),
+                    SessionState {
+                        target_id: target_id.to_string(),
+                        url: url.to_string(),
+                    },
+                );
+                target_to_session.insert(target_id.to_string(), child_sid.to_string());
+            }
+        }
+
+        "Target.targetInfoChanged" => {
+            let info = &event.params["targetInfo"];
+            if let Some(target_id) = info["targetId"].as_str()
+                && let Some(url) = info["url"].as_str()
+                && let Some(sid) = target_to_session.get(target_id)
+                && let Some(state) = sessions.get_mut(sid) {
+                    state.url = url.to_string();
                 }
         }
 
@@ -941,6 +1040,9 @@ async fn launch_chrome() -> Result<String> {
         .arg(format!("--user-data-dir={}", user_data_dir.display()))
         .arg("--no-first-run")
         .arg("--no-default-browser-check")
+        .arg("--disable-background-timer-throttling")
+        .arg("--disable-renderer-backgrounding")
+        .arg("--disable-hang-monitor")
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()

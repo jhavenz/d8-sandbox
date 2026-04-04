@@ -333,3 +333,24 @@ pub struct RuntimeSummary {
     pub connections: Vec<ConnectionInfo>,
     pub health: HealthStatus,
 }
+
+// ---------------------------------------------------------------------------
+// License state (shared between daemon and MCP crates)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone)]
+pub struct LicenseInfo {
+    pub valid: bool,
+    pub days_remaining: Option<i64>,
+    pub message: Option<String>,
+}
+
+impl LicenseInfo {
+    pub fn valid() -> Self {
+        Self { valid: true, days_remaining: None, message: None }
+    }
+
+    pub fn expired(msg: String) -> Self {
+        Self { valid: false, days_remaining: Some(0), message: Some(msg) }
+    }
+}
