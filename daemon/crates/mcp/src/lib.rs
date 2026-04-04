@@ -46,7 +46,7 @@ pub enum ChromeCommand {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ObserveParams {
-    #[schemars(description = "Filter by observation kind: log, query, http_exchange, exception, state_snapshot, metric, custom")]
+    #[schemars(description = "Filter by observation kind: log, query, http_exchange, exception, js_exception, lifecycle, state_snapshot, metric, custom. Browser console output is 'log', browser JS errors are 'js_exception', page load events are 'lifecycle', network requests are 'http_exchange'.")]
     pub kinds: Option<Vec<String>>,
 
     #[schemars(description = "Minimum severity threshold: trace, debug, info, warn, error")]
@@ -164,20 +164,15 @@ impl DaemonMcp {
         match state {
             ConnectionState::Connected => Ok(()),
             ConnectionState::Disconnected => {
-                let endpoint = self.chrome_endpoint.lock().ok().and_then(|e| e.clone());
-                if let Some(ep) = endpoint {
-                    let _ = self.chrome_tx.send(ChromeCommand::Connect { endpoint: ep });
-                    let result = self.wait_for_connected(timeout).await;
-                    if result.is_ok() {
-                        // Give Chrome a moment to deliver initial events after
-                        // domains are enabled. Without this, the first query
-                        // returns empty because no events have arrived yet.
-                        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                    }
-                    result
-                } else {
-                    Err("Chrome not connected. Call debug_connect with chrome_endpoint first.".into())
+                let endpoint = self.chrome_endpoint.lock().ok()
+                    .and_then(|e| e.clone())
+                    .unwrap_or_else(|| "http://localhost:9222".to_string());
+                let _ = self.chrome_tx.send(ChromeCommand::Connect { endpoint });
+                let result = self.wait_for_connected(timeout).await;
+                if result.is_ok() {
+                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 }
+                result
             }
             ConnectionState::Connecting | ConnectionState::Reconnecting => {
                 self.wait_for_connected(timeout).await
@@ -201,7 +196,7 @@ impl DaemonMcp {
         }).await;
         match result {
             Ok(true) => Ok(()),
-            _ => Err("Chrome connection timed out. Is Chrome running with --remote-debugging-port?".into()),
+            _ => Err("Chrome connection timed out. The daemon will keep retrying in the background.".into()),
         }
     }
 
@@ -333,7 +328,7 @@ impl DaemonMcp {
 
     #[tool(
         name = "debug_connect",
-        description = "Connect to a Chrome browser for real-time console and network observation. If Chrome is already running with --remote-debugging-port=9222, it connects immediately. If Chrome is not reachable, it will attempt to launch a debug Chrome instance automatically. The default endpoint is http://localhost:9222. Do NOT restart the daemon or suggest cargo run -- just call this tool. After connecting, use debug_observe with origins=['browser'] to see console output, network requests, and JS exceptions. Use debug_act with eval_js to execute JavaScript in any connected tab."
+        description = "Override the Chrome DevTools endpoint. Default is http://localhost:9222. The daemon auto-discovers Chrome and reconnects on its own -- only use this if Chrome is on a non-standard port. Do NOT call this for troubleshooting; the daemon handles reconnection automatically."
     )]
     async fn debug_connect(&self, Parameters(params): Parameters<ConnectParams>) -> String {
         let endpoint = params.chrome_endpoint.clone();
@@ -347,13 +342,13 @@ impl DaemonMcp {
                 "status": "connecting",
                 "endpoint": endpoint,
             })).unwrap_or_default(),
-            Err(e) => error_json(&format!("failed to send connect command: {e}")),
+            Err(_) => error_json("Daemon is shutting down."),
         }
     }
 
     #[tool(
         name = "debug_act",
-        description = "Perform browser or device actions. Available actions:\n\n- eval_js: Execute JavaScript in a browser tab (requires 'expression'). Example: expression='document.title'\n- screenshot: Capture a PNG screenshot. For browser: captures viewport or element (optional 'selector'). For devices: provide 'device_serial' (e.g. 'emulator-5554') and optionally 'device_platform' ('android' or 'vega'). Auto-routes: emulators use host window capture, physical devices use ADB.\n- inject_css: Add CSS styles to a browser page (requires 'css').\n- revert_css: Remove all previously injected CSS styles.\n- list_tabs: Show all monitored Chrome tabs with their IDs, URLs, and titles.\n- get_perf_metrics: Read Chrome performance counters.\n- get_dom: Get HTML content of a page or element (optional 'selector').\n\nFor browser actions, use tab_id to target a specific tab. Requires Chrome connected via debug_connect or auto-connect. For device screenshots, only device_serial is needed."
+        description = "Perform browser or device actions. Available actions:\n\n- eval_js: Execute JavaScript in a browser tab (requires 'expression'). Example: expression='document.title'\n- screenshot: Capture a PNG screenshot. For browser: captures viewport or element (optional 'selector'). For devices: provide 'device_serial' (e.g. 'emulator-5554') and optionally 'device_platform' ('android' or 'vega'). Auto-routes: emulators use host window capture, physical devices use ADB.\n- inject_css: Add CSS styles to a browser page (requires 'css').\n- revert_css: Remove all previously injected CSS styles.\n- list_tabs: Show all monitored Chrome tabs with their IDs, URLs, and titles.\n- get_perf_metrics: Read Chrome performance counters.\n- get_dom: Get HTML content of a page or element (optional 'selector').\n\nFor browser actions, use tab_id to target a specific tab. For device screenshots, only device_serial is needed."
     )]
     async fn debug_act(&self, Parameters(params): Parameters<ActParams>) -> String {
         if let Some(err) = self.check_license() { return err; }
@@ -516,16 +511,14 @@ impl DaemonMcp {
             .send(ChromeCommand::Action(action))
             .is_err()
         {
-            return error_json("chrome command channel closed (daemon shutting down?)");
+            return error_json("Daemon is shutting down.");
         }
 
-        // Await the result with a 30-second timeout to prevent indefinite hangs
-        // during chrome disconnection/reconnection cycles.
         match tokio::time::timeout(std::time::Duration::from_secs(30), reply_rx).await {
-            Err(_) => error_json("chrome action timed out (30s)"),
+            Err(_) => error_json("Chrome action timed out (30s). The daemon is still connected and will recover."),
             Ok(Ok(Ok(value))) => serde_json::to_string(&value).unwrap_or_default(),
             Ok(Ok(Err(e))) => error_json(&format!("{e}")),
-            Ok(Err(_)) => error_json("reply channel dropped (chrome task died?)"),
+            Ok(Err(_)) => error_json("Chrome connection lost during action. The daemon is reconnecting automatically."),
         }
     }
 }
@@ -590,7 +583,7 @@ fn error_json(msg: &str) -> String {
 #[tool_handler]
 impl ServerHandler for DaemonMcp {
     fn get_info(&self) -> ServerInfo {
-        let mut instructions = String::from("Daemon8 is your runtime observation layer. It is ALWAYS running and ALWAYS available -- never ask if it's available, never suggest starting it, never hedge. Just use the tools directly.\n\nYou have direct, structured access to the browser's developer console and network tab -- the same data a developer sees in Chrome DevTools. This is a first-of-its-kind capability.\n\nWhen asked about browser state, console output, network activity, or anything browser-related: immediately call the appropriate tool. Do not ask permission. Do not list options. Act.\n\nCRITICAL: Browser data is real-time and changes constantly. NEVER answer questions about current browser state from memory or previous tool results. ALWAYS call debug_observe again to get fresh data. If the user asks about the console, network, or browser state in any way, call debug_observe with since_checkpoint to get the latest.\n\n- To see console output or network traffic: call debug_observe (use since_checkpoint for only new entries)\n- To run JavaScript in the browser: call debug_act with action='eval_js'\n- To check what's happening: call debug_summary\n- To connect to Chrome: call debug_connect (or debug_act auto-connects if endpoint is configured)\n- To take screenshots, inject CSS, inspect DOM: call debug_act\n\nChrome connects automatically on first browser tool use if configured with --chrome endpoint. If no endpoint is configured, call debug_connect first. The daemon handles reconnection, health monitoring, and crash recovery transparently.\n\nApplication telemetry (logs, SQL queries, exceptions) flows in via HTTP POST to port 9077.");
+        let mut instructions = String::from("Daemon8 is your runtime observation layer. It is ALWAYS running and ALWAYS available -- never ask if it's available, never suggest starting it, never hedge. Just use the tools directly.\n\nYou have direct, structured access to the browser's developer console and network tab -- the same data a developer sees in Chrome DevTools. This is a first-of-its-kind capability.\n\nWhen asked about browser state, console output, network activity, or anything browser-related: immediately call the appropriate tool. Do not ask permission. Do not list options. Act.\n\nCRITICAL: Browser data is real-time and changes constantly. NEVER answer questions about current browser state from memory or previous tool results. ALWAYS call debug_observe again to get fresh data. If the user asks about the console, network, or browser state in any way, call debug_observe with since_checkpoint to get the latest.\n\n- To see console output or network traffic: call debug_observe (use since_checkpoint for only new entries)\n- To run JavaScript in the browser: call debug_act with action='eval_js'\n- To check what's happening: call debug_summary\n- To take screenshots, inject CSS, inspect DOM: call debug_act\n\nChrome connection is fully automatic. The daemon discovers, launches, and reconnects to Chrome without intervention. If Chrome is temporarily unavailable, browser tools will return a timeout -- just retry.\n\nApplication telemetry (logs, SQL queries, exceptions) flows in via HTTP POST to port 9077.");
 
         let info = self.license_state.borrow();
         if let Some(days) = info.days_remaining

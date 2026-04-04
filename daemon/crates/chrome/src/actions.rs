@@ -270,16 +270,18 @@ pub(crate) async fn enable_domains(client: &Arc<CdpClient>, session_id: &str) {
         tracing::warn!("failed to enable Network for session {session_id}: {e}");
     }
 
+    // Page, Performance, and Log domains may not exist on non-page targets
+    // (service workers, shared workers). Failures are expected -- log at debug.
     if let Err(e) = client.send_command("Page.enable", json!({}), Some(session_id)).await {
-        tracing::warn!("failed to enable Page for session {session_id}: {e}");
+        tracing::debug!("Page.enable not available for session {session_id}: {e}");
     }
 
     if let Err(e) = client.send_command("Performance.enable", json!({}), Some(session_id)).await {
-        tracing::warn!("failed to enable Performance for session {session_id}: {e}");
+        tracing::debug!("Performance.enable not available for session {session_id}: {e}");
     }
 
     if let Err(e) = client.send_command("Log.enable", json!({}), Some(session_id)).await {
-        tracing::warn!("failed to enable Log for session {session_id}: {e}");
+        tracing::debug!("Log.enable not available for session {session_id}: {e}");
     }
 
     if let Err(e) = client

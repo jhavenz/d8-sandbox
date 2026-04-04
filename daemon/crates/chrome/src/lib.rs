@@ -954,7 +954,7 @@ fn resolve_session<'a>(
         .keys()
         .next()
         .map(|s| s.as_str())
-        .ok_or_else(|| anyhow::anyhow!("no Chrome tabs connected"))
+        .ok_or_else(|| anyhow::anyhow!("No browser tabs open. Navigate to a page or the daemon will discover tabs automatically."))
 }
 
 // -- Chrome auto-launch ------------------------------------------------------
