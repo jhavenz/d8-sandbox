@@ -1,0 +1,147 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\EmailService;
+use App\Services\LicenseService;
+use App\Services\StripeService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Stripe\Checkout\Session;
+use Stripe\Exception\SignatureVerificationException;
+use Stripe\Invoice;
+use Stripe\Subscription;
+use Symfony\Component\HttpFoundation\Response;
+
+class StripeController extends Controller
+{
+    public function checkout(Request $request, StripeService $stripe): Response
+    {
+        $user = $request->user();
+        $licenses = $user->licenses()->whereNull('stripe_subscription_id')->get();
+        $trialLicense = $licenses->first();
+
+        $session = $stripe->createCheckoutSession(
+            $user->email,
+            $trialLicense?->id,
+        );
+
+        if (! $session->url) {
+            return response()->json(['error' => 'failed to create checkout session'], 500);
+        }
+
+        return redirect($session->url, 303);
+    }
+
+    public function portal(Request $request, StripeService $stripe): JsonResponse
+    {
+        $licenseId = $request->input('licenseId');
+        $license = $request->user()->licenses()->findOrFail($licenseId);
+
+        if (! $license->stripe_customer_id) {
+            return response()->json(['error' => 'no stripe customer'], 400);
+        }
+
+        $session = $stripe->createPortalSession($license->stripe_customer_id);
+
+        return response()->json(['url' => $session->url]);
+    }
+
+    public function webhook(
+        Request $request,
+        StripeService $stripe,
+        LicenseService $licenseService,
+        EmailService $emailService,
+    ): JsonResponse {
+        $signature = $request->header('Stripe-Signature');
+
+        if (! $signature) {
+            return response()->json(['error' => 'missing signature'], 400);
+        }
+
+        try {
+            $event = $stripe->constructWebhookEvent(
+                $request->getContent(),
+                $signature,
+            );
+        } catch (SignatureVerificationException) {
+            return response()->json(['error' => 'invalid signature'], 400);
+        }
+
+        try {
+            match ($event->type) {
+                'checkout.session.completed' => $this->handleCheckoutCompleted(
+                    $event->data->object,
+                    $licenseService,
+                    $emailService,
+                ),
+                'invoice.paid' => $this->handleInvoicePaid(
+                    $event->data->object,
+                    $licenseService,
+                ),
+                'customer.subscription.deleted' => $this->handleSubscriptionDeleted(
+                    $event->data->object,
+                    $licenseService,
+                    $emailService,
+                ),
+                default => null,
+            };
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['error' => 'handler failed'], 500);
+        }
+
+        return response()->json(['received' => true]);
+    }
+
+    private function handleCheckoutCompleted(
+        Session $session,
+        LicenseService $licenseService,
+        EmailService $emailService,
+    ): void {
+        $email = $session->customer_email ?? $session->customer_details?->email;
+        if (! $email) {
+            throw new \RuntimeException('checkout session missing customer email');
+        }
+
+        $customerId = is_string($session->customer) ? $session->customer : $session->customer?->id;
+        $subscriptionId = is_string($session->subscription) ? $session->subscription : $session->subscription?->id;
+
+        if (! $customerId || ! $subscriptionId) {
+            throw new \RuntimeException('checkout session missing customer or subscription');
+        }
+
+        $licenseService->upgrade($email, $customerId, $subscriptionId);
+        $emailService->sendPurchaseConfirmation($email);
+    }
+
+    private function handleInvoicePaid(Invoice $invoice, LicenseService $licenseService): void
+    {
+        if ($invoice->billing_reason === 'subscription_create') {
+            return;
+        }
+
+        $subscriptionId = is_string($invoice->subscription)
+            ? $invoice->subscription
+            : $invoice->subscription?->id;
+
+        if (! $subscriptionId) {
+            return;
+        }
+
+        $licenseService->extend($subscriptionId);
+    }
+
+    private function handleSubscriptionDeleted(
+        Subscription $subscription,
+        LicenseService $licenseService,
+        EmailService $emailService,
+    ): void {
+        $license = $licenseService->nullifySubscription($subscription->id);
+        $emailService->sendCancellationNotice(
+            $license->email,
+            $license->expires_at->format('Y-m-d'),
+        );
+    }
+}

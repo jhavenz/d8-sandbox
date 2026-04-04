@@ -2012,21 +2012,62 @@
   margin-bottom: 0.5rem;
 }
 
-.da-auth-resend {
-  background: none;
-  border: none;
-  font-family: var(--font-mono);
-  font-size: 0.625rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--da-blue);
-  cursor: pointer;
-  padding: 0.5rem 0;
-  margin-top: 0.5rem;
+/* OAuth buttons */
+
+.da-auth-oauth {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1rem;
 }
 
-.da-auth-resend:hover {
-  opacity: 0.75;
+.da-btn--oauth {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  padding: 0.75rem 1rem;
+  background: var(--da-surface);
+  border: 1px solid var(--da-border);
+  border-radius: 6px;
+  color: var(--da-text);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  text-decoration: none;
+  transition: border-color 0.15s, background 0.15s;
+  cursor: pointer;
+}
+
+.da-btn--oauth:hover {
+  border-color: var(--da-accent);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+/* License card actions */
+
+.da-lic-card__actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--da-border);
+}
+
+.da-btn--danger {
+  color: var(--da-red, #f85149);
+  border-color: var(--da-red, #f85149);
+}
+
+.da-btn--danger:hover {
+  background: rgba(248, 81, 73, 0.08);
+}
+
+.da-lic-card__uninstall {
+  margin-top: 1rem;
+  padding: 1rem;
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 6px;
 }
 
 /* Footer links below the card */

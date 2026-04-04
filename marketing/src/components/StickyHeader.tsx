@@ -2,8 +2,6 @@ import { useState, useEffect } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { Daemon8Icon } from './Daemon8Logo';
 
-const STRIPE_CHECKOUT_URL = '/api/stripe/checkout';
-
 export function StickyHeader() {
   const [visible, setVisible] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -33,11 +31,9 @@ export function StickyHeader() {
         )}
       </div>
       {!onWaitlist && (
-        <form action={STRIPE_CHECKOUT_URL} method="POST">
-          <button type="submit" className="da-header__cta">
-            Start Free Trial
-          </button>
-        </form>
+        <a href="/login" className="da-header__cta">
+          Start Free Trial
+        </a>
       )}
     </header>
   );

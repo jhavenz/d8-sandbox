@@ -9,7 +9,8 @@ This is a multi-project monorepo. Each subdirectory is designed to become its ow
 ```
 daemon/      -- Rust workspace (the daemon binary and all crates)
 sdks/        -- Language SDKs (Python, JS, PHP, .NET, Rust) -- independent of workspace
-marketing/   -- daemon8.ai marketing site (TanStack Start + React 19)
+marketing/   -- daemon8.ai marketing site (TanStack Start + React 19, SSR frontend only)
+backend/     -- Laravel 13 API (auth, licensing, Stripe, database)
 .aimind/     -- Project brain (Obsidian vault symlink, one level above all projects)
 ```
 
@@ -31,16 +32,25 @@ cd daemon && cargo clippy --workspace                     # must be zero warning
 
 Five language SDKs: `js/`, `php/`, `python/`, `rust/`, `dotnet/`. Each publishes to its respective package registry. The Rust SDK lives outside the daemon workspace.
 
-### marketing/ (daemon8.ai)
+### backend/ (Laravel API)
 
-TanStack Start + React 19 SSR app. Semantic CSS (no Tailwind). Includes Stripe checkout, license validation API, and webhook handling.
+Laravel 13 API. Handles auth (Google/GitHub OAuth via Socialite), licensing, Stripe billing, license validation with Ed25519 signing, and email via Resend. Direct Postgres (DigitalOcean Managed).
+
+```bash
+cd backend && php artisan serve --port=8977    # dev server
+cd backend && php artisan migrate              # run migrations
+```
+
+### marketing/ (daemon8.ai frontend)
+
+TanStack Start + React 19 SSR app. Semantic CSS (no Tailwind). Pure frontend -- all API calls go to the Laravel backend via `src/lib/api.ts`. No direct database access, no Stripe SDK, no auth logic.
 
 ```bash
 cd marketing && npm run dev     # dev server on :3000
 cd marketing && npm run build   # production build
 ```
 
-Env vars needed: see `marketing/.env.example`.
+Env vars needed: just `LARAVEL_API_URL` and `SITE_URL`. See `marketing/.env.example`.
 
 ## Branding
 
@@ -66,12 +76,14 @@ While this is a monorepo, each subdirectory has its own `.github/workflows/` pre
 - `daemon-release.yml` -- Binary builds + deploy on `v*` tags
 - `sdks-publish.yml` -- SDK publishing on `sdk-*` tags
 
-## Server Infrastructure
+## Deployment
 
-- **Droplet**: SSH alias `havytech`, IP 143.110.235.236
-- **Caddy**: reverse proxy with Cloudflare DNS-01 TLS
-- **Binary releases**: `/var/www/daemon8.ai/releases/`
-- **DNS**: `daemon8.ai` (Cloudflare)
+**ALWAYS read `.aimind/DEPLOY.md` before ANY deployment discussion, change, or action.** Full server layout, Caddy config, deploy commands, secrets, and rollback procedures.
+
+- **Server**: SSH alias `havytech`, IP 143.110.235.236
+- **Database**: DigitalOcean Managed Postgres
+- **Caddy**: `/api/*` -> Laravel (port 8977), `/*` -> TanStack Start (port 3006), `/releases/*` -> static files
+- **DNS**: `daemon8.ai` on Cloudflare
 
 ## Conventions
 

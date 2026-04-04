@@ -1,7 +1,7 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useServerFn } from '@tanstack/react-start'
-import { getSession, getLicenses, signOut } from '#/lib/auth'
+import { getSession, getLicenses, signOut, deactivateLicense } from '#/lib/auth'
 import { Daemon8Icon } from '#/components/Daemon8Logo'
 import { seo } from '#/lib/seo'
 
@@ -13,7 +13,7 @@ export const Route = createFileRoute('/dashboard')({
   }),
   loader: async () => {
     const session = await getSession()
-    if (!session) return { session: null, licenses: [] as License[] }
+    if (!session) throw redirect({ to: '/login' })
     const licenses = await getLicenses()
     return { session, licenses: licenses as License[] }
   },
@@ -27,24 +27,17 @@ interface License {
   created_at: string
   expires_at: string
   activated_at: string | null
+  last_verified_at: string | null
   stripe_subscription_id: string | null
 }
 
-// ─── Dashboard Shell ──────────────────────────────────────────────────────────
-
 function DashboardPage() {
   const { session, licenses } = Route.useLoaderData()
-  const navigate = useNavigate()
   const doSignOut = useServerFn(signOut)
-
-  if (!session) {
-    navigate({ to: '/login' })
-    return null
-  }
 
   async function handleSignOut() {
     await doSignOut()
-    navigate({ to: '/login' })
+    window.location.href = '/login'
   }
 
   const now = new Date().toISOString().split('T')[0]
@@ -53,7 +46,6 @@ function DashboardPage() {
 
   return (
     <div className="da-dashboard">
-      {/* Header */}
       <header className="da-dashboard-header">
         <div className="da-dashboard-header__inner">
           <a href="/" className="da-dashboard-header__brand">
@@ -69,9 +61,7 @@ function DashboardPage() {
         </div>
       </header>
 
-      {/* Body */}
       <main className="da-dashboard-body">
-        {/* Page heading */}
         <div className="da-dashboard-top">
           <div>
             <div className="da-section__label">License Management</div>
@@ -83,7 +73,6 @@ function DashboardPage() {
           </a>
         </div>
 
-        {/* Stats row */}
         <div className="da-dashboard-stats">
           <DashStat label="Total" value={licenses.length} />
           <DashStat label="Active" value={activeCount} accent="green" />
@@ -91,7 +80,6 @@ function DashboardPage() {
           <DashStat label="Expiring soon" value={licenses.filter((l) => expiringSoon(l, now)).length} accent="warn" />
         </div>
 
-        {/* License list or empty */}
         {licenses.length === 0 ? (
           <div className="da-hex-card" style={{ textAlign: 'center' }}>
             <div className="da-hex-card__title">No licenses found</div>
@@ -114,7 +102,7 @@ function DashboardPage() {
   )
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 function isExpired(lic: License, now: string) {
   return lic.expires_at < now && !lic.stripe_subscription_id
@@ -127,7 +115,7 @@ function expiringSoon(lic: License, now: string) {
   return lic.expires_at <= cutoff.toISOString().split('T')[0]
 }
 
-// ─── Stat block ───────────────────────────────────────────────────────────────
+// Stat block
 
 function DashStat({ label, value, accent }: { label: string; value: number; accent?: 'green' | 'warn' }) {
   const valueClass = accent === 'green'
@@ -144,22 +132,44 @@ function DashStat({ label, value, accent }: { label: string; value: number; acce
   )
 }
 
-// ─── License Card ─────────────────────────────────────────────────────────────
+// License Card
 
 function LicenseCard({ license, now }: { license: License; now: string }) {
   const [showKey, setShowKey] = useState(false)
+  const [deactivated, setDeactivated] = useState(false)
+  const [deactivating, setDeactivating] = useState(false)
+  const doDeactivate = useServerFn(deactivateLicense)
   const expired = isExpired(license, now)
   const soon = expiringSoon(license, now)
+  const isTrial = !license.stripe_subscription_id
 
-  const statusLabel = expired ? 'Expired' : soon ? 'Expiring soon' : 'Active'
+  const statusLabel = expired ? 'Expired' : soon ? 'Expiring soon' : isTrial ? 'Trial' : 'Active'
   const statusMod = expired ? 'da-lic-badge--expired' : soon ? 'da-lic-badge--warn' : 'da-lic-badge--active'
 
-  // Derive a display key from the license id — real keys live in id field
   const keyDisplay = showKey ? license.id : obscure(license.id)
+
+  async function handleDeactivate() {
+    setDeactivating(true)
+    try {
+      await doDeactivate({ data: { licenseId: license.id } })
+      setDeactivated(true)
+    } catch {
+      setDeactivating(false)
+    }
+  }
+
+  async function handleManageSubscription() {
+    const res = await fetch('/api/stripe/portal', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ licenseId: license.id }),
+    })
+    const data = await res.json()
+    if (data.url) window.location.href = data.url
+  }
 
   return (
     <div className="da-hex-card da-lic-card">
-      {/* Top row: key + status */}
       <div className="da-lic-card__top">
         <div>
           <div className="da-section__label" style={{ marginBottom: '0.25rem' }}>License Key</div>
@@ -173,16 +183,57 @@ function LicenseCard({ license, now }: { license: License; now: string }) {
         <span className={`da-lic-badge ${statusMod}`}>{statusLabel}</span>
       </div>
 
-      {/* Meta grid */}
       <div className="da-lic-card__meta">
         <MetaItem label="Machine" value={license.machine_id ? truncate(license.machine_id, 14) : 'Unbound'} dim={!license.machine_id} />
         <MetaItem label="Activated" value={license.activated_at ? fmtDate(license.activated_at) : 'Not yet'} />
         <MetaItem label="Expires" value={fmtDate(license.expires_at)} accent={expired ? 'error' : soon ? 'warn' : undefined} />
-        <MetaItem label="Subscription" value={license.stripe_subscription_id ? 'Active' : 'One-time'} />
+        <MetaItem label="Last seen" value={license.last_verified_at ? fmtRelative(license.last_verified_at) : 'Never'} dim={!license.last_verified_at} />
       </div>
 
-      {/* Install snippet */}
-      <InstallSnippet licenseId={license.id} />
+      {/* Actions */}
+      <div className="da-lic-card__actions">
+        {isTrial && !expired && (
+          <form action="/api/stripe/checkout" method="POST" style={{ display: 'inline' }}>
+            <button type="submit" className="da-btn da-btn--primary" style={{ fontSize: '0.8125rem' }}>
+              Upgrade
+            </button>
+          </form>
+        )}
+
+        {!isTrial && license.stripe_subscription_id && (
+          <button onClick={handleManageSubscription} className="da-btn da-btn--ghost" style={{ fontSize: '0.8125rem' }}>
+            Manage Subscription
+          </button>
+        )}
+
+        {license.machine_id && !deactivated && (
+          <button
+            onClick={handleDeactivate}
+            disabled={deactivating}
+            className="da-btn da-btn--ghost da-btn--danger"
+            style={{ fontSize: '0.8125rem' }}
+          >
+            {deactivating ? 'Deactivating...' : 'Deactivate Device'}
+          </button>
+        )}
+      </div>
+
+      {deactivated && (
+        <div className="da-lic-card__uninstall">
+          <div className="da-section__label" style={{ marginBottom: '0.5rem' }}>Device deactivated. To uninstall:</div>
+          <code className="da-lic-install__cmd" style={{ display: 'block', whiteSpace: 'pre-wrap', fontSize: '0.75rem' }}>
+{`# Stop and remove the service
+launchctl unload ~/Library/LaunchAgents/ai.daemon8.plist
+rm ~/Library/LaunchAgents/ai.daemon8.plist
+
+# Remove binary and config
+rm $(which daemon8)
+rm -rf ~/.config/daemon8`}
+          </code>
+        </div>
+      )}
+
+      {!deactivated && <InstallSnippet licenseId={license.id} />}
     </div>
   )
 }
@@ -236,19 +287,29 @@ function InstallSnippet({ licenseId }: { licenseId: string }) {
   )
 }
 
-// ─── Utils ────────────────────────────────────────────────────────────────────
+// Utils
 
 function obscure(key: string) {
-  // Show first segment (prefix up to first _) then redact the rest
   const parts = key.split('_')
   if (parts.length < 2) return key.slice(0, 4) + '••••••••••••••••••••'
   return parts[0] + '_' + '•'.repeat(Math.min(parts[1].length, 20))
 }
 
 function truncate(str: string, len: number) {
-  return str.length > len ? str.slice(0, len) + '…' : str
+  return str.length > len ? str.slice(0, len) + '...' : str
 }
 
 function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
+}
+
+function fmtRelative(iso: string) {
+  const diff = Date.now() - new Date(iso).getTime()
+  const minutes = Math.floor(diff / 60000)
+  if (minutes < 1) return 'Just now'
+  if (minutes < 60) return `${minutes}m ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.floor(hours / 24)
+  return `${days}d ago`
 }

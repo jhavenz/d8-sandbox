@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { supabase } from '#/lib/supabase'
+import * as api from '#/lib/api'
 
 const INSTALL_SCRIPT = `#!/usr/bin/env bash
 set -euo pipefail
@@ -90,11 +90,7 @@ export const Route = createFileRoute('/install/$key')({
           return new Response('invalid key', { status: 400, headers: { 'Content-Type': 'text/plain' } })
         }
 
-        const { data: license } = await supabase
-          .from('daemon8_licenses')
-          .select('id')
-          .eq('id', key)
-          .single()
+        const license = await api.getLicenseByKey(key)
 
         if (!license) {
           return new Response('unknown license key', { status: 404, headers: { 'Content-Type': 'text/plain' } })

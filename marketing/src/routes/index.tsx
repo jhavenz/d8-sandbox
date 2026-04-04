@@ -21,8 +21,6 @@ export const Route = createFileRoute('/')({
   component: Daemon8Page,
 });
 
-const STRIPE_CHECKOUT_URL = '/api/stripe/checkout';
-
 const detectMac = createServerFn({ method: 'GET' }).handler(async () => {
   const request = getRequest()
   const ua = request?.headers.get('user-agent') ?? ''
@@ -127,11 +125,9 @@ function Hero() {
 
         <ScrollReveal delay={0.3}>
           <div className="da-hero__actions">
-            <form action={STRIPE_CHECKOUT_URL} method="POST" style={{ display: 'inline' }}>
-              <button type="submit" className="da-btn da-btn--primary">
-                Start Free Trial &mdash; 7 days free
-              </button>
-            </form>
+            <a href="/login" className="da-btn da-btn--primary">
+              Start Free Trial
+            </a>
             <a href="#install" className="da-btn da-btn--ghost">
               Download
             </a>
@@ -398,14 +394,15 @@ function PricingSection() {
         <div className="da-pricing">
           <div className="da-price-card">
             <div className="da-price-card__name">Daemon8</div>
-            <div className="da-price-card__trial-badge">7-day free trial</div>
+            <div className="da-price-card__trial-badge">Free 7-day trial</div>
             <div className="da-price-card__amount">
               <span className="da-price-card__dollar">$</span>
               <span className="da-price-card__value">49</span>
-              <span className="da-price-card__period">/device</span>
+              <span className="da-price-card__period">/device/year</span>
             </div>
             <div className="da-price-card__note">
-              7-day free trial, then $49 per device. License key activated
+              Free 7-day trial. No credit card required.
+              $49 per device per year after trial. License key activated
               locally. No cloud. No usage limits.
             </div>
             <ul className="da-price-card__features">
@@ -413,11 +410,9 @@ function PricingSection() {
                 <li key={f}>{f}</li>
               ))}
             </ul>
-            <form action={STRIPE_CHECKOUT_URL} method="POST">
-              <button type="submit" className="da-price-card__cta">
-                Start Free Trial
-              </button>
-            </form>
+            <a href="/login" className="da-price-card__cta">
+              Start Free Trial
+            </a>
           </div>
         </div>
       </ScrollReveal>
