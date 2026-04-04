@@ -11,6 +11,8 @@ export interface TokenPayload {
   email: string
   expires: string
   machine: string
+  valid_until: string
+  server_time: string
 }
 
 export function signToken(payload: TokenPayload): string {

@@ -51,8 +51,8 @@ export const Route = createFileRoute('/api/validate')({
           return json({ error: 'invalid license key' }, 401, CORS_HEADERS)
         }
 
-        const now = new Date().toISOString().split('T')[0]
-        if (license.expires_at < now && !license.stripe_subscription_id) {
+        const today = new Date().toISOString().split('T')[0]
+        if (license.expires_at < today && !license.stripe_subscription_id) {
           return json({ error: 'subscription expired' }, 402, CORS_HEADERS)
         }
 
@@ -72,11 +72,16 @@ export const Route = createFileRoute('/api/validate')({
           return json({ error: 'license bound to another machine' }, 403, CORS_HEADERS)
         }
 
+        const now = new Date()
+        const validUntil = new Date(now.getTime() + 48 * 60 * 60 * 1000)
+
         const token = signToken({
           key,
           email: license.email,
           expires: license.expires_at,
           machine,
+          valid_until: validUntil.toISOString(),
+          server_time: now.toISOString(),
         })
 
         return new Response(token, {
