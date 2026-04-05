@@ -5,6 +5,7 @@ mod license;
 mod screenshot;
 mod service;
 mod setup;
+pub(crate) mod style;
 
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -81,7 +82,10 @@ enum Commands {
 #[derive(Subcommand)]
 enum LicenseSubcommand {
     /// Show current license status
-    Status,
+    Status {
+        #[arg(long)]
+        json: bool,
+    },
     /// Activate license key on this machine
     Activate,
 }
@@ -89,7 +93,10 @@ enum LicenseSubcommand {
 #[derive(Subcommand)]
 enum ConfigSubcommand {
     /// Show resolved configuration (default)
-    Show,
+    Show {
+        #[arg(long)]
+        json: bool,
+    },
     /// Print config file path
     Path,
     /// Set a config value (e.g. daemon8 config set browser.path "/path/to/browser")
@@ -171,7 +178,7 @@ async fn main() -> Result<()> {
         Commands::Browser(sub) => client::cmd_chrome(sub).await,
         Commands::Logs { follow } => cmd_logs(cli.config, follow),
         Commands::Config(sub) => match sub {
-            ConfigSubcommand::Show => cmd_config(cli.config),
+            ConfigSubcommand::Show { json } => cmd_config(cli.config, json),
             ConfigSubcommand::Path => cmd_config_path(),
             ConfigSubcommand::Set { key, value } => cmd_config_set(cli.config, &key, &value),
         },
@@ -180,7 +187,7 @@ async fn main() -> Result<()> {
         Commands::Uninstall => service::cmd_uninstall(),
         Commands::Setup => setup::cmd_setup().await,
         Commands::License(sub) => match sub {
-            LicenseSubcommand::Status => setup::cmd_license_status(),
+            LicenseSubcommand::Status { json } => setup::cmd_license_status(json),
             LicenseSubcommand::Activate => setup::cmd_license_activate().await,
         },
     }
@@ -576,14 +583,39 @@ fn cmd_logs(config_path: Option<String>, follow: bool) -> Result<()> {
 // cmd_config -- print resolved configuration
 // ---------------------------------------------------------------------------
 
-fn cmd_config(config_path: Option<String>) -> Result<()> {
+fn cmd_config(config_path: Option<String>, json: bool) -> Result<()> {
     let cfg = config::load(config_path.as_deref())
         .context("failed to load configuration")?;
 
-    // Serialize to TOML for human-readable output
-    let toml_str = toml::to_string_pretty(&cfg)
-        .context("failed to serialize configuration to TOML")?;
-    print!("{toml_str}");
+    if json {
+        println!("{}", serde_json::to_string_pretty(&cfg).unwrap_or_default());
+        return Ok(());
+    }
+
+    let val = |s: &str| if s.is_empty() { style::dim("(not set)") } else { s.to_string() };
+    let bval = |b: bool| if b { style::green("true") } else { "false".to_string() };
+
+    println!("  {}", style::blue("Server"));
+    println!("    {} {}", style::label("port"), cfg.server.port);
+    println!("    {} {}", style::label("host"), cfg.server.host);
+    println!();
+    println!("  {}", style::blue("Browser"));
+    println!("    {} {}", style::label("auto_connect"), bval(cfg.browser.auto_connect));
+    println!("    {} {}", style::label("endpoint"), cfg.browser.endpoint);
+    println!("    {} {}", style::label("path"), val(&cfg.browser.path));
+    println!();
+    println!("  {}", style::blue("Storage"));
+    println!("    {} {}", style::label("retention"), cfg.storage.retention);
+    println!("    {} {}", style::label("path"), val(&cfg.storage.path));
+    println!();
+    println!("  {}", style::blue("MCP"));
+    println!("    {} {}", style::label("stdio"), bval(cfg.mcp.stdio));
+    println!("    {} {}", style::label("http"), bval(cfg.mcp.http));
+    println!();
+    println!("  {}", style::blue("Logging"));
+    println!("    {} {}", style::label("level"), cfg.logging.level);
+    println!("    {} {}", style::label("stderr"), bval(cfg.logging.stderr));
+
     Ok(())
 }
 

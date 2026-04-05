@@ -392,7 +392,7 @@ async fn run_health_check() {
 // daemon8 license status / activate
 // ---------------------------------------------------------------------------
 
-pub fn cmd_license_status() -> Result<()> {
+pub fn cmd_license_status(json: bool) -> Result<()> {
     let config_dir = config::config_dir();
     let config_path = config_dir.join("config.toml");
 
@@ -401,22 +401,44 @@ pub fn cmd_license_status() -> Result<()> {
     let masked = if key.starts_with("k_") { mask_key(&key) } else { key.clone() };
 
     let machine = crate::license::machine_id_public();
-    let machine_short = if machine.len() > 12 { &machine[..12] } else { &machine };
-
-    println!("License:   {masked}");
-    println!("Machine:   {machine_short}...");
+    let machine_short = if machine.len() > 12 { format!("{}...", &machine[..12]) } else { machine.clone() };
 
     let cache_path = config_dir.join("token.cache");
-    if cache_path.exists() {
+    let (status, expires) = if cache_path.exists() {
+        let mut exp = String::new();
         if let Ok(token) = std::fs::read_to_string(&cache_path)
             && let Some(payload) = decode_token_payload(&token)
-            && let Some(expires) = payload.get("expires").and_then(|v| v.as_str()) {
-                println!("Expires:   {expires}");
+            && let Some(e) = payload.get("expires").and_then(|v| v.as_str()) {
+                exp = e.to_string();
             }
-        println!("Status:    Activated");
+        ("Activated".to_string(), exp)
     } else {
-        println!("Status:    Not yet activated");
+        ("Not yet activated".to_string(), String::new())
+    };
+
+    if json {
+        println!("{}", serde_json::to_string_pretty(&serde_json::json!({
+            "license": masked,
+            "machine": machine_short,
+            "status": status,
+            "expires": if expires.is_empty() { serde_json::Value::Null } else { serde_json::Value::String(expires.clone()) },
+        }))?);
+        return Ok(());
     }
+
+    use crate::style;
+    let status_colored = if status == "Activated" {
+        style::green(&status)
+    } else {
+        style::dim(&status)
+    };
+
+    println!("  {} {masked}", style::label("License"));
+    println!("  {} {machine_short}", style::label("Machine"));
+    if !expires.is_empty() {
+        println!("  {} {expires}", style::label("Expires"));
+    }
+    println!("  {} {status_colored}", style::label("Status"));
 
     Ok(())
 }

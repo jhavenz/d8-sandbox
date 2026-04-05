@@ -174,21 +174,19 @@ pub async fn cmd_status(args: ClientArgs) -> Result<()> {
         return Ok(());
     }
 
-    // Formatted output
+    use crate::style;
+
     let health_str = match summary.health {
-        HealthStatus::Ok => "ok".green().to_string(),
+        HealthStatus::Ok => style::green("ok"),
         HealthStatus::ErrorsDetected => "errors_detected".yellow().to_string(),
-        HealthStatus::NoSources => "no_sources".dimmed().to_string(),
+        HealthStatus::NoSources => style::dim("no_sources"),
     };
 
-    println!("Daemon8 Status");
-    println!("  Health:       {health_str}");
-    println!(
-        "  Observations: {}",
-        format_number(summary.observation_count)
-    );
-    println!("  Errors (60s): {}", summary.error_count_last_60s);
-    println!("  Channels:     {}", summary.active_channels.join(", "));
+    println!("  {}", style::blue("Daemon8 Status"));
+    println!("    {} {health_str}", style::label("Health"));
+    println!("    {} {}", style::label("Observations"), format_number(summary.observation_count));
+    println!("    {} {}", style::label("Errors (60s)"), summary.error_count_last_60s);
+    println!("    {} {}", style::label("Channels"), summary.active_channels.join(", "));
 
     if !summary.connections.is_empty() {
         println!();
