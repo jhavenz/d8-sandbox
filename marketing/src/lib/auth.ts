@@ -52,3 +52,10 @@ export const setPassword = createServerFn({ method: 'POST' })
     if (!result.ok) throw new Error(result.error)
     return { ok: true }
   })
+
+export const resendVerification = createServerFn({ method: 'POST' }).handler(async () => {
+  const request = getRequest()
+  const result = await api.resendVerificationEmail(request)
+  if (!result.ok) throw new Error(result.error)
+  return { ok: true }
+})

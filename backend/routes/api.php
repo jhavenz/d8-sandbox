@@ -14,7 +14,8 @@ Route::get('/auth/callback/{provider}', [AuthController::class, 'callback'])
     ->where('provider', 'google|github');
 
 // Auth -- email/password login
-Route::post('/auth/login', [AuthController::class, 'login']);
+Route::post('/auth/login', [AuthController::class, 'login'])
+    ->middleware('throttle:5,1');
 
 // Auth -- session
 Route::middleware('auth')->group(function () {
@@ -22,6 +23,15 @@ Route::middleware('auth')->group(function () {
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::post('/auth/password', [AuthController::class, 'setPassword']);
     Route::get('/user/providers', [AuthController::class, 'providers']);
+
+    // Email verification -- no signed middleware needed; controller validates
+    // id matches the authenticated user and hash matches sha1(email).
+    // Security: requires session cookie (auth middleware) + correct id + correct hash.
+    Route::get('/auth/verify-email/{id}/{hash}', [AuthController::class, 'verifyEmail'])
+        ->name('verification.verify');
+
+    Route::post('/auth/verify-email/resend', [AuthController::class, 'resendVerification'])
+        ->middleware('throttle:6,1');
 });
 
 // Licenses -- authenticated
@@ -35,9 +45,6 @@ Route::middleware('auth')->group(function () {
 Route::get('/licenses/by-key/{key}', [LicenseController::class, 'showByKey']);
 Route::post('/licenses/by-key/{key}/activate', [LicenseController::class, 'activate']);
 Route::post('/licenses/by-key/{key}/verify', [LicenseController::class, 'verify']);
-Route::post('/licenses/upgrade', [LicenseController::class, 'upgrade']);
-Route::post('/licenses/extend/{stripeSubscriptionId}', [LicenseController::class, 'extend']);
-Route::post('/licenses/nullify-subscription/{stripeSubscriptionId}', [LicenseController::class, 'nullifySubscription']);
 
 // Validate -- daemon binary (wide CORS)
 Route::post('/validate', [ValidateController::class, 'validate'])
@@ -45,8 +52,8 @@ Route::post('/validate', [ValidateController::class, 'validate'])
 Route::options('/validate', fn () => response('', 204))
     ->middleware('validate.cors');
 
-// Stripe
-Route::middleware('auth')->group(function () {
+// Stripe (requires verified email)
+Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/stripe/checkout', [StripeController::class, 'checkout']);
     Route::post('/stripe/portal', [StripeController::class, 'portal']);
 });

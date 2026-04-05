@@ -26,7 +26,12 @@ class LicenseController extends Controller
             return response()->json(['error' => 'not found'], 404);
         }
 
-        return response()->json($license);
+        return response()->json([
+            'id' => $license->id,
+            'expires_at' => $license->expires_at,
+            'machine_id' => $license->machine_id,
+            'activated_at' => $license->activated_at,
+        ]);
     }
 
     public function activate(Request $request, string $key): JsonResponse
@@ -35,6 +40,10 @@ class LicenseController extends Controller
 
         if (! $license) {
             return response()->json(['error' => 'not found'], 404);
+        }
+
+        if ($license->machine_id !== null) {
+            return response()->json(['error' => 'license already bound to a machine'], 403);
         }
 
         $license->update([
@@ -81,51 +90,5 @@ class LicenseController extends Controller
         return response()->json([
             'stripe_customer_id' => $license->stripe_customer_id,
         ]);
-    }
-
-    public function upgrade(Request $request): JsonResponse
-    {
-        $license = License::where('email', $request->input('email'))->first();
-
-        if (! $license) {
-            return response()->json(['error' => 'not found'], 404);
-        }
-
-        $license->update([
-            'stripe_customer_id' => $request->input('stripe_customer_id'),
-            'stripe_subscription_id' => $request->input('stripe_subscription_id'),
-            'expires_at' => now()->addYear(),
-        ]);
-
-        return response()->json($license);
-    }
-
-    public function extend(string $stripeSubscriptionId): JsonResponse
-    {
-        $license = License::where('stripe_subscription_id', $stripeSubscriptionId)->first();
-
-        if (! $license) {
-            return response()->json(['error' => 'not found'], 404);
-        }
-
-        $license->update(['expires_at' => now()->addYear()]);
-
-        return response()->json($license);
-    }
-
-    public function nullifySubscription(string $stripeSubscriptionId): JsonResponse
-    {
-        $license = License::where('stripe_subscription_id', $stripeSubscriptionId)->first();
-
-        if (! $license) {
-            return response()->json(['error' => 'not found'], 404);
-        }
-
-        $license->update([
-            'stripe_customer_id' => null,
-            'stripe_subscription_id' => null,
-        ]);
-
-        return response()->json($license);
     }
 }

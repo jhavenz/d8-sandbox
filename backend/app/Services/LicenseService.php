@@ -43,7 +43,9 @@ class LicenseService
 
     public function upgrade(string $email, string $customerId, string $subscriptionId): License
     {
-        $license = License::where('email', $email)->firstOrFail();
+        $license = License::where('email', $email)
+            ->whereNull('stripe_subscription_id')
+            ->firstOrFail();
 
         $license->update([
             'stripe_customer_id' => $customerId,

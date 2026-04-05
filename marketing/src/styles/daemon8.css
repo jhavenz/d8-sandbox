@@ -2568,6 +2568,13 @@
   color: var(--da-text);
 }
 
+.da-lic-install__note {
+  font-size: 0.6875rem;
+  color: var(--da-muted);
+  margin-top: 0.375rem;
+  font-style: italic;
+}
+
 /* ─── Daemon Status Indicator ─────────────────────────── */
 
 .da-daemon-status {
@@ -2677,6 +2684,41 @@
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--da-muted);
+}
+
+.da-agent-setup__other {
+  margin-top: 0.25rem;
+}
+
+.da-agent-setup__other summary {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--da-muted);
+  cursor: pointer;
+  padding: 0.25rem 0;
+  transition: color 0.2s ease;
+}
+
+.da-agent-setup__other summary:hover {
+  color: var(--da-text);
+}
+
+.da-agent-setup__other p {
+  font-size: 0.75rem;
+  color: var(--da-muted);
+  margin: 0.5rem 0;
+}
+
+.da-agent-setup__json {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  background: rgba(139, 148, 158, 0.06);
+  border: 1px solid rgba(139, 148, 158, 0.12);
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+  white-space: pre;
+  color: var(--da-text);
 }
 
 /* ─── Collapsible Install ────────────────────────────── */
@@ -2824,6 +2866,41 @@
   .da-auth-footer__sep {
     display: none;
   }
+}
+
+/* ─── Verification Banner ─────────────────────────────── */
+
+.da-verify-banner {
+  background: rgba(99, 179, 237, 0.1);
+  border: 1px solid rgba(99, 179, 237, 0.2);
+  border-radius: 4px;
+  padding: 0.75rem 1.25rem;
+  margin: 0 auto 1.5rem;
+  max-width: 1100px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--da-blue);
+  text-align: center;
+}
+
+.da-verify-banner__resend {
+  background: none;
+  border: none;
+  color: var(--da-blue);
+  text-decoration: underline;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: inherit;
+}
+
+.da-verify-banner__resend:hover {
+  opacity: 0.8;
+}
+
+.da-verify-banner__resend:disabled {
+  opacity: 0.5;
+  cursor: default;
+  text-decoration: none;
 }
 
 /* ─── Touch Targets ────────────────────────────────────── */

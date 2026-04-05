@@ -11,6 +11,11 @@ class License extends Model
 
     protected $keyType = 'string';
 
+    protected $hidden = [
+        'stripe_customer_id',
+        'stripe_subscription_id',
+    ];
+
     protected $fillable = [
         'id',
         'user_id',

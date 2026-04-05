@@ -126,8 +126,8 @@ function Hero() {
             <a href="/login" className="da-btn da-btn--primary">
               Start Free Trial
             </a>
-            <a href="/login" className="da-btn da-btn--ghost">
-              Get Started
+            <a href="#pricing" className="da-btn da-btn--ghost">
+              View Pricing
             </a>
           </div>
         </ScrollReveal>
@@ -317,12 +317,12 @@ function PricingSection() {
             <div className="da-price-card__trial-badge">Free 7-day trial</div>
             <div className="da-price-card__amount">
               <span className="da-price-card__dollar">$</span>
-              <span className="da-price-card__value">49</span>
+              <span className="da-price-card__value">49.99</span>
               <span className="da-price-card__period">/device/year</span>
             </div>
             <div className="da-price-card__note">
               Free 7-day trial. No credit card required.
-              $49 per device per year after trial. License key activated
+              $49.99 per device per year after trial. License key activated
               locally. No cloud. No usage limits.
             </div>
             <ul className="da-price-card__features">
@@ -348,9 +348,7 @@ function Footer() {
   return (
     <footer className="da-footer">
       <div className="da-footer__links">
-        <a href="https://daemon8.ai/docs" className="da-footer__link">Documentation</a>
-        <a href="https://daemon8.ai/changelog" className="da-footer__link">Changelog</a>
-        <a href="https://daemon8.ai/docs/sdks" className="da-footer__link">SDKs</a>
+        <a href="https://github.com/havy-tech/daemon8" className="da-footer__link">GitHub</a>
         <a href="mailto:support@daemon8.ai" className="da-footer__link">Support</a>
         <a href="https://havy.tech/contact" className="da-footer__link">Contact</a>
         <a href="/privacy" className="da-footer__link">Privacy</a>

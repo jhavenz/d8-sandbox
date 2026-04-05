@@ -24,9 +24,8 @@ export function StickyHeader() {
         </a>
         {!onWaitlist && (
           <nav className="da-header__nav">
-            <a href="#install" className="da-header__nav-link">Install</a>
             <a href="#pricing" className="da-header__nav-link">Pricing</a>
-            <a href="https://daemon8.ai/docs" className="da-header__nav-link">Docs</a>
+            <a href="https://github.com/havy-tech/daemon8" className="da-header__nav-link">GitHub</a>
           </nav>
         )}
       </div>
