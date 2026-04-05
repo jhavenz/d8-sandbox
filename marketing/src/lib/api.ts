@@ -6,6 +6,7 @@ export interface User {
   name: string | null
   avatar_url: string | null
   has_password: boolean
+  email_verified: boolean
 }
 
 export interface License {
@@ -18,11 +19,6 @@ export interface License {
   last_verified_at: string | null
   stripe_customer_id: string | null
   stripe_subscription_id: string | null
-}
-
-export interface LinkedProvider {
-  provider: string
-  linked_at: string
 }
 
 function forwardCookie(request: Request): HeadersInit {
@@ -56,16 +52,6 @@ export async function destroySession(request: Request): Promise<void> {
   })
 }
 
-export async function loginWithCredentials(email: string, password: string): Promise<{ ok: boolean; error?: string }> {
-  const res = await apiFetch('/api/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ email, password }),
-  })
-  if (res.ok) return { ok: true }
-  const data = await res.json().catch(() => ({}))
-  return { ok: false, error: data.error ?? 'Login failed.' }
-}
-
 export async function setPassword(
   password: string,
   passwordConfirmation: string,
@@ -85,13 +71,17 @@ export async function setPassword(
   })
   if (res.ok) return { ok: true }
   const data = await res.json().catch(() => ({}))
-  return { ok: false, error: data.error ?? 'Failed to set password.' }
+  return { ok: false, error: data.error ?? data.message ?? 'Failed to set password.' }
 }
 
-export async function getProviders(request: Request): Promise<LinkedProvider[]> {
-  const res = await apiFetch('/api/user/providers', { headers: forwardCookie(request) })
-  if (!res.ok) return []
-  return res.json()
+export async function resendVerificationEmail(request: Request): Promise<{ ok: boolean; error?: string }> {
+  const res = await apiFetch('/api/auth/verify-email/resend', {
+    method: 'POST',
+    headers: forwardCookie(request),
+  })
+  if (res.ok) return { ok: true }
+  const data = await res.json().catch(() => ({}))
+  return { ok: false, error: data.error ?? data.message ?? 'Failed to send verification email.' }
 }
 
 // Licenses

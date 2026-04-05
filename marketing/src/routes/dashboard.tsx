@@ -1,9 +1,10 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useState, useEffect } from 'react'
 import { useServerFn } from '@tanstack/react-start'
-import { getSession, getLicenses, signOut, deactivateLicense, setPassword, getApiBaseUrl } from '#/lib/auth'
+import { getSession, getLicenses, signOut, deactivateLicense, setPassword, getApiBaseUrl, resendVerification } from '#/lib/auth'
 import { Daemon8Icon } from '#/components/Daemon8Logo'
 import { seo } from '#/lib/seo'
+import type { License } from '#/lib/api'
 
 export const Route = createFileRoute('/dashboard')({
   head: () => seo({
@@ -16,27 +17,20 @@ export const Route = createFileRoute('/dashboard')({
     if (!session) throw redirect({ to: '/login' })
     const licenses = await getLicenses()
     const apiBase = await getApiBaseUrl()
-    return { session, licenses: licenses as License[], apiBase }
+    const now = new Date().toISOString().split('T')[0]
+    return { session, licenses, apiBase, now }
   },
   component: DashboardPage,
 })
 
-interface License {
-  id: string
-  email: string
-  machine_id: string | null
-  created_at: string
-  expires_at: string
-  activated_at: string | null
-  last_verified_at: string | null
-  stripe_subscription_id: string | null
-}
-
 function DashboardPage() {
-  const { session, licenses, apiBase } = Route.useLoaderData()
+  const { session, licenses, apiBase, now } = Route.useLoaderData()
   const doSignOut = useServerFn(signOut)
+  const doResendVerification = useServerFn(resendVerification)
   const [passwordSet, setPasswordSet] = useState(session.has_password)
   const [skippedModal, setSkippedModal] = useState(false)
+  const [verificationSent, setVerificationSent] = useState(false)
+  const [verificationError, setVerificationError] = useState('')
 
   useEffect(() => {
     if (!session.has_password && localStorage.getItem('daemon8_pw_skipped')) {
@@ -49,7 +43,16 @@ function DashboardPage() {
     window.location.href = '/login'
   }
 
-  const now = new Date().toISOString().split('T')[0]
+  async function handleResendVerification() {
+    setVerificationError('')
+    try {
+      await doResendVerification()
+      setVerificationSent(true)
+    } catch (e) {
+      setVerificationError(e instanceof Error ? e.message : 'Failed to send. Try again later.')
+    }
+  }
+
   const activeCount = licenses.filter((l) => !isExpired(l, now)).length
   const boundCount = licenses.filter((l) => l.machine_id).length
 
@@ -90,6 +93,18 @@ function DashboardPage() {
         </div>
       </header>
 
+      {!session.email_verified && (
+        <div className="da-verify-banner">
+          <span>Verify your email to unlock all features. Check your inbox or </span>
+          <button onClick={handleResendVerification} disabled={verificationSent} className="da-verify-banner__resend">
+            {verificationSent ? 'Sent!' : 'resend verification email'}
+          </button>
+          {verificationError && (
+            <span className="da-verify-banner__error">{verificationError}</span>
+          )}
+        </div>
+      )}
+
       <main className="da-dashboard-body">
         <div className="da-dashboard-top">
           <div>
@@ -97,7 +112,7 @@ function DashboardPage() {
             <h1 className="da-section__heading" style={{ marginBottom: '0.25rem' }}>Your Licenses</h1>
             <p className="da-hex-card__body">Manage device bindings and download the latest release.</p>
           </div>
-          <AddLicenseButton apiBase={apiBase} />
+          <AddLicenseButton apiBase={apiBase} emailVerified={session.email_verified} />
         </div>
 
         <div className="da-dashboard-stats">
@@ -113,14 +128,12 @@ function DashboardPage() {
             <p className="da-hex-card__body" style={{ marginBottom: '1.5rem' }}>
               No licenses are associated with {session.email}.
             </p>
-            <a href="/#pricing" className="da-btn da-btn--primary">
-              Get Daemon8
-            </a>
+            <AddLicenseButton apiBase={apiBase} emailVerified={session.email_verified} />
           </div>
         ) : (
           <div className="da-dashboard-licenses">
             {licenses.map((lic) => (
-              <LicenseCard key={lic.id} license={lic} now={now} apiBase={apiBase} />
+              <LicenseCard key={lic.id} license={lic} now={now} apiBase={apiBase} emailVerified={session.email_verified} />
             ))}
           </div>
         )}
@@ -170,12 +183,13 @@ function DashStat({ label, value, accent }: { label: string; value: number; acce
 
 // License Card
 
-function LicenseCard({ license, now, apiBase }: { license: License; now: string; apiBase: string }) {
+function LicenseCard({ license, now, apiBase, emailVerified }: { license: License; now: string; apiBase: string; emailVerified: boolean }) {
   const [showKey, setShowKey] = useState(false)
   const [deactivated, setDeactivated] = useState(false)
   const [deactivating, setDeactivating] = useState(false)
   const [confirmingDeactivate, setConfirmingDeactivate] = useState(false)
   const [checkingOut, setCheckingOut] = useState(false)
+  const [checkoutError, setCheckoutError] = useState('')
   const doDeactivate = useServerFn(deactivateLicense)
   const expired = isExpired(license, now)
   const soon = expiringSoon(license, now)
@@ -196,23 +210,35 @@ function LicenseCard({ license, now, apiBase }: { license: License; now: string;
     try {
       await doDeactivate({ data: { licenseId: license.id } })
       setDeactivated(true)
+      setConfirmingDeactivate(false)
     } catch {
       setDeactivating(false)
     }
-    setConfirmingDeactivate(false)
   }
 
   async function handleCheckout() {
+    if (!emailVerified) {
+      setCheckoutError('Verify your email before upgrading.')
+      return
+    }
     setCheckingOut(true)
+    setCheckoutError('')
     try {
       const res = await fetch(`${apiBase}/api/stripe/checkout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
       })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        setCheckoutError(data.error ?? 'Checkout failed.')
+        setCheckingOut(false)
+        return
+      }
       const data = await res.json()
       if (data.url) window.location.href = data.url
     } catch {
+      setCheckoutError('Checkout failed.')
       setCheckingOut(false)
     }
   }
@@ -228,8 +254,10 @@ function LicenseCard({ license, now, apiBase }: { license: License; now: string;
         body: JSON.stringify({ licenseId: license.id }),
         credentials: 'include',
       })
+      if (!res.ok) throw new Error('Failed to load billing portal')
       const data = await res.json()
       if (data.url) window.location.href = data.url
+      else throw new Error('No portal URL returned')
     } catch {
       setManaging(false)
     }
@@ -274,6 +302,8 @@ function LicenseCard({ license, now, apiBase }: { license: License; now: string;
             {checkingOut ? 'Redirecting...' : 'Upgrade'}
           </button>
         )}
+
+        {checkoutError && <div className="da-auth-error">{checkoutError}</div>}
 
         {!isTrial && license.stripe_subscription_id && (
           <button onClick={handleManageSubscription} disabled={managing} className="da-btn da-btn--ghost" style={{ fontSize: '0.8125rem' }}>
@@ -348,7 +378,7 @@ function MetaItem({ label, value, dim, accent }: { label: string; value: string;
   return (
     <div>
       <div className="da-section__label" style={{ marginBottom: '0.2rem' }}>{label}</div>
-      <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8125rem', color }}>{value}</div>
+      <div suppressHydrationWarning style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8125rem', color }}>{value}</div>
     </div>
   )
 }
@@ -476,32 +506,48 @@ function SetPasswordModal({ onComplete, onSkip }: { onComplete: () => void; onSk
 
 // Add License button -- uses Stripe checkout directly, no redirect loop
 
-function AddLicenseButton({ apiBase }: { apiBase: string }) {
+function AddLicenseButton({ apiBase, emailVerified }: { apiBase: string; emailVerified: boolean }) {
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
 
   async function handleClick() {
+    if (!emailVerified) {
+      setError('Verify your email before purchasing.')
+      return
+    }
     setLoading(true)
+    setError('')
     try {
       const res = await fetch(`${apiBase}/api/stripe/checkout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
       })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        setError(data.error ?? 'Checkout failed.')
+        setLoading(false)
+        return
+      }
       const data = await res.json()
       if (data.url) window.location.href = data.url
     } catch {
+      setError('Checkout failed.')
       setLoading(false)
     }
   }
 
   return (
-    <button
-      onClick={handleClick}
-      disabled={loading}
-      className="da-btn da-btn--ghost da-dashboard-top__buy"
-    >
-      {loading ? 'Redirecting...' : '+ Add License'}
-    </button>
+    <div>
+      <button
+        onClick={handleClick}
+        disabled={loading}
+        className="da-btn da-btn--ghost da-dashboard-top__buy"
+      >
+        {loading ? 'Redirecting...' : '+ Add License'}
+      </button>
+      {error && <div className="da-auth-error" style={{ marginTop: '0.5rem' }}>{error}</div>}
+    </div>
   )
 }
 
