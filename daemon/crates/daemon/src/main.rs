@@ -906,6 +906,8 @@ fn spawn_channel_push(
     mut rx: broadcast::Receiver<String>,
 ) {
     tokio::spawn(async move {
+        let mut last_push = std::time::Instant::now() - Duration::from_secs(2);
+
         while let Ok(json) = rx.recv().await {
             let obs: serde_json::Value = match serde_json::from_str(&json) {
                 Ok(v) => v,
@@ -913,14 +915,16 @@ fn spawn_channel_push(
             };
 
             let severity = obs["severity"].as_str().unwrap_or("info");
-            let dominated = matches!(severity, "warn" | "error");
-            if !dominated {
+            if !matches!(severity, "warn" | "error") {
                 continue;
             }
 
-            let kind = obs["kind"].as_str()
-                .or_else(|| obs["kind"]["type"].as_str())
-                .unwrap_or("log");
+            // Throttle: max 1 push per second to avoid flooding the agent
+            if last_push.elapsed() < Duration::from_secs(1) {
+                continue;
+            }
+
+            let kind = obs["kind"]["type"].as_str().unwrap_or("log");
             let origin = if let Some(name) = obs["origin"]["name"].as_str() {
                 format!("app:{name}")
             } else if let Some(tab) = obs["origin"]["tab_id"].as_str() {
@@ -929,20 +933,11 @@ fn spawn_channel_push(
                 "unknown".to_string()
             };
 
-            let content = match kind {
-                "exception" => {
-                    let msg = obs["kind"]["message"].as_str()
-                        .or_else(|| obs["data"]["message"].as_str())
-                        .unwrap_or("(unknown exception)");
-                    format!("[{severity}] {kind} from {origin}: {msg}")
-                }
-                _ => {
-                    let msg = obs["data"]["message"].as_str()
-                        .or_else(|| obs["data"]["msg"].as_str())
-                        .unwrap_or(&json);
-                    format!("[{severity}] {kind} from {origin}: {msg}")
-                }
-            };
+            let msg = obs["kind"]["message"].as_str()
+                .or_else(|| obs["data"]["message"].as_str())
+                .or_else(|| obs["data"]["msg"].as_str())
+                .unwrap_or("(no message)");
+            let content = format!("[{severity}] {kind} from {origin}: {msg}");
 
             let mut meta = serde_json::Map::new();
             meta.insert("severity".into(), serde_json::Value::String(severity.into()));
@@ -959,8 +954,15 @@ fn spawn_channel_push(
                 ),
             );
 
-            if peer.send_notification(notification).await.is_err() {
-                break;
+            let send = tokio::time::timeout(
+                Duration::from_secs(5),
+                peer.send_notification(notification),
+            ).await;
+
+            match send {
+                Ok(Ok(())) => { last_push = std::time::Instant::now(); }
+                Ok(Err(_)) => break, // peer disconnected
+                Err(_) => { tracing::debug!("channel push timed out, skipping"); }
             }
         }
     });
