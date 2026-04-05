@@ -155,6 +155,7 @@ pub async fn connect_and_monitor(
     mut action_rx: UnboundedReceiver<BrowserAction>,
     cancel: CancellationToken,
     status: ConnectionStatus,
+    browser_path: Option<String>,
 ) -> Result<()> {
     let mut backoff = Duration::from_secs(5);
     let max_backoff = Duration::from_secs(30);
@@ -174,7 +175,7 @@ pub async fn connect_and_monitor(
             Err(e) => {
                 if !launch_attempted {
                     launch_attempted = true;
-                    match launch_chrome().await {
+                    match launch_chrome(browser_path.as_deref()).await {
                         Ok(new_endpoint) => {
                             endpoint = new_endpoint;
                             backoff = Duration::from_secs(1);
@@ -1048,7 +1049,7 @@ pub fn find_all_chromium_browsers() -> Vec<(String, std::path::PathBuf)> {
 /// If no existing instance is found, launches Chrome with
 /// --remote-debugging-port=0 so Chrome picks a free port, then reads
 /// the DevToolsActivePort file to discover the actual port.
-async fn launch_chrome() -> Result<String> {
+async fn launch_chrome(configured_path: Option<&str>) -> Result<String> {
     let tmp = std::env::temp_dir();
     let user_data_dir = tmp.join("daemon8-browser");
     // Check legacy path for backward compat
@@ -1072,10 +1073,15 @@ async fn launch_chrome() -> Result<String> {
         let _ = std::fs::remove_file(&active_port_file);
     }
 
-    let chrome = match find_chromium_binary() {
-        Some(path) => path,
-        None => {
-            anyhow::bail!("No Chromium-based browser found on this system");
+    let chrome = if let Some(p) = configured_path
+        && !p.is_empty()
+        && std::path::Path::new(p).exists()
+    {
+        std::path::PathBuf::from(p)
+    } else {
+        match find_chromium_binary() {
+            Some(path) => path,
+            None => anyhow::bail!("No Chromium-based browser found on this system"),
         }
     };
 

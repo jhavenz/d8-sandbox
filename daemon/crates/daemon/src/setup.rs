@@ -161,7 +161,9 @@ async fn validate_key(key: &str) -> Result<String> {
         200 => {
             let token = resp.text().await?;
             let cache_path = config::config_dir().join("token.cache");
-            std::fs::write(&cache_path, &token).ok();
+            if let Err(e) = std::fs::write(&cache_path, &token) {
+                tracing::warn!("failed to cache license token: {e}");
+            }
             Ok("License valid".to_string())
         }
         402 => anyhow::bail!("subscription expired"),

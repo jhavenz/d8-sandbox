@@ -342,10 +342,12 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     let (chrome_cmd_tx, chrome_cmd_rx) = mpsc::unbounded_channel::<ChromeCommand>();
 
     // Spawn the chrome command handler that listens for connect requests
+    let browser_binary = if cfg.browser.path.is_empty() { None } else { Some(cfg.browser.path.clone()) };
     let chrome_state_rx = spawn_chrome_command_handler(
         &mut tasks,
         chrome_cmd_rx,
         obs_tx.clone(),
+        browser_binary,
         cancel.clone(),
     );
 
@@ -656,7 +658,7 @@ fn cmd_config_set(config_path: Option<String>, key: &str, value: &str) -> Result
             .with_context(|| format!("{section} is not a table"))?;
     }
 
-    let field = parts.last().unwrap();
+    let field = parts.last().expect("non-empty parts guaranteed by check above");
 
     // Try to parse as number or bool, fall back to string
     let toml_value = if let Ok(n) = value.parse::<i64>() {
@@ -867,6 +869,7 @@ fn spawn_chrome_command_handler(
     tasks: &mut JoinSet<()>,
     mut rx: mpsc::UnboundedReceiver<ChromeCommand>,
     obs_tx: mpsc::UnboundedSender<Observation>,
+    browser_path: Option<String>,
     cancel: CancellationToken,
 ) -> tokio::sync::watch::Receiver<daemon8_chrome::ConnectionState> {
     let (status, state_rx) = daemon8_chrome::ConnectionStatus::new();
@@ -890,9 +893,10 @@ fn spawn_chrome_command_handler(
                             action_tx = Some(atx);
 
                             let task_status = status.clone();
+                            let bp = browser_path.clone();
                             chrome_handle = Some(tokio::spawn(async move {
                                 if let Err(e) = daemon8_chrome::connect_and_monitor(
-                                    endpoint, tx, action_rx, token, task_status,
+                                    endpoint, tx, action_rx, token, task_status, bp,
                                 ).await {
                                     tracing::error!("chrome monitor exited with error: {e}");
                                 }
