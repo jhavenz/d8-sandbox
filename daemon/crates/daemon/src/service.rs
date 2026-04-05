@@ -24,17 +24,24 @@ pub fn cmd_install() -> Result<()> {
     let binary = binary_path()?;
     let binary_str = binary.display().to_string();
 
+    let cfg = crate::config::load(None).unwrap_or_default();
+    let chrome_endpoint = if !cfg.chrome.browser.is_empty() || cfg.chrome.auto_connect {
+        Some(cfg.chrome.endpoint.clone())
+    } else {
+        None
+    };
+
     println!("Installing daemon8 service...");
     println!("  Binary: {binary_str}");
 
     #[cfg(target_os = "macos")]
     {
-        install_launchd(&binary_str)?;
+        install_launchd(&binary_str, chrome_endpoint.as_deref())?;
     }
 
     #[cfg(target_os = "linux")]
     {
-        install_systemd(&binary_str)?;
+        install_systemd(&binary_str, chrome_endpoint.as_deref())?;
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
@@ -82,7 +89,7 @@ fn plist_path() -> PathBuf {
 }
 
 #[cfg(target_os = "macos")]
-fn install_launchd(binary: &str) -> Result<()> {
+fn install_launchd(binary: &str, chrome_endpoint: Option<&str>) -> Result<()> {
     let path = plist_path();
     let cargo_bin = cargo_bin_dir();
 
@@ -98,6 +105,12 @@ fn install_launchd(binary: &str) -> Result<()> {
             .output();
     }
 
+    let chrome_args = chrome_endpoint
+        .map(|ep| format!(
+            "\n        <string>--chrome</string>\n        <string>{ep}</string>"
+        ))
+        .unwrap_or_default();
+
     let plist = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
@@ -109,7 +122,7 @@ fn install_launchd(binary: &str) -> Result<()> {
     <key>ProgramArguments</key>
     <array>
         <string>{binary}</string>
-        <string>serve</string>
+        <string>serve</string>{chrome_args}
     </array>
     <key>RunAtLoad</key>
     <true/>
@@ -196,7 +209,7 @@ fn unit_path() -> PathBuf {
 }
 
 #[cfg(target_os = "linux")]
-fn install_systemd(binary: &str) -> Result<()> {
+fn install_systemd(binary: &str, chrome_endpoint: Option<&str>) -> Result<()> {
     let path = unit_path();
     let cargo_bin = cargo_bin_dir();
 
@@ -205,6 +218,10 @@ fn install_systemd(binary: &str) -> Result<()> {
             .with_context(|| format!("creating {}", parent.display()))?;
     }
 
+    let chrome_args = chrome_endpoint
+        .map(|ep| format!(" --chrome {ep}"))
+        .unwrap_or_default();
+
     let unit = format!(
         r#"[Unit]
 Description=Daemon8 runtime observation layer
@@ -212,7 +229,7 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart={binary} serve
+ExecStart={binary} serve{chrome_args}
 Restart=always
 RestartSec=5
 Environment=PATH=/usr/local/bin:/usr/bin:/bin:{cargo_bin}

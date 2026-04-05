@@ -59,8 +59,9 @@ enum Commands {
         #[arg(short, long)]
         follow: bool,
     },
-    /// Show resolved configuration
-    Config,
+    /// Show or modify configuration
+    #[command(subcommand)]
+    Config(ConfigSubcommand),
     /// Generate shell completions
     Completions {
         #[arg(value_enum)]
@@ -83,6 +84,21 @@ enum LicenseSubcommand {
     Status,
     /// Activate license key on this machine
     Activate,
+}
+
+#[derive(Subcommand)]
+enum ConfigSubcommand {
+    /// Show resolved configuration (default)
+    Show,
+    /// Print config file path
+    Path,
+    /// Set a config value (e.g. daemon8 config set chrome.browser "/path/to/browser")
+    Set {
+        /// Dotted key path (e.g. chrome.browser, server.port)
+        key: String,
+        /// Value to set
+        value: String,
+    },
 }
 
 #[derive(clap::Args)]
@@ -154,7 +170,11 @@ async fn main() -> Result<()> {
         Commands::Connections(args) => client::cmd_connections(args).await,
         Commands::Chrome(sub) => client::cmd_chrome(sub).await,
         Commands::Logs { follow } => cmd_logs(cli.config, follow),
-        Commands::Config => cmd_config(cli.config),
+        Commands::Config(sub) => match sub {
+            ConfigSubcommand::Show => cmd_config(cli.config),
+            ConfigSubcommand::Path => cmd_config_path(),
+            ConfigSubcommand::Set { key, value } => cmd_config_set(cli.config, &key, &value),
+        },
         Commands::Completions { shell } => cmd_completions(shell),
         Commands::Install => service::cmd_install(),
         Commands::Uninstall => service::cmd_uninstall(),
@@ -564,6 +584,64 @@ fn cmd_config(config_path: Option<String>) -> Result<()> {
     let toml_str = toml::to_string_pretty(&cfg)
         .context("failed to serialize configuration to TOML")?;
     print!("{toml_str}");
+    Ok(())
+}
+
+fn cmd_config_path() -> Result<()> {
+    println!("{}", config::config_dir().join("config.toml").display());
+    Ok(())
+}
+
+fn cmd_config_set(config_path: Option<String>, key: &str, value: &str) -> Result<()> {
+    let file_path = config_path
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| config::config_dir().join("config.toml"));
+
+    if let Some(parent) = file_path.parent() {
+        std::fs::create_dir_all(parent).ok();
+    }
+
+    let mut table: toml::Table = if file_path.exists() {
+        let contents = std::fs::read_to_string(&file_path)
+            .context("reading config file")?;
+        contents.parse().context("parsing config file")?
+    } else {
+        toml::Table::new()
+    };
+
+    let parts: Vec<&str> = key.split('.').collect();
+    if parts.is_empty() {
+        anyhow::bail!("key must be a dotted path (e.g. chrome.browser)");
+    }
+
+    // Navigate to the parent table, creating sections as needed
+    let mut current = &mut table;
+    for section in &parts[..parts.len() - 1] {
+        current = current
+            .entry(section.to_string())
+            .or_insert_with(|| toml::Value::Table(toml::Table::new()))
+            .as_table_mut()
+            .with_context(|| format!("{section} is not a table"))?;
+    }
+
+    let field = parts.last().unwrap();
+
+    // Try to parse as number or bool, fall back to string
+    let toml_value = if let Ok(n) = value.parse::<i64>() {
+        toml::Value::Integer(n)
+    } else if let Ok(b) = value.parse::<bool>() {
+        toml::Value::Boolean(b)
+    } else {
+        toml::Value::String(value.to_string())
+    };
+
+    current.insert(field.to_string(), toml_value);
+
+    std::fs::write(&file_path, toml::to_string_pretty(&table)?)
+        .context("writing config file")?;
+
+    eprintln!("Set {key} = {value}");
+    eprintln!("Config: {}", file_path.display());
     Ok(())
 }
 
