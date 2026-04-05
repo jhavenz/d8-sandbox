@@ -217,15 +217,22 @@ function LicenseCard({ license, now, apiBase }: { license: License; now: string;
     }
   }
 
+  const [managing, setManaging] = useState(false)
+
   async function handleManageSubscription() {
-    const res = await fetch(`${apiBase}/api/stripe/portal`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ licenseId: license.id }),
-      credentials: 'include',
-    })
-    const data = await res.json()
-    if (data.url) window.location.href = data.url
+    setManaging(true)
+    try {
+      const res = await fetch(`${apiBase}/api/stripe/portal`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ licenseId: license.id }),
+        credentials: 'include',
+      })
+      const data = await res.json()
+      if (data.url) window.location.href = data.url
+    } catch {
+      setManaging(false)
+    }
   }
 
   return (
@@ -269,8 +276,8 @@ function LicenseCard({ license, now, apiBase }: { license: License; now: string;
         )}
 
         {!isTrial && license.stripe_subscription_id && (
-          <button onClick={handleManageSubscription} className="da-btn da-btn--ghost" style={{ fontSize: '0.8125rem' }}>
-            Manage Subscription
+          <button onClick={handleManageSubscription} disabled={managing} className="da-btn da-btn--ghost" style={{ fontSize: '0.8125rem' }}>
+            {managing ? 'Redirecting...' : 'Manage Subscription'}
           </button>
         )}
 
@@ -348,19 +355,7 @@ function MetaItem({ label, value, dim, accent }: { label: string; value: string;
 
 function InstallSnippet({ licenseId }: { licenseId: string }) {
   const [copied, setCopied] = useState(false)
-  const [detectedPlatform, setDetectedPlatform] = useState<'mac' | 'windows' | 'linux'>('linux')
-
-  useEffect(() => {
-    const ua = navigator.userAgent
-    if (/Mac/.test(ua)) setDetectedPlatform('mac')
-    else if (/Win/.test(ua)) setDetectedPlatform('windows')
-  }, [])
-
-  const cmd = detectedPlatform === 'windows'
-    ? `irm https://daemon8.ai/install/${licenseId}.ps1 | iex`
-    : `curl -fsSL https://daemon8.ai/install/${licenseId} | sh`
-
-  const platform = detectedPlatform === 'windows' ? 'PowerShell' : detectedPlatform === 'mac' ? 'macOS Terminal' : 'Linux Shell'
+  const cmd = `curl -fsSL https://daemon8.ai/install/${licenseId} | sh`
 
   async function copy() {
     await navigator.clipboard.writeText(cmd)
@@ -370,7 +365,7 @@ function InstallSnippet({ licenseId }: { licenseId: string }) {
 
   return (
     <div className="da-lic-install">
-      <div className="da-lic-install__label">{platform}</div>
+      <div className="da-lic-install__label">Terminal</div>
       <div className="da-lic-install__row">
         <code className="da-lic-install__cmd">{cmd}</code>
         <button className="da-lic-install__copy" onClick={copy} title="Copy command">
@@ -386,6 +381,7 @@ function InstallSnippet({ licenseId }: { licenseId: string }) {
           )}
         </button>
       </div>
+      <div className="da-lic-install__note">macOS only. Windows and Linux coming soon.</div>
     </div>
   )
 }
@@ -584,12 +580,18 @@ function AgentSetup() {
             </button>
           </div>
         </div>
-        <div className="da-agent-setup__cmd-group">
-          <div className="da-agent-setup__cmd-label">Other MCP Clients</div>
-          <code className="da-lic-install__cmd" style={{ display: 'block', fontSize: '0.75rem' }}>
-            HTTP transport: http://localhost:9077/mcp
+        <details className="da-agent-setup__other">
+          <summary>Other MCP clients (Cursor, Windsurf, etc.)</summary>
+          <p>Add to your editor's MCP configuration:</p>
+          <code className="da-agent-setup__json">
+{`{
+  "daemon8": {
+    "transport": "http",
+    "url": "http://localhost:9077/mcp"
+  }
+}`}
           </code>
-        </div>
+        </details>
       </div>
     </div>
   )

@@ -12,6 +12,8 @@ export const Route = createRootRoute({
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
     ],
     links: [
+      { rel: 'icon', href: '/icon.svg', type: 'image/svg+xml' },
+      { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
       { rel: 'stylesheet', href: fontsCss },
       { rel: 'stylesheet', href: themeCss },
       { rel: 'stylesheet', href: daemon8Css },
