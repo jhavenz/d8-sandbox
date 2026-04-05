@@ -2,6 +2,10 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import * as api from '#/lib/api'
 
+export const getApiBaseUrl = createServerFn({ method: 'GET' }).handler(async () => {
+  return process.env.NODE_ENV === 'production' ? '' : (process.env.LARAVEL_API_URL ?? '')
+})
+
 export const getSession = createServerFn({ method: 'GET' }).handler(async () => {
   const request = getRequest()
   return api.getUser(request)
@@ -28,5 +32,23 @@ export const deactivateLicense = createServerFn({ method: 'POST' })
     const request = getRequest()
     const ok = await api.deactivateLicense(licenseId, request)
     if (!ok) throw new Error('failed to deactivate license')
+    return { ok: true }
+  })
+
+export const setPassword = createServerFn({ method: 'POST' })
+  .inputValidator((input: unknown) => {
+    const { password, passwordConfirmation, currentPassword } = input as {
+      password: string
+      passwordConfirmation: string
+      currentPassword?: string
+    }
+    if (!password || password.length < 8) throw new Error('password must be at least 8 characters')
+    if (password !== passwordConfirmation) throw new Error('passwords do not match')
+    return { password, passwordConfirmation, currentPassword }
+  })
+  .handler(async ({ data }) => {
+    const request = getRequest()
+    const result = await api.setPassword(data.password, data.passwordConfirmation, data.currentPassword, request)
+    if (!result.ok) throw new Error(result.error)
     return { ok: true }
   })

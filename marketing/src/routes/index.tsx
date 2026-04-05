@@ -40,8 +40,6 @@ function Daemon8Page() {
       <HexDivider />
       <SpeedSection />
       <HexDivider />
-      <InstallSection />
-      <HexDivider />
       <PricingSection />
       <GradientDivider />
       <Footer />
@@ -128,8 +126,8 @@ function Hero() {
             <a href="/login" className="da-btn da-btn--primary">
               Start Free Trial
             </a>
-            <a href="#install" className="da-btn da-btn--ghost">
-              Download
+            <a href="/login" className="da-btn da-btn--ghost">
+              Get Started
             </a>
           </div>
         </ScrollReveal>
@@ -294,84 +292,6 @@ function SpeedSection() {
    9. INSTALL
    ═══════════════════════════════════════════ */
 
-function InstallSection() {
-  return (
-    <section id="install" className="da-section">
-      <ScrollReveal>
-        <h2 className="da-section__heading">Get Started</h2>
-        <p className="da-section__subhead">
-          Download the binary. Run the installer. Your daemon is running in under a minute.
-        </p>
-      </ScrollReveal>
-
-      <ScrollReveal delay={0.1}>
-        <div className="da-install-steps">
-          <div className="da-install-step">
-            <div className="da-install-step__number">Step 1</div>
-            <div className="da-install-step__title">Download</div>
-            <div className="da-download-btns">
-              <a className="da-download-btn" href="https://daemon8.ai/releases/latest/daemon8-macos-arm64.tar.gz">
-                macOS (Apple Silicon)
-              </a>
-              <a className="da-download-btn" href="https://daemon8.ai/releases/latest/daemon8-macos-x86_64.tar.gz">
-                macOS (Intel)
-              </a>
-            </div>
-          </div>
-
-          <div className="da-install-step">
-            <div className="da-install-step__number">Step 2</div>
-            <div className="da-install-step__title">Install</div>
-            <div className="da-install-step__body">
-              <Terminal title="terminal">
-                <span>$ daemon8 install</span>
-              </Terminal>
-            </div>
-            <ul style={{ listStyle: 'none', padding: 0, marginTop: '0.75rem' }}>
-              <li className="da-install-step__body">Places binary in your PATH</li>
-              <li className="da-install-step__body">Sets up launchd service (macOS)</li>
-              <li className="da-install-step__body">Prompts for your license key</li>
-            </ul>
-          </div>
-
-          <div className="da-install-step">
-            <div className="da-install-step__number">Step 3</div>
-            <div className="da-install-step__title">macOS Permissions</div>
-            <div className="da-platform-note">
-              <div className="da-platform-note__label">1. Gatekeeper</div>
-              <div className="da-platform-note__text">
-                macOS will block the binary the first time you run it:
-                "daemon8 cannot be opened because the developer cannot be
-                verified." Open <strong>System Settings &gt; Privacy &amp;
-                Security</strong>, scroll down, and click <strong>"Allow
-                Anyway"</strong> next to the daemon8 warning.
-              </div>
-            </div>
-            <div className="da-platform-note" style={{ marginTop: '0.5rem' }}>
-              <div className="da-platform-note__label">2. App Management</div>
-              <div className="da-platform-note__text">
-                When daemon8 installs itself to your PATH, macOS will ask
-                you to allow it under <strong>System Settings &gt; Privacy
-                &amp; Security &gt; App Management</strong>. Toggle daemon8
-                on to let it place the binary and manage the background service.
-              </div>
-            </div>
-            <div className="da-platform-note" style={{ marginTop: '0.5rem' }}>
-              <div className="da-platform-note__label">3. Network</div>
-              <div className="da-platform-note__text">
-                On first launch, macOS may ask to allow incoming network
-                connections. Click <strong>Allow</strong> &mdash; the daemon
-                only binds to localhost (port 9077), so nothing is exposed
-                to your network.
-              </div>
-            </div>
-          </div>
-        </div>
-      </ScrollReveal>
-    </section>
-  );
-}
-
 /* ═══════════════════════════════════════════
    10. PRICING
    ═══════════════════════════════════════════ */
@@ -432,9 +352,12 @@ function Footer() {
         <a href="https://daemon8.ai/changelog" className="da-footer__link">Changelog</a>
         <a href="https://daemon8.ai/docs/sdks" className="da-footer__link">SDKs</a>
         <a href="mailto:support@daemon8.ai" className="da-footer__link">Support</a>
+        <a href="https://havy.tech/contact" className="da-footer__link">Contact</a>
+        <a href="/privacy" className="da-footer__link">Privacy</a>
+        <a href="/terms" className="da-footer__link">Terms</a>
       </div>
       <div className="da-footer__copyright">
-        &copy; 2026 Havy Technologies
+        &copy; 2026 <a href="https://havy.tech" className="da-footer__company">Havy.tech LLC</a>
       </div>
     </footer>
   );

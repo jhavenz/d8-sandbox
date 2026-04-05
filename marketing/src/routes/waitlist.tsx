@@ -1,12 +1,18 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Daemon8Icon } from '#/components/Daemon8Logo'
+import { getApiBaseUrl } from '#/lib/auth'
 
 export const Route = createFileRoute('/waitlist')({
+  loader: async () => {
+    const apiBase = await getApiBaseUrl()
+    return { apiBase }
+  },
   component: WaitlistPage,
 })
 
 function WaitlistPage() {
+  const { apiBase } = Route.useLoaderData()
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
   const [submitted, setSubmitted] = useState(false)
@@ -18,7 +24,7 @@ function WaitlistPage() {
     setError(null)
 
     try {
-      const res = await fetch('/api/waitlist/subscribe', {
+      const res = await fetch(`${apiBase}/api/waitlist/subscribe`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),

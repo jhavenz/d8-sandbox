@@ -564,16 +564,7 @@
 }
 
 .da-hex-card::before {
-  content: '';
-  position: absolute;
-  top: 1.25rem;
-  left: 1.25rem;
-  width: 24px;
-  height: 28px;
-  background: none;
-  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
-  border: 1px solid var(--da-blue);
-  opacity: 0.15;
+  display: none;
 }
 
 .da-hex-card__icon {
@@ -1648,6 +1639,138 @@
   letter-spacing: 0.04em;
 }
 
+.da-footer__company {
+  color: var(--da-muted);
+  text-decoration: none;
+  transition: color 0.15s;
+}
+
+.da-footer__company:hover {
+  color: var(--da-blue);
+}
+
+/* ═══════════════════════════════════════════
+   Legal Pages (Privacy, Terms)
+   ═══════════════════════════════════════════ */
+
+.da-legal {
+  min-height: 100vh;
+  background: var(--da-bg);
+  color: var(--da-text);
+}
+
+.da-legal__header {
+  display: flex;
+  justify-content: center;
+  padding: 2rem 0 1rem;
+}
+
+.da-legal__body {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 1rem 2rem 2rem;
+  font-family: var(--font-sans, system-ui);
+  font-size: 0.9375rem;
+  line-height: 1.7;
+}
+
+.da-legal__body h1 {
+  font-family: var(--font-mono);
+  font-size: 1.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.da-legal__updated {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--da-muted);
+  margin-bottom: 2rem;
+}
+
+.da-legal__body h2 {
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  margin-top: 2.5rem;
+  margin-bottom: 0.75rem;
+  color: var(--da-accent);
+}
+
+.da-legal__body h3 {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.da-legal__body p {
+  margin-bottom: 1rem;
+}
+
+.da-legal__body ul {
+  margin-bottom: 1rem;
+  padding-left: 1.5rem;
+}
+
+.da-legal__body li {
+  margin-bottom: 0.4rem;
+}
+
+.da-legal__body a {
+  color: var(--da-blue);
+  text-decoration: none;
+}
+
+.da-legal__body a:hover {
+  text-decoration: underline;
+}
+
+.da-legal__company {
+  margin-top: 3rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--da-border);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+.da-legal__company a {
+  color: var(--da-muted);
+}
+
+.da-legal__company a:hover {
+  color: var(--da-blue);
+}
+
+.da-legal__footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1.5rem 2rem 3rem;
+  max-width: 680px;
+  margin-inline: auto;
+}
+
+.da-legal__footer a {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--da-muted);
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.da-legal__footer a:hover {
+  color: var(--da-text);
+}
+
+.da-legal__footer-sep {
+  width: 1px;
+  height: 12px;
+  background: var(--da-muted);
+  opacity: 0.3;
+}
+
 /* ═══════════════════════════════════════════
    Event Stream Visualization (GSAP)
    ═══════════════════════════════════════════ */
@@ -1939,6 +2062,13 @@
   margin-bottom: 1.5rem;
 }
 
+.da-auth-card__subtitle {
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  color: var(--da-muted);
+  margin-top: 0.375rem;
+}
+
 .da-auth-form {
   display: flex;
   flex-direction: column;
@@ -2018,7 +2148,6 @@
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  margin-top: 1rem;
 }
 
 .da-btn--oauth {
@@ -2027,8 +2156,8 @@
   justify-content: center;
   gap: 0.625rem;
   padding: 0.75rem 1rem;
-  background: var(--da-surface);
-  border: 1px solid var(--da-border);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(48, 54, 61, 0.9);
   border-radius: 6px;
   color: var(--da-text);
   font-family: var(--font-mono);
@@ -2068,6 +2197,75 @@
   padding: 1rem;
   background: rgba(0, 0, 0, 0.2);
   border-radius: 6px;
+}
+
+/* Auth divider */
+
+.da-auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 1.25rem 0;
+}
+
+.da-auth-divider::before,
+.da-auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--da-border);
+}
+
+.da-auth-divider span {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--da-muted);
+}
+
+.da-auth-divider--expandable {
+  justify-content: center;
+  margin-top: 1.5rem;
+}
+
+.da-auth-divider--expandable::before,
+.da-auth-divider--expandable::after {
+  display: none;
+}
+
+.da-auth-divider__toggle {
+  background: none;
+  border: none;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--da-muted);
+  cursor: pointer;
+  padding: 0.5rem 0;
+  transition: color 0.2s ease;
+}
+
+.da-auth-divider__toggle:hover {
+  color: var(--da-text);
+}
+
+/* Modal overlay */
+
+.da-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(4px);
+}
+
+.da-modal {
+  width: 100%;
+  max-width: 420px;
+  margin: 1rem;
 }
 
 /* Footer links below the card */
@@ -2164,6 +2362,24 @@
 
 .da-dashboard-header__signout:hover {
   opacity: 0.75;
+}
+
+.da-pw-indicator {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #D29922;
+  background: rgba(210, 153, 34, 0.1);
+  border: 1px solid rgba(210, 153, 34, 0.3);
+  border-radius: 4px;
+  padding: 0.25rem 0.5rem;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.da-pw-indicator:hover {
+  background: rgba(210, 153, 34, 0.2);
 }
 
 /* Body / content area */
@@ -2290,6 +2506,12 @@
   border: 1px solid rgba(210, 153, 34, 0.3);
 }
 
+.da-lic-badge--trial {
+  color: #fff;
+  background: rgba(99, 179, 237, 0.15);
+  border: 1px solid rgba(99, 179, 237, 0.5);
+}
+
 .da-lic-badge--expired {
   color: var(--da-red, #f85149);
   border: 1px solid rgba(248, 81, 73, 0.3);
@@ -2346,6 +2568,152 @@
   color: var(--da-text);
 }
 
+/* ─── Daemon Status Indicator ─────────────────────────── */
+
+.da-daemon-status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 0.875rem;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  border: 1px solid;
+}
+
+.da-daemon-status__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.da-daemon-status--running {
+  border-color: rgba(63, 185, 80, 0.3);
+  color: #3fb950;
+  background: rgba(63, 185, 80, 0.06);
+}
+
+.da-daemon-status--running .da-daemon-status__dot {
+  background: #3fb950;
+  box-shadow: 0 0 6px rgba(63, 185, 80, 0.5);
+}
+
+.da-daemon-status--not-installed {
+  border-color: rgba(139, 148, 158, 0.3);
+  color: var(--da-muted);
+  background: rgba(139, 148, 158, 0.04);
+}
+
+.da-daemon-status--not-installed .da-daemon-status__dot {
+  background: var(--da-muted);
+}
+
+.da-daemon-status--stale {
+  border-color: rgba(210, 153, 34, 0.3);
+  color: #d29922;
+  background: rgba(210, 153, 34, 0.06);
+}
+
+.da-daemon-status--stale .da-daemon-status__dot {
+  background: #d29922;
+}
+
+.da-daemon-status--installed {
+  border-color: rgba(88, 166, 255, 0.3);
+  color: #58a6ff;
+  background: rgba(88, 166, 255, 0.06);
+}
+
+.da-daemon-status--installed .da-daemon-status__dot {
+  background: #58a6ff;
+}
+
+/* ─── Deactivation Confirmation ──────────────────────── */
+
+.da-confirm-inline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.da-confirm-inline__text {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--da-red, #f85149);
+}
+
+/* ─── Agent Setup Section ────────────────────────────── */
+
+.da-agent-setup {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid rgba(139, 148, 158, 0.12);
+}
+
+.da-agent-setup__desc {
+  font-size: 0.8125rem;
+  color: var(--da-muted);
+  margin-bottom: 0.75rem;
+  line-height: 1.5;
+}
+
+.da-agent-setup__commands {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.da-agent-setup__cmd-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.da-agent-setup__cmd-label {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--da-muted);
+}
+
+/* ─── Collapsible Install ────────────────────────────── */
+
+.da-collapsible-install {
+  margin-top: 0.75rem;
+}
+
+.da-collapsible-install__toggle {
+  background: none;
+  border: none;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--da-muted);
+  cursor: pointer;
+  padding: 0.375rem 0;
+  transition: color 0.2s ease;
+}
+
+.da-collapsible-install__toggle:hover {
+  color: var(--da-text);
+}
+
+/* ─── Modal Actions ──────────────────────────────────── */
+
+.da-modal__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.da-modal__skip {
+  font-size: 0.8125rem;
+  width: 100%;
+  justify-content: center;
+}
+
 /* ─── Dashboard Responsive ─────────────────────────────── */
 
 @media (max-width: 768px) {
@@ -2381,7 +2749,89 @@
     justify-content: center;
   }
 
+  .da-dashboard-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .da-lic-card__top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .da-lic-card__meta {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+  }
+
+  .da-lic-card__key {
+    font-size: 0.75rem;
+    word-break: break-all;
+  }
+
+  .da-lic-card__actions {
+    flex-direction: column;
+  }
+
+  .da-lic-card__actions .da-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
   .da-lic-install__cmd {
     font-size: 0.625rem;
+    word-break: break-all;
   }
+
+  /* Modal */
+  .da-modal {
+    margin: 0.5rem;
+  }
+
+  .da-modal-overlay {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+}
+
+/* ─── Auth Pages Responsive ────────────────────────────── */
+
+@media (max-width: 540px) {
+  .da-auth-wrap {
+    padding: 0 0.75rem;
+  }
+
+  .da-auth-card {
+    padding: 1.25rem;
+  }
+
+  .da-auth-logo {
+    gap: 0.5rem;
+  }
+
+  .da-auth-logo__wordmark {
+    font-size: 0.875rem;
+  }
+
+  .da-auth-divider {
+    margin: 1rem 0;
+  }
+
+  .da-auth-footer {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .da-auth-footer__sep {
+    display: none;
+  }
+}
+
+/* ─── Touch Targets ────────────────────────────────────── */
+
+.da-auth-input,
+.da-auth-submit,
+.da-btn--oauth,
+.da-waitlist__input,
+.da-lic-install__copy {
+  min-height: 44px;
 }

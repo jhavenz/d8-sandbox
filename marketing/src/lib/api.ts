@@ -1,5 +1,13 @@
 const API_BASE = process.env.LARAVEL_API_URL!
 
+export interface User {
+  id: string
+  email: string
+  name: string | null
+  avatar_url: string | null
+  has_password: boolean
+}
+
 export interface License {
   id: string
   email: string
@@ -10,6 +18,11 @@ export interface License {
   last_verified_at: string | null
   stripe_customer_id: string | null
   stripe_subscription_id: string | null
+}
+
+export interface LinkedProvider {
+  provider: string
+  linked_at: string
 }
 
 function forwardCookie(request: Request): HeadersInit {
@@ -28,7 +41,9 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   })
 }
 
-export async function getUser(request: Request): Promise<{ id: string; email: string; name: string | null; avatar_url: string | null } | null> {
+// Auth
+
+export async function getUser(request: Request): Promise<User | null> {
   const res = await apiFetch('/api/user', { headers: forwardCookie(request) })
   if (!res.ok) return null
   return res.json()
@@ -41,9 +56,55 @@ export async function destroySession(request: Request): Promise<void> {
   })
 }
 
+export async function loginWithCredentials(email: string, password: string): Promise<{ ok: boolean; error?: string }> {
+  const res = await apiFetch('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  })
+  if (res.ok) return { ok: true }
+  const data = await res.json().catch(() => ({}))
+  return { ok: false, error: data.error ?? 'Login failed.' }
+}
+
+export async function setPassword(
+  password: string,
+  passwordConfirmation: string,
+  currentPassword: string | undefined,
+  request: Request,
+): Promise<{ ok: boolean; error?: string }> {
+  const body: Record<string, string> = {
+    password,
+    password_confirmation: passwordConfirmation,
+  }
+  if (currentPassword) body.current_password = currentPassword
+
+  const res = await apiFetch('/api/auth/password', {
+    method: 'POST',
+    body: JSON.stringify(body),
+    headers: forwardCookie(request),
+  })
+  if (res.ok) return { ok: true }
+  const data = await res.json().catch(() => ({}))
+  return { ok: false, error: data.error ?? 'Failed to set password.' }
+}
+
+export async function getProviders(request: Request): Promise<LinkedProvider[]> {
+  const res = await apiFetch('/api/user/providers', { headers: forwardCookie(request) })
+  if (!res.ok) return []
+  return res.json()
+}
+
+// Licenses
+
 export async function getUserLicenses(request: Request): Promise<License[]> {
   const res = await apiFetch('/api/licenses', { headers: forwardCookie(request) })
   if (!res.ok) return []
+  return res.json()
+}
+
+export async function getLicenseByKey(key: string): Promise<License | null> {
+  const res = await apiFetch(`/api/licenses/by-key/${encodeURIComponent(key)}`)
+  if (!res.ok) return null
   return res.json()
 }
 
