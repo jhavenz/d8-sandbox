@@ -47,8 +47,6 @@ enum Commands {
     Tail(client::TailArgs),
     /// Query stored observations
     Query(client::QueryArgs),
-    /// Connect daemon to a browser instance
-    Connect(client::ConnectArgs),
     /// List active data source connections
     Connections(client::ClientArgs),
     /// Browser DevTools commands
@@ -114,24 +112,11 @@ struct ServeArgs {
     #[arg(long)]
     port: Option<u16>,
     #[arg(long)]
-    db: Option<String>,
-    #[arg(long)]
     browser: Option<String>,
-    #[arg(long)]
-    retention: Option<String>,
-    #[arg(long)]
-    mcp_stdio: bool,
-    #[arg(long)]
-    mcp_http: bool,
-    /// Log directory path (default: platform data dir)
-    #[arg(long)]
+    #[arg(long, hide = true)]
     log_dir: Option<String>,
-    /// Log level: trace, debug, info, warn, error
-    #[arg(long)]
+    #[arg(long, hide = true)]
     log_level: Option<String>,
-    /// Disable stderr logging (useful when running as MCP server)
-    #[arg(long)]
-    no_stderr: bool,
 }
 
 
@@ -157,9 +142,6 @@ async fn main() -> Result<()> {
             if let Some(ref level) = args.log_level {
                 cfg.logging.level = level.clone();
             }
-            if args.no_stderr {
-                cfg.logging.stderr = false;
-            }
             init_tracing(cli.verbose, &cfg.logging)
         }
         _ => {
@@ -173,7 +155,6 @@ async fn main() -> Result<()> {
         Commands::Status(args) => client::cmd_status(args).await,
         Commands::Tail(args) => client::cmd_tail(args).await,
         Commands::Query(args) => client::cmd_query(args).await,
-        Commands::Connect(args) => client::cmd_connect(args).await,
         Commands::Connections(args) => client::cmd_connections(args).await,
         Commands::Browser(sub) => client::cmd_chrome(sub).await,
         Commands::Logs { follow } => cmd_logs(cli.config, follow),
@@ -280,21 +261,9 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     if let Some(port) = args.port {
         cfg.server.port = port;
     }
-    if let Some(ref db) = args.db {
-        cfg.storage.path = db.clone();
-    }
-    if let Some(ref retention) = args.retention {
-        cfg.storage.retention = retention.clone();
-    }
     if let Some(ref endpoint) = args.browser {
         cfg.browser.auto_connect = true;
         cfg.browser.endpoint = endpoint.clone();
-    }
-    if args.mcp_stdio {
-        cfg.mcp.stdio = true;
-    }
-    if args.mcp_http {
-        cfg.mcp.http = true;
     }
 
     // Storage
@@ -594,29 +563,24 @@ fn cmd_config(config_path: Option<String>, json: bool) -> Result<()> {
         return Ok(());
     }
 
-    let val = |s: &str| if s.is_empty() { style::dim("(not set)") } else { s.to_string() };
+    let val = |s: &str| if s.is_empty() { style::dim("(default)") } else { s.to_string() };
     let bval = |b: bool| if b { style::green("true") } else { "false".to_string() };
 
     println!("  {}", style::blue("Server"));
     println!("    {} {}", style::label("port"), cfg.server.port);
-    println!("    {} {}", style::label("host"), cfg.server.host);
     println!();
     println!("  {}", style::blue("Browser"));
-    println!("    {} {}", style::label("auto_connect"), bval(cfg.browser.auto_connect));
     println!("    {} {}", style::label("endpoint"), cfg.browser.endpoint);
     println!("    {} {}", style::label("path"), val(&cfg.browser.path));
     println!();
     println!("  {}", style::blue("Storage"));
     println!("    {} {}", style::label("retention"), cfg.storage.retention);
-    println!("    {} {}", style::label("path"), val(&cfg.storage.path));
     println!();
-    println!("  {}", style::blue("MCP"));
-    println!("    {} {}", style::label("stdio"), bval(cfg.mcp.stdio));
-    println!("    {} {}", style::label("http"), bval(cfg.mcp.http));
+    println!("  {}", style::blue("Device"));
+    println!("    {} {}", style::label("adb"), bval(cfg.adb.enabled));
     println!();
     println!("  {}", style::blue("Logging"));
     println!("    {} {}", style::label("level"), cfg.logging.level);
-    println!("    {} {}", style::label("stderr"), bval(cfg.logging.stderr));
 
     Ok(())
 }

@@ -52,14 +52,6 @@ pub struct QueryArgs {
     pub limit: usize,
 }
 
-#[derive(clap::Args)]
-pub struct ConnectArgs {
-    /// Browser DevTools endpoint URL
-    pub endpoint: String,
-    #[command(flatten)]
-    pub client: ClientArgs,
-}
-
 #[derive(Subcommand)]
 pub enum ChromeSubcommand {
     /// List monitored browser tabs
@@ -355,32 +347,6 @@ pub async fn cmd_query(args: QueryArgs) -> Result<()> {
         "{} observations (checkpoint: {})",
         slice.observations.len(),
         slice.checkpoint.0
-    );
-
-    Ok(())
-}
-
-// ---------------------------------------------------------------------------
-// cmd_connect
-// ---------------------------------------------------------------------------
-
-pub async fn cmd_connect(args: ConnectArgs) -> Result<()> {
-    let url = format!("{}/api/connect", base_url(args.client.port));
-    let body = serde_json::json!({ "endpoint": args.endpoint });
-
-    let client = reqwest::Client::new();
-    let resp = client
-        .post(&url)
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| handle_reqwest_error(e, args.client.port))?;
-    let resp = check_response(resp).await?;
-
-    let result: serde_json::Value = resp.json().await.unwrap_or_default();
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&result).unwrap_or_default()
     );
 
     Ok(())
