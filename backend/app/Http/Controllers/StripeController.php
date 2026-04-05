@@ -2,16 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\License;
+use App\Models\User;
 use App\Services\EmailService;
 use App\Services\LicenseService;
 use App\Services\StripeService;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Stripe\Checkout\Session;
 use Stripe\Exception\SignatureVerificationException;
 use Stripe\Invoice;
 use Stripe\Subscription;
-use Symfony\Component\HttpFoundation\Response;
 
 class StripeController extends Controller
 {
@@ -86,7 +88,13 @@ class StripeController extends Controller
                 ),
                 default => null,
             };
+        } catch (ModelNotFoundException $e) {
+            // Business logic error -- acknowledge receipt so Stripe stops retrying
+            report($e);
+
+            return response()->json(['error' => 'resource not found', 'acknowledged' => true], 200);
         } catch (\Throwable $e) {
+            // Transient error -- return 500 so Stripe retries
             report($e);
 
             return response()->json(['error' => 'handler failed'], 500);
@@ -115,7 +123,7 @@ class StripeController extends Controller
         // Retrieve line items to get quantity (not included in webhook by default)
         $quantity = 1;
         try {
-            $lineItems = \Stripe\Checkout\Session::retrieve($session->id, [
+            $lineItems = Session::retrieve($session->id, [
                 'expand' => ['line_items'],
             ])->line_items;
             if ($lineItems?->data) {
@@ -125,11 +133,23 @@ class StripeController extends Controller
             // Fall back to 1 if retrieval fails
         }
 
-        // Upgrade the existing trial license (or first unsubscribed license)
-        $licenseService->upgrade($email, $customerId, $subscriptionId);
+        // Use metadata.license_id when available (handles multi-license users);
+        // fall back to email lookup for sessions without metadata
+        $licenseId = $session->metadata['license_id'] ?? null;
+
+        if ($licenseId) {
+            $license = License::findOrFail($licenseId);
+            $license->update([
+                'stripe_customer_id' => $customerId,
+                'stripe_subscription_id' => $subscriptionId,
+                'expires_at' => now()->addYear(),
+            ]);
+        } else {
+            $licenseService->upgrade($email, $customerId, $subscriptionId);
+        }
 
         // Create additional licenses for quantity > 1
-        $user = \App\Models\User::where('email', $email)->first();
+        $user = User::where('email', $email)->first();
         if ($user && $quantity > 1) {
             for ($i = 1; $i < $quantity; $i++) {
                 $licenseService->createPaidLicense($user, $customerId, $subscriptionId);
