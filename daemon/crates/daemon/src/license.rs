@@ -405,6 +405,10 @@ fn machine_id() -> String {
     hex::encode(hasher.finalize())
 }
 
+pub fn machine_id_public() -> String {
+    machine_id()
+}
+
 fn platform_machine_id() -> String {
     #[cfg(target_os = "macos")]
     {

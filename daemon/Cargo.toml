@@ -88,6 +88,8 @@ clap_complete = "4"
 owo-colors = "4"
 comfy-table = "7"
 toml = "0.8"
+cliclack = "0.3"
+dirs = "6"
 
 # Utilities
 futures = "0.3"

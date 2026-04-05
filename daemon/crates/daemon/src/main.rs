@@ -4,6 +4,7 @@ mod config;
 mod license;
 mod screenshot;
 mod service;
+mod setup;
 
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -69,7 +70,18 @@ enum Commands {
     Install,
     /// Remove daemon8 system service
     Uninstall,
-    /// Transfer your license to this machine
+    /// Interactive setup wizard (run after install)
+    Setup,
+    /// Show license status or activate
+    #[command(subcommand)]
+    License(LicenseSubcommand),
+}
+
+#[derive(Subcommand)]
+enum LicenseSubcommand {
+    /// Show current license status
+    Status,
+    /// Activate license key on this machine
     Activate,
 }
 
@@ -146,11 +158,11 @@ async fn main() -> Result<()> {
         Commands::Completions { shell } => cmd_completions(shell),
         Commands::Install => service::cmd_install(),
         Commands::Uninstall => service::cmd_uninstall(),
-        Commands::Activate => {
-            eprintln!("License activation is not yet available.");
-            eprintln!("Contact support@havy.tech for license transfers.");
-            std::process::exit(1);
-        }
+        Commands::Setup => setup::cmd_setup().await,
+        Commands::License(sub) => match sub {
+            LicenseSubcommand::Status => setup::cmd_license_status(),
+            LicenseSubcommand::Activate => setup::cmd_license_activate().await,
+        },
     }
 }
 

@@ -957,47 +957,86 @@ fn resolve_session<'a>(
         .ok_or_else(|| anyhow::anyhow!("No browser tabs open. Navigate to a page or the daemon will discover tabs automatically."))
 }
 
-// -- Chrome auto-launch ------------------------------------------------------
+// -- Chromium browser discovery -----------------------------------------------
 
-fn find_chrome_binary() -> Option<std::path::PathBuf> {
-    use std::path::PathBuf;
-
+const CHROMIUM_BROWSERS: &[(&str, &[&str])] = &[
     #[cfg(target_os = "macos")]
-    {
-        let path = PathBuf::from("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
-        if path.exists() {
-            return Some(path);
-        }
-    }
+    ("Google Chrome",    &["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]),
+    #[cfg(target_os = "macos")]
+    ("Microsoft Edge",   &["/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"]),
+    #[cfg(target_os = "macos")]
+    ("Brave Browser",    &["/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"]),
+    #[cfg(target_os = "macos")]
+    ("Arc",              &["/Applications/Arc.app/Contents/MacOS/Arc"]),
+    #[cfg(target_os = "macos")]
+    ("Vivaldi",          &["/Applications/Vivaldi.app/Contents/MacOS/Vivaldi"]),
+    #[cfg(target_os = "macos")]
+    ("Chromium",         &["/Applications/Chromium.app/Contents/MacOS/Chromium"]),
 
     #[cfg(target_os = "linux")]
-    {
-        for name in &["google-chrome", "google-chrome-stable", "chromium-browser", "chromium"] {
-            if let Ok(output) = std::process::Command::new("which").arg(name).output() {
-                if output.status.success() {
-                    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                    if !path.is_empty() {
-                        return Some(PathBuf::from(path));
-                    }
-                }
-            }
-        }
-    }
+    ("Google Chrome",    &["google-chrome", "google-chrome-stable"]),
+    #[cfg(target_os = "linux")]
+    ("Microsoft Edge",   &["microsoft-edge", "microsoft-edge-stable"]),
+    #[cfg(target_os = "linux")]
+    ("Brave Browser",    &["brave-browser", "brave-browser-stable"]),
+    #[cfg(target_os = "linux")]
+    ("Vivaldi",          &["vivaldi", "vivaldi-stable"]),
+    #[cfg(target_os = "linux")]
+    ("Chromium",         &["chromium-browser", "chromium"]),
 
     #[cfg(target_os = "windows")]
-    {
-        for dir in &[
-            r"C:\Program Files\Google\Chrome\Application",
-            r"C:\Program Files (x86)\Google\Chrome\Application",
-        ] {
-            let path = PathBuf::from(dir).join("chrome.exe");
-            if path.exists() {
+    ("Google Chrome",    &[r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+                           r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"]),
+    #[cfg(target_os = "windows")]
+    ("Microsoft Edge",   &[r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                           r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"]),
+    #[cfg(target_os = "windows")]
+    ("Brave Browser",    &[r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+                           r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe"]),
+    #[cfg(target_os = "windows")]
+    ("Vivaldi",          &[r"C:\Program Files\Vivaldi\Application\vivaldi.exe"]),
+];
+
+fn resolve_binary(candidate: &str) -> Option<std::path::PathBuf> {
+    use std::path::PathBuf;
+    let path = PathBuf::from(candidate);
+    if path.is_absolute() {
+        return path.exists().then_some(path);
+    }
+    // Relative name -- look up in PATH
+    std::process::Command::new("which")
+        .arg(candidate)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| {
+            let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            (!s.is_empty()).then(|| PathBuf::from(s))
+        })
+}
+
+fn find_chromium_binary() -> Option<std::path::PathBuf> {
+    for (_name, candidates) in CHROMIUM_BROWSERS {
+        for candidate in *candidates {
+            if let Some(path) = resolve_binary(candidate) {
                 return Some(path);
             }
         }
     }
-
     None
+}
+
+pub fn find_all_chromium_browsers() -> Vec<(String, std::path::PathBuf)> {
+    let mut found = Vec::new();
+    for (name, candidates) in CHROMIUM_BROWSERS {
+        for candidate in *candidates {
+            if let Some(path) = resolve_binary(candidate) {
+                found.push((name.to_string(), path));
+                break; // one path per browser name is enough
+            }
+        }
+    }
+    found
 }
 
 /// Launch or reattach to the daemon-managed Chrome instance.
@@ -1010,8 +1049,15 @@ fn find_chrome_binary() -> Option<std::path::PathBuf> {
 /// --remote-debugging-port=0 so Chrome picks a free port, then reads
 /// the DevToolsActivePort file to discover the actual port.
 async fn launch_chrome() -> Result<String> {
-    let user_data_dir = std::env::temp_dir().join("daemon8-chrome");
-    let active_port_file = user_data_dir.join("DevToolsActivePort");
+    let tmp = std::env::temp_dir();
+    let user_data_dir = tmp.join("daemon8-browser");
+    // Check legacy path for backward compat
+    let legacy_dir = tmp.join("daemon8-chrome");
+    let (user_data_dir, active_port_file) = if !user_data_dir.exists() && legacy_dir.exists() {
+        (legacy_dir.clone(), legacy_dir.join("DevToolsActivePort"))
+    } else {
+        (user_data_dir.clone(), user_data_dir.join("DevToolsActivePort"))
+    };
 
     // Check if a previously-launched daemon Chrome is still running
     if let Ok(contents) = std::fs::read_to_string(&active_port_file) {
@@ -1026,10 +1072,10 @@ async fn launch_chrome() -> Result<String> {
         let _ = std::fs::remove_file(&active_port_file);
     }
 
-    let chrome = match find_chrome_binary() {
+    let chrome = match find_chromium_binary() {
         Some(path) => path,
         None => {
-            anyhow::bail!("Chrome not found on this system");
+            anyhow::bail!("No Chromium-based browser found on this system");
         }
     };
 

@@ -59,6 +59,8 @@ pub struct ChromeConfig {
     pub reconnect_interval_secs: u64,
     #[serde(default = "default_max_reconnect")]
     pub max_reconnect_interval_secs: u64,
+    #[serde(default)]
+    pub browser: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -248,6 +250,7 @@ impl Default for ChromeConfig {
             endpoint: default_chrome_endpoint(),
             reconnect_interval_secs: default_reconnect_interval(),
             max_reconnect_interval_secs: default_max_reconnect(),
+            browser: String::new(),
         }
     }
 }
