@@ -8,8 +8,20 @@ use crate::config;
 // daemon8 setup -- interactive wizard
 // ---------------------------------------------------------------------------
 
+fn print_banner() {
+    let dim = "\x1b[2m";
+    let blue = "\x1b[34;1m";
+    let reset = "\x1b[0m";
+    eprintln!();
+    eprintln!("  {dim}╔══════════════════════╗{reset}");
+    eprintln!("  {dim}║    D A E M O N  {blue}8{dim}    ║{reset}");
+    eprintln!("  {dim}╚══════════════════════╝{reset}");
+    eprintln!();
+}
+
 pub async fn cmd_setup() -> Result<()> {
-    cliclack::intro("Daemon8 Setup")?;
+    print_banner();
+    cliclack::intro("Setup")?;
 
     let config_dir = config::config_dir();
     let config_path = config_dir.join("config.toml");
