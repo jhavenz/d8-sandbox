@@ -13,10 +13,15 @@ Route::get('/auth/{provider}', [AuthController::class, 'redirect'])
 Route::get('/auth/callback/{provider}', [AuthController::class, 'callback'])
     ->where('provider', 'google|github');
 
+// Auth -- email/password login
+Route::post('/auth/login', [AuthController::class, 'login']);
+
 // Auth -- session
 Route::middleware('auth')->group(function () {
     Route::get('/user', [AuthController::class, 'user']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
+    Route::post('/auth/password', [AuthController::class, 'setPassword']);
+    Route::get('/user/providers', [AuthController::class, 'providers']);
 });
 
 // Licenses -- authenticated

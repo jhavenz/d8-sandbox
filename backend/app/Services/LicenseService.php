@@ -29,6 +29,18 @@ class LicenseService
         ]);
     }
 
+    public function createPaidLicense(User $user, string $customerId, string $subscriptionId): License
+    {
+        return License::create([
+            'id' => $this->generateKey(),
+            'user_id' => $user->id,
+            'email' => $user->email,
+            'stripe_customer_id' => $customerId,
+            'stripe_subscription_id' => $subscriptionId,
+            'expires_at' => now()->addYear(),
+        ]);
+    }
+
     public function upgrade(string $email, string $customerId, string $subscriptionId): License
     {
         $license = License::where('email', $email)->firstOrFail();

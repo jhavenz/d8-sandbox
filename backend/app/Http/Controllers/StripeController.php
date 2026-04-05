@@ -15,7 +15,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 class StripeController extends Controller
 {
-    public function checkout(Request $request, StripeService $stripe): Response
+    public function checkout(Request $request, StripeService $stripe): JsonResponse
     {
         $user = $request->user();
         $licenses = $user->licenses()->whereNull('stripe_subscription_id')->get();
@@ -30,7 +30,7 @@ class StripeController extends Controller
             return response()->json(['error' => 'failed to create checkout session'], 500);
         }
 
-        return redirect($session->url, 303);
+        return response()->json(['url' => $session->url]);
     }
 
     public function portal(Request $request, StripeService $stripe): JsonResponse
@@ -112,7 +112,30 @@ class StripeController extends Controller
             throw new \RuntimeException('checkout session missing customer or subscription');
         }
 
+        // Retrieve line items to get quantity (not included in webhook by default)
+        $quantity = 1;
+        try {
+            $lineItems = \Stripe\Checkout\Session::retrieve($session->id, [
+                'expand' => ['line_items'],
+            ])->line_items;
+            if ($lineItems?->data) {
+                $quantity = $lineItems->data[0]->quantity ?? 1;
+            }
+        } catch (\Throwable) {
+            // Fall back to 1 if retrieval fails
+        }
+
+        // Upgrade the existing trial license (or first unsubscribed license)
         $licenseService->upgrade($email, $customerId, $subscriptionId);
+
+        // Create additional licenses for quantity > 1
+        $user = \App\Models\User::where('email', $email)->first();
+        if ($user && $quantity > 1) {
+            for ($i = 1; $i < $quantity; $i++) {
+                $licenseService->createPaidLicense($user, $customerId, $subscriptionId);
+            }
+        }
+
         $emailService->sendPurchaseConfirmation($email);
     }
 

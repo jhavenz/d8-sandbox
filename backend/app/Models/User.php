@@ -2,29 +2,49 @@
 
 namespace App\Models;
 
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
 
-class User extends Authenticatable
+class User extends Authenticatable implements MustVerifyEmail
 {
-    use HasUlids;
+    use HasUlids, Notifiable;
 
     protected $fillable = [
         'email',
         'name',
         'avatar_url',
-        'provider',
-        'provider_id',
+        'password',
+        'password_set_at',
+        'email_verified_at',
     ];
 
     protected $hidden = [
-        'provider',
-        'provider_id',
+        'password',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'password_set_at' => 'datetime',
+            'email_verified_at' => 'datetime',
+        ];
+    }
 
     public function licenses(): HasMany
     {
         return $this->hasMany(License::class);
+    }
+
+    public function providers(): HasMany
+    {
+        return $this->hasMany(UserProvider::class);
+    }
+
+    public function hasPassword(): bool
+    {
+        return $this->password_set_at !== null;
     }
 }

@@ -25,6 +25,11 @@ class StripeService
             'line_items' => [[
                 'price' => config('services.stripe.price_id'),
                 'quantity' => 1,
+                'adjustable_quantity' => [
+                    'enabled' => true,
+                    'minimum' => 1,
+                    'maximum' => 10,
+                ],
             ]],
             'metadata' => $licenseId ? ['license_id' => $licenseId] : [],
             'success_url' => "{$siteUrl}/dashboard?upgrade=success",
