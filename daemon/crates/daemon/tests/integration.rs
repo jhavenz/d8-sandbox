@@ -446,11 +446,12 @@ fn create_mcp(
     store: Arc<dyn StateModel>,
     license_rx: tokio::sync::watch::Receiver<LicenseInfo>,
 ) -> daemon8_mcp::DaemonMcp {
+    let (obs_tx, _) = mpsc::unbounded_channel();
     let (chrome_tx, _) = mpsc::unbounded_channel();
     let (_, chrome_state_rx) = tokio::sync::watch::channel(
         daemon8_chrome::ConnectionState::Disconnected,
     );
-    daemon8_mcp::DaemonMcp::new(store, chrome_tx, chrome_state_rx, None, None, license_rx)
+    daemon8_mcp::DaemonMcp::new(store, obs_tx, chrome_tx, chrome_state_rx, None, None, license_rx)
 }
 
 #[tokio::test]

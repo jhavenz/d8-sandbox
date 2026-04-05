@@ -3,7 +3,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
 use daemon8_store::StateModel;
-use daemon8_types::{Checkpoint, DevicePlatform, Filter, LicenseInfo, ObservationKindTag, OriginPattern, Severity};
+use daemon8_types::{Checkpoint, DevicePlatform, Filter, LicenseInfo, Observation, ObservationKindTag, OriginPattern, Severity};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{Implementation, ServerCapabilities, ServerInfo};
@@ -91,6 +91,24 @@ pub struct ActParams {
     pub device_platform: Option<String>,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct IngestParams {
+    #[schemars(description = "Your agent or application name (e.g. 'my-agent'). Used for filtering with origins=['app:name'].")]
+    pub app: Option<String>,
+
+    #[schemars(description = "Observation kind: log, metric, query, exception, custom. Defaults to log.")]
+    pub kind: Option<String>,
+
+    #[schemars(description = "Severity: trace, debug, info, warn, error. Defaults to info.")]
+    pub severity: Option<String>,
+
+    #[schemars(description = "The observation payload. Any JSON value.")]
+    pub data: serde_json::Value,
+
+    #[schemars(description = "Channel name for custom kind observations.")]
+    pub channel: Option<String>,
+}
+
 // ---------------------------------------------------------------------------
 // Origin pattern parsing
 // ---------------------------------------------------------------------------
@@ -114,6 +132,7 @@ fn parse_origin_pattern(s: &str) -> OriginPattern {
 
 pub struct DaemonMcp {
     store: Arc<dyn StateModel>,
+    obs_tx: tokio::sync::mpsc::UnboundedSender<Observation>,
     chrome_tx: tokio::sync::mpsc::UnboundedSender<ChromeCommand>,
     chrome_state: tokio::sync::watch::Receiver<daemon8_chrome::ConnectionState>,
     chrome_endpoint: Mutex<Option<String>>,
@@ -127,6 +146,7 @@ pub struct DaemonMcp {
 impl DaemonMcp {
     pub fn new(
         store: Arc<dyn StateModel>,
+        obs_tx: tokio::sync::mpsc::UnboundedSender<Observation>,
         chrome_tx: tokio::sync::mpsc::UnboundedSender<ChromeCommand>,
         chrome_state: tokio::sync::watch::Receiver<daemon8_chrome::ConnectionState>,
         chrome_endpoint: Option<String>,
@@ -135,6 +155,7 @@ impl DaemonMcp {
     ) -> Self {
         Self {
             store,
+            obs_tx,
             chrome_tx,
             chrome_state,
             chrome_endpoint: Mutex::new(chrome_endpoint),
@@ -521,6 +542,36 @@ impl DaemonMcp {
             Ok(Err(_)) => error_json("Browser connection lost during action. The daemon is reconnecting automatically."),
         }
     }
+
+    #[tool(
+        name = "debug_ingest",
+        description = "Send an observation into the daemon. Use this to log notes, record state, emit metrics, or send messages to other agents. The observation appears in debug_observe immediately. Set 'app' to identify yourself so other agents can filter by origin."
+    )]
+    async fn debug_ingest(&self, Parameters(params): Parameters<IngestParams>) -> String {
+        if let Some(err) = self.check_license() { return err; }
+
+        let mut body = serde_json::Map::new();
+        if let Some(app) = params.app {
+            body.insert("app".into(), serde_json::Value::String(app));
+        } else {
+            body.insert("app".into(), serde_json::Value::String("agent".into()));
+        }
+        if let Some(kind) = params.kind {
+            body.insert("kind".into(), serde_json::Value::String(kind));
+        }
+        if let Some(severity) = params.severity {
+            body.insert("severity".into(), serde_json::Value::String(severity));
+        }
+        if let Some(channel) = params.channel {
+            body.insert("channel".into(), serde_json::Value::String(channel));
+        }
+        body.insert("data".into(), params.data);
+
+        let obs = daemon8_ingest::normalize::normalize(serde_json::Value::Object(body));
+        let _ = self.obs_tx.send(obs);
+
+        serde_json::to_string(&serde_json::json!({"ok": true})).unwrap_or_default()
+    }
 }
 
 impl DaemonMcp {
@@ -591,7 +642,12 @@ impl ServerHandler for DaemonMcp {
                 instructions.push_str(&format!("\n\nTrial: {days} days remaining. Upgrade at https://daemon8.ai"));
             }
 
-        ServerInfo::new(ServerCapabilities::builder().enable_tools().build())
+        let mut capabilities = ServerCapabilities::builder().enable_tools().build();
+        capabilities.experimental = Some(std::collections::BTreeMap::from([
+            ("claude/channel".to_string(), serde_json::Map::new()),
+        ]));
+
+        ServerInfo::new(capabilities)
             .with_server_info(Implementation::new("daemon8", env!("CARGO_PKG_VERSION")))
             .with_instructions(instructions)
     }

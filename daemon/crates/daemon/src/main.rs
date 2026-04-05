@@ -383,6 +383,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
 
         let mcp = daemon8_mcp::DaemonMcp::new(
             store.clone(),
+            obs_tx.clone(),
             chrome_cmd_tx.clone(),
             chrome_state_rx.clone(),
             chrome_endpoint.clone(),
@@ -390,20 +391,21 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
             license_state_rx.clone(),
         );
         let cancel_on_eof = cancel.clone();
+        let channel_broadcast_rx = broadcast_tx.subscribe();
         tasks.spawn(async move {
             match mcp.serve(rmcp::transport::stdio()).await {
                 Ok(service) => {
                     tracing::info!("MCP stdio server running");
+
+                    // Clone the peer for channel push before consuming the service
+                    let peer: rmcp::service::Peer<rmcp::RoleServer> = (*service).clone();
+                    spawn_channel_push(peer, channel_broadcast_rx);
+
                     let _ = service.waiting().await;
-                    // MCP client was connected and then disconnected (stdin closed).
-                    // This means the parent (Claude Code) exited. Trigger full
-                    // shutdown so the daemon doesn't linger as an orphan.
                     tracing::info!("MCP client disconnected (stdin closed), shutting down");
                     cancel_on_eof.cancel();
                 }
                 Err(e) => {
-                    // Initialization failed (e.g. stdin is /dev/null from shell &).
-                    // Don't cancel -- the daemon should keep running for HTTP clients.
                     tracing::error!("MCP stdio error: {e}");
                 }
             }
@@ -414,6 +416,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
 
     // -- MCP HTTP transport (multi-session) ------------------------------------
     let mcp_store = store.clone();
+    let mcp_obs_tx = obs_tx.clone();
     let mcp_chrome_tx = chrome_cmd_tx.clone();
     let mcp_state_rx = chrome_state_rx.clone();
     let mcp_ep = chrome_endpoint.clone();
@@ -425,6 +428,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         move || {
             Ok(daemon8_mcp::DaemonMcp::new(
                 mcp_store.clone(),
+                mcp_obs_tx.clone(),
                 mcp_chrome_tx.clone(),
                 mcp_state_rx.clone(),
                 mcp_ep.clone(),
@@ -891,6 +895,75 @@ fn spawn_chrome_command_handler(
     });
 
     state_rx
+}
+
+// ---------------------------------------------------------------------------
+// Channel push -- forward high-severity observations to Claude Code sessions
+// ---------------------------------------------------------------------------
+
+fn spawn_channel_push(
+    peer: rmcp::service::Peer<rmcp::RoleServer>,
+    mut rx: broadcast::Receiver<String>,
+) {
+    tokio::spawn(async move {
+        while let Ok(json) = rx.recv().await {
+            let obs: serde_json::Value = match serde_json::from_str(&json) {
+                Ok(v) => v,
+                Err(_) => continue,
+            };
+
+            let severity = obs["severity"].as_str().unwrap_or("info");
+            let dominated = matches!(severity, "warn" | "error");
+            if !dominated {
+                continue;
+            }
+
+            let kind = obs["kind"].as_str()
+                .or_else(|| obs["kind"]["type"].as_str())
+                .unwrap_or("log");
+            let origin = if let Some(name) = obs["origin"]["name"].as_str() {
+                format!("app:{name}")
+            } else if let Some(tab) = obs["origin"]["tab_id"].as_str() {
+                format!("browser:{tab}")
+            } else {
+                "unknown".to_string()
+            };
+
+            let content = match kind {
+                "exception" => {
+                    let msg = obs["kind"]["message"].as_str()
+                        .or_else(|| obs["data"]["message"].as_str())
+                        .unwrap_or("(unknown exception)");
+                    format!("[{severity}] {kind} from {origin}: {msg}")
+                }
+                _ => {
+                    let msg = obs["data"]["message"].as_str()
+                        .or_else(|| obs["data"]["msg"].as_str())
+                        .unwrap_or(&json);
+                    format!("[{severity}] {kind} from {origin}: {msg}")
+                }
+            };
+
+            let mut meta = serde_json::Map::new();
+            meta.insert("severity".into(), serde_json::Value::String(severity.into()));
+            meta.insert("kind".into(), serde_json::Value::String(kind.into()));
+            meta.insert("origin".into(), serde_json::Value::String(origin));
+
+            let notification = rmcp::model::ServerNotification::CustomNotification(
+                rmcp::model::CustomNotification::new(
+                    "notifications/claude/channel",
+                    Some(serde_json::json!({
+                        "content": content,
+                        "meta": meta,
+                    })),
+                ),
+            );
+
+            if peer.send_notification(notification).await.is_err() {
+                break;
+            }
+        }
+    });
 }
 
 // ---------------------------------------------------------------------------

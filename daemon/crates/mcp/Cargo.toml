@@ -9,6 +9,7 @@ license.workspace = true
 daemon8-types.workspace = true
 daemon8-store.workspace = true
 daemon8-chrome.workspace = true
+daemon8-ingest.workspace = true
 rmcp.workspace = true
 tokio.workspace = true
 tracing.workspace = true
