@@ -54,7 +54,7 @@ pub struct QueryArgs {
 
 #[derive(clap::Args)]
 pub struct ConnectArgs {
-    /// Chrome endpoint URL
+    /// Browser DevTools endpoint URL
     pub endpoint: String,
     #[command(flatten)]
     pub client: ClientArgs,
@@ -368,7 +368,7 @@ pub async fn cmd_query(args: QueryArgs) -> Result<()> {
 
 pub async fn cmd_connect(args: ConnectArgs) -> Result<()> {
     let url = format!("{}/api/connect", base_url(args.client.port));
-    let body = serde_json::json!({ "chrome_endpoint": args.endpoint });
+    let body = serde_json::json!({ "endpoint": args.endpoint });
 
     let client = reqwest::Client::new();
     let resp = client
@@ -457,7 +457,7 @@ pub async fn cmd_chrome(sub: ChromeSubcommand) -> Result<()> {
 }
 
 async fn cmd_chrome_tabs(args: ClientArgs) -> Result<()> {
-    let url = format!("{}/api/chrome/act", base_url(args.port));
+    let url = format!("{}/api/browser/act", base_url(args.port));
     let body = serde_json::json!({ "action": "list_tabs" });
 
     let client = reqwest::Client::new();
@@ -508,7 +508,7 @@ async fn cmd_chrome_eval(
     tab: Option<String>,
     client_args: ClientArgs,
 ) -> Result<()> {
-    let url = format!("{}/api/chrome/act", base_url(client_args.port));
+    let url = format!("{}/api/browser/act", base_url(client_args.port));
     let body = serde_json::json!({
         "action": "eval_js",
         "expression": expression,
@@ -541,7 +541,7 @@ async fn cmd_chrome_screenshot(
     output: String,
     client_args: ClientArgs,
 ) -> Result<()> {
-    let url = format!("{}/api/chrome/act", base_url(client_args.port));
+    let url = format!("{}/api/browser/act", base_url(client_args.port));
     let body = serde_json::json!({
         "action": "screenshot",
         "tab_id": tab,
@@ -580,7 +580,7 @@ async fn cmd_chrome_inject_css(
     tab: Option<String>,
     client_args: ClientArgs,
 ) -> Result<()> {
-    let url = format!("{}/api/chrome/act", base_url(client_args.port));
+    let url = format!("{}/api/browser/act", base_url(client_args.port));
     let body = serde_json::json!({
         "action": "inject_css",
         "css": css,
@@ -611,7 +611,7 @@ async fn cmd_chrome_revert_css(
     tab: Option<String>,
     client_args: ClientArgs,
 ) -> Result<()> {
-    let url = format!("{}/api/chrome/act", base_url(client_args.port));
+    let url = format!("{}/api/browser/act", base_url(client_args.port));
     let body = serde_json::json!({
         "action": "revert_css",
         "tab_id": tab,
@@ -642,7 +642,7 @@ async fn cmd_chrome_perf(
     tab: Option<String>,
     client_args: ClientArgs,
 ) -> Result<()> {
-    let url = format!("{}/api/chrome/act", base_url(client_args.port));
+    let url = format!("{}/api/browser/act", base_url(client_args.port));
     let mut body = serde_json::json!({ "action": "get_perf_metrics" });
     if let Some(ref t) = tab {
         body["tab_id"] = serde_json::json!(t);
@@ -689,7 +689,7 @@ async fn cmd_chrome_dom(
     tab: Option<String>,
     client_args: ClientArgs,
 ) -> Result<()> {
-    let url = format!("{}/api/chrome/act", base_url(client_args.port));
+    let url = format!("{}/api/browser/act", base_url(client_args.port));
     let mut body = serde_json::json!({ "action": "get_dom" });
     if let Some(ref s) = selector {
         body["selector"] = serde_json::json!(s);

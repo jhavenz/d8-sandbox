@@ -25,8 +25,8 @@ pub fn cmd_install() -> Result<()> {
     let binary_str = binary.display().to_string();
 
     let cfg = crate::config::load(None).unwrap_or_default();
-    let chrome_endpoint = if !cfg.chrome.browser.is_empty() || cfg.chrome.auto_connect {
-        Some(cfg.chrome.endpoint.clone())
+    let chrome_endpoint = if !cfg.browser.path.is_empty() || cfg.browser.auto_connect {
+        Some(cfg.browser.endpoint.clone())
     } else {
         None
     };
@@ -107,7 +107,7 @@ fn install_launchd(binary: &str, chrome_endpoint: Option<&str>) -> Result<()> {
 
     let chrome_args = chrome_endpoint
         .map(|ep| format!(
-            "\n        <string>--chrome</string>\n        <string>{ep}</string>"
+            "\n        <string>--browser</string>\n        <string>{ep}</string>"
         ))
         .unwrap_or_default();
 
@@ -219,7 +219,7 @@ fn install_systemd(binary: &str, chrome_endpoint: Option<&str>) -> Result<()> {
     }
 
     let chrome_args = chrome_endpoint
-        .map(|ep| format!(" --chrome {ep}"))
+        .map(|ep| format!(" --browser {ep}"))
         .unwrap_or_default();
 
     let unit = format!(

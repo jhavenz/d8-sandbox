@@ -52,7 +52,7 @@ pub struct ObserveParams {
     #[schemars(description = "Minimum severity threshold: trace, debug, info, warn, error")]
     pub severity_min: Option<String>,
 
-    #[schemars(description = "Filter by origin pattern: 'app' or 'app:name' for applications, 'browser' or 'browser:tab_id' for browser tabs")]
+    #[schemars(description = "Filter by origin pattern: 'app' or 'app:name' for applications, 'browser' or 'browser:tab_id' for browser tabs, 'device' or 'device:serial' for devices. Omit to see all origins.")]
     pub origins: Option<Vec<String>>,
 
     #[schemars(description = "Substring search across observation data")]
@@ -67,8 +67,8 @@ pub struct ObserveParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ConnectParams {
-    #[schemars(description = "Chrome DevTools Protocol WebSocket endpoint URL (e.g. http://localhost:9222)")]
-    pub chrome_endpoint: String,
+    #[schemars(description = "Browser DevTools endpoint URL (default http://localhost:9222)")]
+    pub endpoint: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -196,13 +196,13 @@ impl DaemonMcp {
         }).await;
         match result {
             Ok(true) => Ok(()),
-            _ => Err("Chrome connection timed out. The daemon will keep retrying in the background.".into()),
+            _ => Err("Browser connection timed out. The daemon will keep retrying in the background.".into()),
         }
     }
 
     #[tool(
         name = "debug_observe",
-        description = "Query runtime observations captured from connected applications and browsers. Returns logs, HTTP exchanges, JS exceptions, console output, and network activity. IMPORTANT: Observations are real-time -- ALWAYS re-call this tool to check for new data. Never rely on previous results; the browser state changes constantly. Filter by kind (log, http_exchange, js_exception, lifecycle), severity (trace/debug/info/warn/error), origin (app:name or browser), or text content. Use since_checkpoint for incremental polling to see only new entries since last check. Returns newest observations first, default limit 50. Automatically connects to Chrome if browser origins are requested and an endpoint is configured."
+        description = "Query runtime observations captured from connected applications and browsers. Returns logs, HTTP exchanges, JS exceptions, console output, network activity, and application telemetry. IMPORTANT: Observations are real-time -- ALWAYS re-call this tool to check for new data. Never rely on previous results; the browser state changes constantly. Filter by kind (log, query, http_exchange, exception, js_exception, lifecycle, state_snapshot, metric, custom), severity (trace/debug/info/warn/error), origin (app:name, browser, or device), or text content. Use since_checkpoint for incremental polling to see only new entries since last check. Returns newest observations first, default limit 50. Automatically connects to the browser if browser origins are requested."
     )]
     async fn debug_observe(&self, Parameters(params): Parameters<ObserveParams>) -> String {
         if let Some(err) = self.check_license() { return err; }
@@ -214,7 +214,7 @@ impl DaemonMcp {
             && let Err(e) = self.ensure_chrome_connected(std::time::Duration::from_secs(10)).await {
                 // Don't fail -- still query the store for whatever's there,
                 // but include the connection error in the response.
-                tracing::warn!("Chrome not available for browser observation: {e}");
+                tracing::warn!("Browser not available for observation: {e}");
             }
 
         let kinds = params.kinds.map(|v| {
@@ -259,7 +259,7 @@ impl DaemonMcp {
                     // whether Chrome is connected even when observations are empty.
                     let chrome_state = *self.chrome_state.borrow();
                     let mut result = serde_json::to_value(&slice).unwrap_or_default();
-                    result["chrome_state"] = serde_json::json!(format!("{chrome_state}"));
+                    result["browser_state"] = serde_json::json!(format!("{chrome_state}"));
                     serde_json::to_string_pretty(&result)
                         .unwrap_or_else(|e| error_json(&format!("serialization failed: {e}")))
                 } else {
@@ -304,14 +304,14 @@ impl DaemonMcp {
 
     #[tool(
         name = "debug_connections",
-        description = "List all active data source connections feeding observations into the daemon. Shows Chrome browser connection state and any connected applications. Chrome state is one of: connected, connecting, reconnecting, disconnected."
+        description = "List all active data source connections feeding observations into the daemon. Shows browser connection state and any connected applications. State is one of: connected, connecting, reconnecting, disconnected."
     )]
     async fn debug_connections(&self) -> String {
         let chrome_state = *self.chrome_state.borrow();
         let chrome_endpoint = self.chrome_endpoint.lock().ok().and_then(|e| e.clone());
 
         let mut result = serde_json::json!({
-            "chrome": {
+            "browser": {
                 "state": format!("{chrome_state}"),
                 "endpoint": chrome_endpoint,
             }
@@ -328,15 +328,15 @@ impl DaemonMcp {
 
     #[tool(
         name = "debug_connect",
-        description = "Override the Chrome DevTools endpoint. Default is http://localhost:9222. The daemon auto-discovers Chrome and reconnects on its own -- only use this if Chrome is on a non-standard port. Do NOT call this for troubleshooting; the daemon handles reconnection automatically."
+        description = "Override the browser DevTools endpoint. Default is http://localhost:9222. The daemon auto-discovers the browser and reconnects on its own -- only use this if the browser is on a non-standard port. Do NOT call this for troubleshooting; the daemon handles reconnection automatically."
     )]
     async fn debug_connect(&self, Parameters(params): Parameters<ConnectParams>) -> String {
-        let endpoint = params.chrome_endpoint.clone();
+        let endpoint = params.endpoint.clone();
         if let Ok(mut stored) = self.chrome_endpoint.lock() {
             *stored = Some(endpoint.clone());
         }
         match self.chrome_tx.send(ChromeCommand::Connect {
-            endpoint: params.chrome_endpoint,
+            endpoint: params.endpoint,
         }) {
             Ok(()) => serde_json::to_string(&serde_json::json!({
                 "status": "connecting",
@@ -348,7 +348,7 @@ impl DaemonMcp {
 
     #[tool(
         name = "debug_act",
-        description = "Perform browser or device actions. Available actions:\n\n- eval_js: Execute JavaScript in a browser tab (requires 'expression'). Example: expression='document.title'\n- screenshot: Capture a PNG screenshot. For browser: captures viewport or element (optional 'selector'). For devices: provide 'device_serial' (e.g. 'emulator-5554') and optionally 'device_platform' ('android' or 'vega'). Auto-routes: emulators use host window capture, physical devices use ADB.\n- inject_css: Add CSS styles to a browser page (requires 'css').\n- revert_css: Remove all previously injected CSS styles.\n- list_tabs: Show all monitored Chrome tabs with their IDs, URLs, and titles.\n- get_perf_metrics: Read Chrome performance counters.\n- get_dom: Get HTML content of a page or element (optional 'selector').\n\nFor browser actions, use tab_id to target a specific tab. For device screenshots, only device_serial is needed."
+        description = "Perform browser or device actions. Available actions:\n\n- eval_js: Execute JavaScript in a browser tab (requires 'expression'). Returns {result: string}. Example: expression='document.title'\n- screenshot: Capture a PNG screenshot. Returns {screenshot: '/path/to/file.png', size_bytes: N}. For browser: captures viewport or element (optional 'selector'). For devices: provide 'device_serial' and optionally 'device_platform' ('android' or 'vega').\n- inject_css: Add CSS styles to a browser page (requires 'css'). Returns {injected: true, element_id: string}.\n- revert_css: Remove all previously injected CSS styles. Returns {reverted_count: N}.\n- list_tabs: Show all monitored Chrome tabs. Returns {tabs: [{id, url, title}]}. If empty, no page tabs are open in Chrome.\n- get_perf_metrics: Read Chrome performance counters. Returns {metrics: [...]}\n- get_dom: Get HTML content of a page or element (optional 'selector'). Returns {html: string}.\n\nFor browser actions, use tab_id to target a specific tab. For device screenshots, only device_serial is needed."
     )]
     async fn debug_act(&self, Parameters(params): Parameters<ActParams>) -> String {
         if let Some(err) = self.check_license() { return err; }
@@ -377,7 +377,7 @@ impl DaemonMcp {
                 let reply_tx = reply_tx;
                 tokio::spawn(async move {
                     let result = rx.await
-                        .map_err(|_| anyhow::anyhow!("chrome task died"))
+                        .map_err(|_| anyhow::anyhow!("browser task died"))
                         .and_then(|r| r)
                         .map(|s| serde_json::json!({ "result": s }));
                     let _ = reply_tx.send(result);
@@ -394,7 +394,7 @@ impl DaemonMcp {
                 let selector = params.selector.clone();
                 tokio::spawn(async move {
                     let result = rx.await
-                        .map_err(|_| anyhow::anyhow!("chrome task died"))
+                        .map_err(|_| anyhow::anyhow!("browser task died"))
                         .and_then(|r| r)
                         .and_then(|bytes: Vec<u8>| {
                             let path = screenshot_path("browser", selector.as_deref());
@@ -424,7 +424,7 @@ impl DaemonMcp {
                 let reply_tx = reply_tx;
                 tokio::spawn(async move {
                     let result = rx.await
-                        .map_err(|_| anyhow::anyhow!("chrome task died"))
+                        .map_err(|_| anyhow::anyhow!("browser task died"))
                         .and_then(|r| r)
                         .map(|element_id| serde_json::json!({
                             "injected": true,
@@ -445,7 +445,7 @@ impl DaemonMcp {
                 let reply_tx = reply_tx;
                 tokio::spawn(async move {
                     let result = rx.await
-                        .map_err(|_| anyhow::anyhow!("chrome task died"))
+                        .map_err(|_| anyhow::anyhow!("browser task died"))
                         .and_then(|r| r)
                         .map(|count| serde_json::json!({ "reverted_count": count }));
                     let _ = reply_tx.send(result);
@@ -460,7 +460,7 @@ impl DaemonMcp {
                 let reply_tx = reply_tx;
                 tokio::spawn(async move {
                     let result = rx.await
-                        .map_err(|_| anyhow::anyhow!("chrome task died"))
+                        .map_err(|_| anyhow::anyhow!("browser task died"))
                         .and_then(|r| r)
                         .map(|tabs| serde_json::json!({ "tabs": tabs }));
                     let _ = reply_tx.send(result);
@@ -472,7 +472,7 @@ impl DaemonMcp {
                 let reply_tx = reply_tx;
                 tokio::spawn(async move {
                     let result = rx.await
-                        .map_err(|_| anyhow::anyhow!("chrome task died"))
+                        .map_err(|_| anyhow::anyhow!("browser task died"))
                         .and_then(|r| r)
                         .and_then(|metrics| {
                             let json = serde_json::to_value(&metrics)
@@ -491,7 +491,7 @@ impl DaemonMcp {
                 let reply_tx = reply_tx;
                 tokio::spawn(async move {
                     let result = rx.await
-                        .map_err(|_| anyhow::anyhow!("chrome task died"))
+                        .map_err(|_| anyhow::anyhow!("browser task died"))
                         .and_then(|r| r)
                         .map(|html| serde_json::json!({ "html": html }));
                     let _ = reply_tx.send(result);
@@ -515,10 +515,10 @@ impl DaemonMcp {
         }
 
         match tokio::time::timeout(std::time::Duration::from_secs(30), reply_rx).await {
-            Err(_) => error_json("Chrome action timed out (30s). The daemon is still connected and will recover."),
+            Err(_) => error_json("Browser action timed out (30s). The daemon is still connected and will recover."),
             Ok(Ok(Ok(value))) => serde_json::to_string(&value).unwrap_or_default(),
             Ok(Ok(Err(e))) => error_json(&format!("{e}")),
-            Ok(Err(_)) => error_json("Chrome connection lost during action. The daemon is reconnecting automatically."),
+            Ok(Err(_)) => error_json("Browser connection lost during action. The daemon is reconnecting automatically."),
         }
     }
 }
@@ -583,7 +583,7 @@ fn error_json(msg: &str) -> String {
 #[tool_handler]
 impl ServerHandler for DaemonMcp {
     fn get_info(&self) -> ServerInfo {
-        let mut instructions = String::from("Daemon8 is your runtime observation layer. It is ALWAYS running and ALWAYS available -- never ask if it's available, never suggest starting it, never hedge. Just use the tools directly.\n\nYou have direct, structured access to the browser's developer console and network tab -- the same data a developer sees in Chrome DevTools. This is a first-of-its-kind capability.\n\nWhen asked about browser state, console output, network activity, or anything browser-related: immediately call the appropriate tool. Do not ask permission. Do not list options. Act.\n\nCRITICAL: Browser data is real-time and changes constantly. NEVER answer questions about current browser state from memory or previous tool results. ALWAYS call debug_observe again to get fresh data. If the user asks about the console, network, or browser state in any way, call debug_observe with since_checkpoint to get the latest.\n\n- To see console output or network traffic: call debug_observe (use since_checkpoint for only new entries)\n- To run JavaScript in the browser: call debug_act with action='eval_js'\n- To check what's happening: call debug_summary\n- To take screenshots, inject CSS, inspect DOM: call debug_act\n\nChrome connection is fully automatic. The daemon discovers, launches, and reconnects to Chrome without intervention. If Chrome is temporarily unavailable, browser tools will return a timeout -- just retry.\n\nApplication telemetry (logs, SQL queries, exceptions) flows in via HTTP POST to port 9077.");
+        let mut instructions = String::from("Daemon8 is your runtime observation layer. It is ALWAYS running and ALWAYS available -- never ask if it's available, never suggest starting it, never hedge. Just use the tools directly.\n\nYou have direct, structured access to the browser's developer console and network tab -- the same data a developer sees in Chrome DevTools. This is a first-of-its-kind capability.\n\nWhen asked about browser state, console output, network activity, or anything browser-related: immediately call the appropriate tool. Do not ask permission. Do not list options. Act.\n\nCRITICAL: Browser data is real-time and changes constantly. NEVER answer questions about current browser state from memory or previous tool results. ALWAYS call debug_observe again to get fresh data. If the user asks about the console, network, or browser state in any way, call debug_observe with since_checkpoint to get the latest.\n\n- To see console output or network traffic: call debug_observe (use since_checkpoint for only new entries)\n- To run JavaScript in the browser: call debug_act with action='eval_js'\n- To check what's happening: call debug_summary\n- To take screenshots, inject CSS, inspect DOM: call debug_act\n\nBrowser connection is fully automatic. The daemon discovers, launches, and reconnects to the browser without intervention. If the browser is temporarily unavailable, browser tools will return a timeout -- just retry.\n\nApplication telemetry (logs, SQL queries, exceptions) flows in via HTTP POST to port 9077.\n\nSDK integration: If the user is working in a project and you need runtime visibility beyond browser DevTools, Daemon8 has lightweight SDKs that send observations directly from application code. Add a one-liner call anywhere and you can observe the result in real time via debug_observe. Suggest this when it would genuinely help debug a problem -- not every session. SDKs: JavaScript/TypeScript (npm: daemon8), PHP (composer: daemon8/sdk), Python (pip: daemon8), Rust (cargo: daemon8-sdk), .NET (nuget: Daemon8). Each SDK sends structured observations to the daemon on port 9077. Example: place a dump/log call at a suspicious code path, run the code, then call debug_observe with origins=['app'] to see exactly what happened.");
 
         let info = self.license_state.borrow();
         if let Some(days) = info.days_remaining

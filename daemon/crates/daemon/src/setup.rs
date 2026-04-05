@@ -175,7 +175,7 @@ async fn validate_key(key: &str) -> Result<String> {
 // ---------------------------------------------------------------------------
 
 fn setup_browser(config_path: &Path) -> Result<()> {
-    let existing = read_config_value(config_path, "chrome", "browser");
+    let existing = read_config_value(config_path, "browser", "path");
     let browsers = daemon8_chrome::find_all_chromium_browsers();
 
     if let Some(ref path) = existing
@@ -192,7 +192,7 @@ fn setup_browser(config_path: &Path) -> Result<()> {
     if browsers.len() == 1 {
         let (name, path) = &browsers[0];
         cliclack::log::info(format!("Browser: {name}"))?;
-        write_config_value(config_path, "chrome", "browser", path.to_string_lossy().as_ref())?;
+        write_config_value(config_path, "browser", "path", path.to_string_lossy().as_ref())?;
         return Ok(());
     }
 
@@ -207,7 +207,7 @@ fn setup_browser(config_path: &Path) -> Result<()> {
         .to_string();
 
     if selected != "none" {
-        write_config_value(config_path, "chrome", "browser", &selected)?;
+        write_config_value(config_path, "browser", "path", &selected)?;
     }
 
     Ok(())

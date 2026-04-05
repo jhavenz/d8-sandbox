@@ -46,13 +46,13 @@ enum Commands {
     Tail(client::TailArgs),
     /// Query stored observations
     Query(client::QueryArgs),
-    /// Connect daemon to a Chrome instance
+    /// Connect daemon to a browser instance
     Connect(client::ConnectArgs),
     /// List active data source connections
     Connections(client::ClientArgs),
-    /// Chrome browser commands
+    /// Browser DevTools commands
     #[command(subcommand)]
-    Chrome(client::ChromeSubcommand),
+    Browser(client::ChromeSubcommand),
     /// Show log file location or tail logs
     Logs {
         /// Follow the log file (like tail -f)
@@ -92,9 +92,9 @@ enum ConfigSubcommand {
     Show,
     /// Print config file path
     Path,
-    /// Set a config value (e.g. daemon8 config set chrome.browser "/path/to/browser")
+    /// Set a config value (e.g. daemon8 config set browser.path "/path/to/browser")
     Set {
-        /// Dotted key path (e.g. chrome.browser, server.port)
+        /// Dotted key path (e.g. browser.path, server.port)
         key: String,
         /// Value to set
         value: String,
@@ -109,7 +109,7 @@ struct ServeArgs {
     #[arg(long)]
     db: Option<String>,
     #[arg(long)]
-    chrome: Option<String>,
+    browser: Option<String>,
     #[arg(long)]
     retention: Option<String>,
     #[arg(long)]
@@ -168,7 +168,7 @@ async fn main() -> Result<()> {
         Commands::Query(args) => client::cmd_query(args).await,
         Commands::Connect(args) => client::cmd_connect(args).await,
         Commands::Connections(args) => client::cmd_connections(args).await,
-        Commands::Chrome(sub) => client::cmd_chrome(sub).await,
+        Commands::Browser(sub) => client::cmd_chrome(sub).await,
         Commands::Logs { follow } => cmd_logs(cli.config, follow),
         Commands::Config(sub) => match sub {
             ConfigSubcommand::Show => cmd_config(cli.config),
@@ -279,9 +279,9 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     if let Some(ref retention) = args.retention {
         cfg.storage.retention = retention.clone();
     }
-    if let Some(ref chrome) = args.chrome {
-        cfg.chrome.auto_connect = true;
-        cfg.chrome.endpoint = chrome.clone();
+    if let Some(ref endpoint) = args.browser {
+        cfg.browser.auto_connect = true;
+        cfg.browser.endpoint = endpoint.clone();
     }
     if args.mcp_stdio {
         cfg.mcp.stdio = true;
@@ -344,8 +344,8 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
 
     // Store the chrome endpoint for lazy connection (triggered on first tool use).
     // No auto-connect -- the MCP tools handle it on demand.
-    let chrome_endpoint = if cfg.chrome.auto_connect {
-        Some(cfg.chrome.endpoint.clone())
+    let chrome_endpoint = if cfg.browser.auto_connect {
+        Some(cfg.browser.endpoint.clone())
     } else {
         None
     };
@@ -484,7 +484,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         mcp = %format!("http://{}:{}/mcp", cfg.server.host, cfg.server.port),
         db = %db_path.display(),
         logs = %log_dir.display(),
-        chrome = if cfg.chrome.auto_connect { &cfg.chrome.endpoint } else { "disabled" },
+        browser = if cfg.browser.auto_connect { &cfg.browser.endpoint } else { "disabled" },
         retention = %cfg.storage.retention,
         transports = %transports.join(", "),
         "daemon8 started"
@@ -611,7 +611,7 @@ fn cmd_config_set(config_path: Option<String>, key: &str, value: &str) -> Result
 
     let parts: Vec<&str> = key.split('.').collect();
     if parts.is_empty() {
-        anyhow::bail!("key must be a dotted path (e.g. chrome.browser)");
+        anyhow::bail!("key must be a dotted path (e.g. browser.path)");
     }
 
     // Navigate to the parent table, creating sections as needed
@@ -855,7 +855,7 @@ fn spawn_chrome_command_handler(
                                 }
                             } else {
                                 tracing::warn!("Chrome action received but no active connection");
-                                browser_action.reply_error("Chrome not connected");
+                                browser_action.reply_error("Browser not connected");
                             }
                         }
                         None => break,

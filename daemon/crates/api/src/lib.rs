@@ -39,7 +39,7 @@ pub fn api_router(state: ApiState) -> Router {
         .route("/api/connections", get(handle_connections))
         .route("/api/connect", post(handle_connect))
         .route("/api/stream", get(handle_stream))
-        .route("/api/chrome/act", post(handle_chrome_act))
+        .route("/api/browser/act", post(handle_chrome_act))
         .with_state(state)
 }
 
@@ -59,7 +59,7 @@ pub struct ObserveQueryParams {
 
 #[derive(Debug, Deserialize)]
 pub struct ConnectBody {
-    pub chrome_endpoint: String,
+    pub endpoint: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -196,9 +196,9 @@ async fn handle_connect(
     State(state): State<ApiState>,
     Json(body): Json<ConnectBody>,
 ) -> Response {
-    let endpoint = body.chrome_endpoint.clone();
+    let endpoint = body.endpoint.clone();
     match state.chrome_cmd_tx.send(ChromeCommand::Connect {
-        endpoint: body.chrome_endpoint,
+        endpoint: body.endpoint,
     }) {
         Ok(()) => {
             let resp = serde_json::json!({
@@ -245,7 +245,7 @@ async fn handle_chrome_act(
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
                 Err(_) => {
-                    error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)")
+                    error_json(StatusCode::GATEWAY_TIMEOUT, "browser action timed out (30s)")
                 }
                 Ok(reply) => match reply {
                     Ok(Ok(tabs)) => {
@@ -276,7 +276,7 @@ async fn handle_chrome_act(
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
                 Err(_) => {
-                    error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)")
+                    error_json(StatusCode::GATEWAY_TIMEOUT, "browser action timed out (30s)")
                 }
                 Ok(reply) => match reply {
                     Ok(Ok(result)) => {
@@ -303,7 +303,7 @@ async fn handle_chrome_act(
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
                 Err(_) => {
-                    error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)")
+                    error_json(StatusCode::GATEWAY_TIMEOUT, "browser action timed out (30s)")
                 }
                 Ok(reply) => match reply {
                     Ok(Ok(bytes)) => {
@@ -356,7 +356,7 @@ async fn handle_chrome_act(
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
                 Err(_) => {
-                    error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)")
+                    error_json(StatusCode::GATEWAY_TIMEOUT, "browser action timed out (30s)")
                 }
                 Ok(reply) => match reply {
                     Ok(Ok(element_id)) => {
@@ -386,7 +386,7 @@ async fn handle_chrome_act(
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
                 Err(_) => {
-                    error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)")
+                    error_json(StatusCode::GATEWAY_TIMEOUT, "browser action timed out (30s)")
                 }
                 Ok(reply) => match reply {
                     Ok(Ok(count)) => {
@@ -416,7 +416,7 @@ async fn handle_chrome_act(
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
                 Err(_) => {
-                    error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)")
+                    error_json(StatusCode::GATEWAY_TIMEOUT, "browser action timed out (30s)")
                 }
                 Ok(reply) => match reply {
                     Ok(Ok(metrics)) => {
@@ -443,7 +443,7 @@ async fn handle_chrome_act(
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
                 Err(_) => {
-                    error_json(StatusCode::GATEWAY_TIMEOUT, "chrome action timed out (30s)")
+                    error_json(StatusCode::GATEWAY_TIMEOUT, "browser action timed out (30s)")
                 }
                 Ok(reply) => match reply {
                     Ok(Ok(html)) => {

@@ -16,7 +16,7 @@ pub struct Config {
     #[serde(default)]
     pub storage: StorageConfig,
     #[serde(default)]
-    pub chrome: ChromeConfig,
+    pub browser: ChromeConfig,
     #[serde(default)]
     pub mcp: McpConfig,
     #[serde(default)]
@@ -60,7 +60,7 @@ pub struct ChromeConfig {
     #[serde(default = "default_max_reconnect")]
     pub max_reconnect_interval_secs: u64,
     #[serde(default)]
-    pub browser: String,
+    pub path: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -182,7 +182,7 @@ impl Default for Config {
             version: default_version(),
             server: ServerConfig::default(),
             storage: StorageConfig::default(),
-            chrome: ChromeConfig::default(),
+            browser: ChromeConfig::default(),
             mcp: McpConfig::default(),
             adb: AdbConfig::default(),
             ingestion: IngestionConfig::default(),
@@ -250,7 +250,7 @@ impl Default for ChromeConfig {
             endpoint: default_chrome_endpoint(),
             reconnect_interval_secs: default_reconnect_interval(),
             max_reconnect_interval_secs: default_max_reconnect(),
-            browser: String::new(),
+            path: String::new(),
         }
     }
 }
