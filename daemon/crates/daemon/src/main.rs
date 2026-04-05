@@ -674,6 +674,16 @@ fn cmd_config_set(config_path: Option<String>, key: &str, value: &str) -> Result
 
     eprintln!("Set {key} = {value}");
     eprintln!("Config: {}", file_path.display());
+
+    let hot_reloadable = key == "browser.endpoint";
+    let daemon_running = std::net::TcpStream::connect("127.0.0.1:9077").is_ok();
+
+    if !hot_reloadable && daemon_running {
+        eprintln!();
+        eprintln!("  Restart the daemon for this change to take effect:");
+        eprintln!("  daemon8 install");
+    }
+
     Ok(())
 }
 
@@ -801,8 +811,17 @@ fn spawn_ttl_cleanup(
 
                     match store.cleanup_before(cutoff) {
                         Ok(0) => {}
-                        Ok(n) => tracing::debug!(deleted = n, "TTL cleanup"),
+                        Ok(n) => {
+                            tracing::debug!(deleted = n, "TTL cleanup");
+                            if let Err(e) = store.vacuum_incremental(200) {
+                                tracing::debug!("incremental vacuum: {e}");
+                            }
+                        }
                         Err(e) => tracing::error!("TTL cleanup failed: {e}"),
+                    }
+
+                    if let Err(e) = store.wal_checkpoint() {
+                        tracing::debug!("wal checkpoint: {e}");
                     }
 
                     if let Some(ss_ret) = screenshot_retention {

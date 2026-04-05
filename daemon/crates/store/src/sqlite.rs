@@ -46,8 +46,18 @@ impl SqliteStore {
              PRAGMA synchronous = NORMAL;
              PRAGMA temp_store = MEMORY;
              PRAGMA mmap_size = 268435456;
-             PRAGMA cache_size = -64000;",
+             PRAGMA cache_size = -64000;
+             PRAGMA auto_vacuum = INCREMENTAL;",
         )?;
+
+        // Migrate legacy databases from auto_vacuum=OFF to INCREMENTAL.
+        // This requires a full VACUUM (one-time, rewrites the entire file).
+        let auto_vacuum: i64 = conn.pragma_query_value(None, "auto_vacuum", |row| row.get(0))
+            .unwrap_or(0);
+        if auto_vacuum == 0 {
+            tracing::info!("migrating database to incremental auto-vacuum (one-time VACUUM)");
+            conn.execute_batch("VACUUM;")?;
+        }
 
         // Schema
         conn.execute_batch(
@@ -394,6 +404,18 @@ impl StateModel for SqliteStore {
             params![timestamp_ns as i64],
         )?;
         Ok(deleted as u64)
+    }
+
+    fn vacuum_incremental(&self, pages: u32) -> Result<(), StoreError> {
+        let guard = self.inner.lock().map_err(|_| StoreError::LockPoisoned)?;
+        guard.conn.execute_batch(&format!("PRAGMA incremental_vacuum({pages})"))?;
+        Ok(())
+    }
+
+    fn wal_checkpoint(&self) -> Result<(), StoreError> {
+        let guard = self.inner.lock().map_err(|_| StoreError::LockPoisoned)?;
+        guard.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")?;
+        Ok(())
     }
 }
 

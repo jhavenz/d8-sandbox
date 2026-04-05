@@ -189,6 +189,14 @@ impl StateModel for MemoryStore {
         let after = guard.observations.len();
         Ok((before - after) as u64)
     }
+
+    fn vacuum_incremental(&self, _pages: u32) -> Result<(), StoreError> {
+        Ok(())
+    }
+
+    fn wal_checkpoint(&self) -> Result<(), StoreError> {
+        Ok(())
+    }
 }
 
 // ---------------------------------------------------------------------------

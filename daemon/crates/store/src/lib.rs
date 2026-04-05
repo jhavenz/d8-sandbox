@@ -46,4 +46,10 @@ pub trait StateModel: Send + Sync {
 
     /// Delete observations older than the given timestamp. Returns count deleted.
     fn cleanup_before(&self, timestamp_ns: u64) -> Result<u64, StoreError>;
+
+    /// Reclaim disk space from deleted rows (incremental vacuum).
+    fn vacuum_incremental(&self, pages: u32) -> Result<(), StoreError>;
+
+    /// Checkpoint and truncate the WAL file.
+    fn wal_checkpoint(&self) -> Result<(), StoreError>;
 }
