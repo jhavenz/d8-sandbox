@@ -1,7 +1,6 @@
-import { createFileRoute, redirect } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequest } from '@tanstack/react-start/server';
-import { useState } from 'react';
 import { Daemon8Icon } from '#/components/Daemon8Logo';
 import { DemoVideo } from '#/components/DemoVideo';
 import { GradientDivider } from '#/components/GradientDivider';
@@ -13,7 +12,7 @@ import { jsonLd, webApplicationSchema, faqPageSchema } from '#/lib/structured-da
 export const Route = createFileRoute('/')({
   loader: async () => {
     const isMac = await detectMac()
-    if (!isMac) throw redirect({ to: '/waitlist' })
+    return { isMac }
   },
   head: () => {
     const base = seo({
@@ -43,11 +42,11 @@ const detectMac = createServerFn({ method: 'GET' }).handler(async () => {
 });
 
 function Daemon8Page() {
+  const { isMac } = Route.useLoaderData()
+
   return (
     <>
-      <Hero />
-      <HexDivider />
-      <ArchitectureSection />
+      <Hero isMac={isMac} />
       <HexDivider />
       <ObserveRespondSection />
       <HexDivider />
@@ -55,11 +54,9 @@ function Daemon8Page() {
       <HexDivider />
       <SpeedSection />
       <HexDivider />
-      <IntegrationSection />
-      <HexDivider />
       <FAQSection />
       <HexDivider />
-      <PricingSection />
+      <PricingSection isMac={isMac} />
       <GradientDivider />
       <Footer />
     </>
@@ -104,7 +101,7 @@ function Terminal({
    1. HERO
    ═══════════════════════════════════════════ */
 
-function Hero() {
+function Hero({ isMac }: { isMac: boolean }) {
   return (
     <section className="da-hero">
       <div className="da-hero__glow" aria-hidden="true" />
@@ -117,43 +114,51 @@ function Hero() {
           </div>
         </ScrollReveal>
 
-        <ScrollReveal delay={0.1}>
-          <p className="da-hero__slogan">Observe. Respond. Repeat &infin;</p>
-        </ScrollReveal>
-
         <ScrollReveal delay={0.15}>
           <h1 className="da-hero__headline">
-            Where Agents Converge &mdash;
+            HQ, For Agents.
           </h1>
-          <p className="da-hero__aside">then React.</p>
+          <p className="da-hero__tagline">Observe <span className="da-hero__inf">&infin;</span> Respond</p>
         </ScrollReveal>
 
         <ScrollReveal delay={0.2}>
           <p className="da-hero__sub">
-            Daemon8 captures contextual output from your browser, applications,
-            Android/Vega&nbsp;OS, and other agents into one unified stream.
-            This then allows all other agents to observe and respond, as things
-            are happening. Daemon8 is a recursive force multiplier for the
-            AI-centric workflow, unlike anything we&rsquo;ve seen before.
-            <br /><br />
-            Built in Rust. Runs locally. Open to any MCP tool.
+            Air traffic needs a tower. Soldiers need a command post.
+            Astronauts need mission control.<br />
+            <em className="da-hero__kicker">Agents need Daemon8.</em>
+          </p>
+          <p className="da-hero__sub">
+            A centralized stream from anywhere on your machine that any number
+            of agents can observe and respond to. Each response feeds back
+            into the stream &mdash; a recursive force multiplier with
+            compounding returns.
+          </p>
+          <p className="da-hero__sub da-hero__sub--punchy">
+            A Rust-powered, local-first, provider-agnostic, MCP server offering a foundational paradigm shift in how you approach agentic programming.
           </p>
         </ScrollReveal>
 
         <ScrollReveal delay={0.3}>
           <div className="da-hero__actions">
-            <a href="/login" className="da-btn da-btn--primary">
-              Start Free Trial
-            </a>
-            <a href="#pricing" className="da-btn da-btn--ghost">
-              View Pricing
-            </a>
+            {isMac ? (
+              <a href="/login" className="da-btn da-btn--primary">
+                Try it out
+              </a>
+            ) : (
+              <div className="da-hero__cta-wrap">
+                <a href="/waitlist" className="da-btn da-btn--primary">
+                  Join the Mailing List
+                </a>
+                <p className="da-hero__platform-hint">macOS only at launch. We&rsquo;ll notify you when your platform is supported.</p>
+              </div>
+            )}
           </div>
         </ScrollReveal>
       </div>
 
       <ScrollReveal delay={0.2}>
         <div className="da-hero__video">
+          <p className="da-video-hint">Starting simple: an agent iterates by seeing and sending requests to the browser.</p>
           <DemoVideo
               title="Multi-agent coordination in action"
               description="VIDEO: Screen recording of 3 Claude Code terminal sessions side-by-side. Each agent writes console.log messages that the others can read via daemon8. Show them coordinating on a shared task -- one agent refactors code, another watches for regressions in the browser, a third monitors network requests. Real-time DOM changes visible in a browser window. 30-60 seconds. Landscape 16:9."
@@ -167,45 +172,21 @@ function Hero() {
 }
 
 /* ═══════════════════════════════════════════
-   2. ARCHITECTURE
-   ═══════════════════════════════════════════ */
-
-function ArchitectureSection() {
-  return (
-    <section className="da-section da-section--centered">
-      <ScrollReveal>
-        <p className="da-section__lead">There&rsquo;s nowhere for agents to look while your code runs. Daemon8 changes that.</p>
-        <h2 className="da-section__heading">One log. Every agent.</h2>
-        <p className="da-section__subhead">
-          Daemon8 captures console output, network requests, exceptions, and
-          anything contextually useful into a single observation store. Every connected
-          agent &mdash; Claude Code, Cursor, Windsurf, or anything else &mdash;
-          can query the same data. No per-tool setup. No vendor lock-in.
-        </p>
-      </ScrollReveal>
-
-      <ScrollReveal delay={0.15}>
-        <EventStreamVisualization />
-      </ScrollReveal>
-    </section>
-  );
-}
-
-/* ═══════════════════════════════════════════
-   3. OBSERVE & RESPOND
+   2. OBSERVE & RESPOND
    ═══════════════════════════════════════════ */
 
 function ObserveRespondSection() {
   return (
     <section className="da-section da-section--centered">
       <ScrollReveal>
-        <p className="da-section__lead">Logs in one place. Console errors in another. App exceptions somewhere else.</p>
+        <p className="da-section__lead">There&rsquo;s nowhere for agents to look while your code runs. Daemon8 changes that.</p>
         <h2 className="da-section__heading">Observe. Respond.</h2>
         <p className="da-section__subhead">
-          Your agents query console output, network traffic, and exceptions
-          while your app runs. They can also act &mdash; run JavaScript in the
-          browser, capture screenshots, inject CSS, and inspect the DOM.
-          Two-way access, no browser extension required.
+          Console output, network traffic, exceptions, and anything
+          contextually useful &mdash; captured into one place that every
+          agent can query, regardless of provider. Agents don&rsquo;t just
+          read. They respond &mdash; run JavaScript, capture screenshots,
+          inject CSS, inspect the DOM. No browser extension. No per-tool setup.
         </p>
       </ScrollReveal>
 
@@ -218,9 +199,9 @@ function ObserveRespondSection() {
               <li>Network requests &mdash; method, URL, status, timing</li>
               <li>JS exceptions with full stack traces</li>
               <li>Page lifecycle events and tab management</li>
-              <li>Device logs &mdash; Android logcat and Fire TV via Vega Virtual Device</li>
-              <li>Application telemetry via HTTP &mdash; one call from any language</li>
-              <li>Checkpoint system &mdash; resume from any point in time</li>
+              <li>Device logs &mdash; Android and Fire TV</li>
+              <li>Application output via HTTP &mdash; any language</li>
+              <li>Checkpoint system &mdash; resume from any point</li>
             </ul>
           </div>
 
@@ -228,15 +209,19 @@ function ObserveRespondSection() {
             <div className="da-or-panel__label">Respond</div>
             <ul className="da-or-panel__list">
               <li>Execute JavaScript in any browser tab</li>
-              <li>Inject and revert CSS in real time</li>
-              <li>Capture screenshots &mdash; browser and Vega Virtual Device</li>
+              <li>Inject and revert CSS</li>
+              <li>Capture screenshots &mdash; browser and device</li>
               <li>Read the DOM on demand</li>
-              <li>Open new browser tabs and navigate pages</li>
-              <li>Control the Vega Virtual Device &mdash; buttons, navigation, input</li>
-              <li>Read Chrome performance counters</li>
+              <li>Open and navigate browser tabs</li>
+              <li>Control connected devices</li>
+              <li>Read performance counters</li>
             </ul>
           </div>
         </div>
+      </ScrollReveal>
+
+      <ScrollReveal delay={0.2}>
+        <EventStreamVisualization />
       </ScrollReveal>
     </section>
   );
@@ -250,18 +235,19 @@ function MultiAgentSection() {
   return (
     <section className="da-section da-section--centered">
       <ScrollReveal>
-        <p className="da-section__lead">Where do agents go to find what other agents discovered?</p>
+        <p className="da-section__lead">What if every agent could see what every other agent just found?</p>
         <h2 className="da-section__heading">Agents talk to each other.</h2>
         <p className="da-section__subhead">
-          Every agent connected to the daemon writes to and reads from the same
-          observation log. One agent drops a message, the others pick it up.
-          No messaging infrastructure, no glue code, no provider dependency.
-          The browser console becomes a shared channel between agents.
+          Every agent writes to and reads from the same observation log.
+          One drops a finding, the others pick it up &mdash; across providers,
+          across sessions. No messaging layer. No glue code. Multi-agent
+          coordination that just works.
         </p>
       </ScrollReveal>
 
       <ScrollReveal delay={0.1}>
         <div style={{ marginTop: '2.5rem' }}>
+          <p className="da-video-hint">More advanced: watch 3 agents collaborate to build a pong game from scratch &mdash; skip to 2:00 to jump past the build-up.</p>
           <DemoVideo
             title="Multi-agent coordination via browser console"
             description="VIDEO: Focused demo of 2 agents coordinating through the browser console. Split screen: Agent A (Claude) and Agent B (Cursor) terminals, with a browser window visible. Agent A writes a console.log message, Agent B reads it via daemon8 and responds. Show the back-and-forth conversation happening through console messages. Emphasize that this is a new communication primitive. 20-30 seconds. Landscape 16:9."
@@ -284,23 +270,41 @@ function SpeedSection() {
       <ScrollReveal>
         <h2 className="da-section__heading">Built in Rust.</h2>
         <p className="da-section__subhead">
-          Native Rust performance. No garbage collection pauses.
-          The daemon processes observations faster than your app can produce them.
+          A single binary. No runtime dependencies. Installs as a system service,
+          starts on login, restarts on crash. The CLI gives you full control
+          over the daemon, observations, browser, and connected devices.
         </p>
       </ScrollReveal>
 
       <ScrollReveal delay={0.1}>
-        <div className="da-feature-grid da-feature-grid--2col" style={{ marginTop: '2rem' }}>
-          {[
-            { title: 'Crash Resilience', body: 'launchd on macOS keeps the daemon alive. Chrome disconnects trigger automatic reconnection with exponential backoff.' },
-            { title: 'Hot Reload', body: 'Configuration changes apply without restart. New SDK connections register instantly. Agent sessions are additive -- connect or disconnect at any time.' },
-          ].map((f) => (
-            <div className="da-hex-card" key={f.title}>
-              <div className="da-hex-card__title">{f.title}</div>
-              <div className="da-hex-card__body">{f.body}</div>
-            </div>
-          ))}
-        </div>
+        <Terminal title="daemon8 --help">
+          <pre className="da-terminal__pre">{`Runtime observation layer for AI coding agents
+
+Usage: daemon8 [OPTIONS] [COMMAND]
+
+Commands:
+  serve        Start the daemon server
+  status       Show daemon health and status
+  tail         Stream observations in real-time
+  query        Query stored observations
+  connections  List active data source connections
+  browser      Browser DevTools commands
+  logs         Show log file location or tail logs
+  config       Show or modify configuration
+  completions  Generate shell completions
+  install      Install daemon8 as a system service
+  uninstall    Remove daemon8 system service
+  setup        Interactive setup wizard
+  channel      Real-time alert relay for Claude Code
+  license      Show license status or activate
+  help         Print this message or the help of the
+               given subcommand(s)
+
+Options:
+      --config <CONFIG>
+  -v, --verbose
+  -h, --help             Print help`}</pre>
+        </Terminal>
       </ScrollReveal>
     </section>
   );
@@ -325,7 +329,7 @@ const FEATURES = [
   'Updates for 1 year',
 ];
 
-function PricingSection() {
+function PricingSection({ isMac }: { isMac: boolean }) {
   return (
     <section id="pricing" className="da-section">
       <ScrollReveal>
@@ -348,9 +352,18 @@ function PricingSection() {
                 <li key={f}>{f}</li>
               ))}
             </ul>
-            <a href="/login" className="da-price-card__cta">
-              Start Free Trial
-            </a>
+            {isMac ? (
+              <a href="/login" className="da-price-card__cta">
+                Start Free Trial
+              </a>
+            ) : (
+              <div className="da-price-card__cta-wrap">
+                <a href="/waitlist" className="da-price-card__cta">
+                  Join the Mailing List
+                </a>
+                <p className="da-price-card__platform-hint">macOS only at launch. Linux coming soon.</p>
+              </div>
+            )}
           </div>
         </div>
       </ScrollReveal>
@@ -359,153 +372,7 @@ function PricingSection() {
 }
 
 /* ═══════════════════════════════════════════
-   11. INTEGRATION
-   ═══════════════════════════════════════════ */
-
-const CODE_SNIPPETS: Record<string, string> = {
-  curl: `curl -X POST http://localhost:9077/ingest \\
-  -H 'Content-Type: application/json' \\
-  -d '{
-    "app": "my-app",
-    "kind": "exception",
-    "severity": "error",
-    "data": {
-      "message": "Connection refused",
-      "trace": "at db.connect():42"
-    }
-  }'`,
-  JavaScript: `await fetch('http://localhost:9077/ingest', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({
-    app: 'my-app',
-    kind: 'exception',
-    severity: 'error',
-    data: {
-      message: err.message,
-      trace: err.stack
-    }
-  })
-})`,
-  PHP: `file_get_contents('http://localhost:9077/ingest', false,
-  stream_context_create(['http' => [
-    'method'  => 'POST',
-    'header'  => 'Content-Type: application/json',
-    'content' => json_encode([
-      'app'      => 'my-app',
-      'kind'     => 'exception',
-      'severity' => 'error',
-      'data'     => [
-        'message' => $e->getMessage(),
-        'trace'   => $e->getTraceAsString(),
-      ],
-    ]),
-  ]])
-);`,
-  Python: `import requests, traceback
-
-requests.post('http://localhost:9077/ingest', json={
-    'app': 'my-app',
-    'kind': 'exception',
-    'severity': 'error',
-    'data': {
-        'message': str(e),
-        'trace': traceback.format_exc()
-    }
-})`,
-  Rust: `reqwest::Client::new()
-    .post("http://localhost:9077/ingest")
-    .json(&serde_json::json!({
-        "app": "my-app",
-        "kind": "exception",
-        "severity": "error",
-        "data": {
-            "message": "Connection refused"
-        }
-    }))
-    .send()
-    .await?;`,
-  'C#': `await new HttpClient().PostAsJsonAsync(
-    "http://localhost:9077/ingest",
-    new {
-        app = "my-app",
-        kind = "exception",
-        severity = "error",
-        data = new {
-            message = ex.Message,
-            trace = ex.StackTrace
-        }
-    }
-);`,
-}
-
-const CODE_TABS = ['curl', 'JavaScript', 'PHP', 'Python', 'Rust', 'C#'] as const
-
-function highlightCode(code: string): React.ReactNode[] {
-  const parts: React.ReactNode[] = []
-  let key = 0
-  const re = /(\/\/[^\n]*|#[^\n]*|'[^']*'|"[^"]*"|`[^`]*`|\b(?:await|async|new|const|let|var|import|from|return|function|true|false|null|fn|use|pub|struct|impl|mod|match|if|else|try|catch|throw|class|interface|void|string|number|bool|int|float|double)\b|\b\d+(?:\.\d+)?\b)/g
-  let lastIndex = 0
-  let match: RegExpExecArray | null
-
-  while ((match = re.exec(code)) !== null) {
-    if (match.index > lastIndex) {
-      parts.push(code.slice(lastIndex, match.index))
-    }
-    const token = match[0]
-    let cls = ''
-    if (token.startsWith('//') || token.startsWith('#')) cls = 'da-hl--comment'
-    else if (token.startsWith("'") || token.startsWith('"') || token.startsWith('`')) cls = 'da-hl--string'
-    else if (/^\d/.test(token)) cls = 'da-hl--number'
-    else cls = 'da-hl--keyword'
-    parts.push(<span key={key++} className={cls}>{token}</span>)
-    lastIndex = re.lastIndex
-  }
-  if (lastIndex < code.length) {
-    parts.push(code.slice(lastIndex))
-  }
-  return parts
-}
-
-function IntegrationSection() {
-  const [activeTab, setActiveTab] = useState<string>('curl')
-
-  return (
-    <section className="da-section da-section--centered" id="integrate">
-      <ScrollReveal>
-        <p className="da-section__lead">Your code runs. Something happens. How does your agent find out?</p>
-        <h2 className="da-section__heading">Your app talks back.</h2>
-        <p className="da-section__subhead">
-          Add one HTTP call anywhere in your code. Your agents can pick it
-          up on their next observation check &mdash; exceptions, metrics,
-          state snapshots, anything. No SDK. Any language.
-        </p>
-      </ScrollReveal>
-
-      <ScrollReveal delay={0.1}>
-        <div className="da-code-tabs">
-          <div className="da-code-tabs__bar" role="tablist">
-            {CODE_TABS.map((tab) => (
-              <button
-                key={tab}
-                role="tab"
-                aria-selected={activeTab === tab}
-                className={`da-code-tabs__tab${activeTab === tab ? ' da-code-tabs__tab--active' : ''}`}
-                onClick={() => setActiveTab(tab)}
-              >
-                {tab}
-              </button>
-            ))}
-          </div>
-          <pre className="da-code-tabs__panel"><code>{highlightCode(CODE_SNIPPETS[activeTab])}</code></pre>
-        </div>
-      </ScrollReveal>
-    </section>
-  )
-}
-
-/* ═══════════════════════════════════════════
-   12. FAQ
+   FAQ
    ═══════════════════════════════════════════ */
 
 const FAQS = [

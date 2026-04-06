@@ -378,7 +378,7 @@ export function EventStreamVisualization() {
         <circle cx={636} cy={452} r={4} fill={BLUE} />
         <text x={646} y={456} className="efv-legend-text efv-legend-text--blue">query</text>
         <circle cx={710} cy={452} r={4} fill={AMBER} />
-        <text x={720} y={456} className="efv-legend-text efv-legend-text--amber">command</text>
+        <text x={720} y={456} className="efv-legend-text efv-legend-text--amber">respond</text>
       </g>
 
       {/* ── Particle pool ── */}

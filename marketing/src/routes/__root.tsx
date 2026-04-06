@@ -1,5 +1,6 @@
 import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
 import { StickyHeader } from '../components/StickyHeader'
+import { jsonLd, organizationSchema, webSiteSchema } from '../lib/structured-data'
 
 import fontsCss from '../styles/fonts.css?url'
 import themeCss from '../styles/theme.css?url'
@@ -10,10 +11,15 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+      { name: 'theme-color', content: '#0D1117' },
+      jsonLd(organizationSchema()),
+      jsonLd(webSiteSchema()),
     ],
     links: [
+      { rel: 'icon', href: '/favicon.ico', sizes: '32x32' },
       { rel: 'icon', href: '/icon.svg', type: 'image/svg+xml' },
       { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+      { rel: 'manifest', href: '/manifest.json' },
       { rel: 'stylesheet', href: fontsCss },
       { rel: 'stylesheet', href: themeCss },
       { rel: 'stylesheet', href: daemon8Css },

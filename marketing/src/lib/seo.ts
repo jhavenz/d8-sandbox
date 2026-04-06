@@ -1,6 +1,6 @@
-const SITE_URL = 'https://daemon8.ai'
-const SITE_NAME = 'Daemon8'
-const DEFAULT_DESCRIPTION = 'A local runtime daemon that streams console output, network traffic, JS exceptions, application telemetry, and device logs to every connected AI agent. Built in Rust.'
+export const SITE_URL = 'https://daemon8.ai'
+export const SITE_NAME = 'Daemon8'
+export const DEFAULT_DESCRIPTION = 'A local daemon that captures browser console, network traffic, exceptions, and application logs -- then makes them available to every connected AI coding agent. Built in Rust.'
 const DEFAULT_IMAGE = `${SITE_URL}/og-image.png`
 
 interface SeoOptions {

@@ -24,14 +24,14 @@ export function DemoVideo({
 }: DemoVideoProps) {
   if (!src) {
     return (
-      <div className="da-video" style={{ aspectRatio }} title={description}>
+      <div className="da-video" title={description}>
         <div className="da-video__header">
           <span className="da-terminal__dot da-terminal__dot--red" />
           <span className="da-terminal__dot da-terminal__dot--yellow" />
           <span className="da-terminal__dot da-terminal__dot--green" />
           <span className="da-video__header-title">{title}</span>
         </div>
-        <div className="da-video__placeholder">
+        <div className="da-video__placeholder" style={{ aspectRatio }}>
           <img
             src={poster || placeholderUrl(width, height, title)}
             alt={title}
@@ -44,14 +44,14 @@ export function DemoVideo({
   }
 
   return (
-    <div className="da-video" style={{ aspectRatio }}>
+    <div className="da-video">
       <div className="da-video__header">
         <span className="da-terminal__dot da-terminal__dot--red" />
         <span className="da-terminal__dot da-terminal__dot--yellow" />
         <span className="da-terminal__dot da-terminal__dot--green" />
         <span className="da-video__header-title">{title}</span>
       </div>
-      <div className="da-video__frame">
+      <div className="da-video__frame" style={{ aspectRatio }}>
         <video
           src={src}
           poster={poster}
@@ -59,6 +59,8 @@ export function DemoVideo({
           muted
           playsInline
           controls
+          controlsList="nodownload noplaybackrate"
+          disablePictureInPicture
           style={{ width: '100%', height: '100%', display: 'block' }}
         />
       </div>
