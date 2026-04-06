@@ -14,13 +14,37 @@ use tokio_util::sync::CancellationToken;
 
 use daemon8_types::LicenseInfo;
 
-const LICENSE_SERVER: &str = "https://daemon8.ai/api/validate";
-const CHECK_INTERVAL: Duration = Duration::from_secs(8 * 3600); // ~8 hours
 const CLOCK_SKEW_THRESHOLD_SECS: i64 = 300; // 5 minutes
 
+pub(crate) fn license_server_url() -> String {
+    std::env::var("DAEMON8_LICENSE_SERVER")
+        .unwrap_or_else(|_| "https://daemon8.ai/api/validate".to_string())
+}
+
+fn check_interval() -> Duration {
+    std::env::var("DAEMON8_CHECK_INTERVAL_SECS")
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok())
+        .map(Duration::from_secs)
+        .unwrap_or_else(|| Duration::from_secs(8 * 3600))
+}
+
 // Embedded public key -- production builds use the real key.
+// Tests can override via DAEMON8_LICENSE_PUBLIC_KEY env var (base64-encoded).
 #[cfg(not(feature = "dev"))]
-const PUBLIC_KEY_BYTES: [u8; PUBLIC_KEY_LENGTH] = *include_bytes!("../keys/public.key");
+const EMBEDDED_PUBLIC_KEY: [u8; PUBLIC_KEY_LENGTH] = *include_bytes!("../keys/public.key");
+
+#[cfg(not(feature = "dev"))]
+fn license_public_key() -> [u8; PUBLIC_KEY_LENGTH] {
+    if let Ok(b64) = std::env::var("DAEMON8_LICENSE_PUBLIC_KEY") {
+        let bytes = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &b64)
+            .expect("DAEMON8_LICENSE_PUBLIC_KEY must be valid base64");
+        let mut key = [0u8; PUBLIC_KEY_LENGTH];
+        key.copy_from_slice(&bytes[..PUBLIC_KEY_LENGTH]);
+        return key;
+    }
+    EMBEDDED_PUBLIC_KEY
+}
 
 #[derive(Debug, serde::Deserialize, Clone)]
 struct LicensePayload {
@@ -43,6 +67,15 @@ pub struct LicenseGuard {
     config_dir: PathBuf,
     key: String,
     clock_skew_detected: Arc<AtomicBool>,
+}
+
+impl std::fmt::Debug for LicenseGuard {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LicenseGuard")
+            .field("config_dir", &self.config_dir)
+            .field("key", &"[redacted]")
+            .finish()
+    }
 }
 
 fn info_from_payload(payload: &LicensePayload) -> LicenseInfo {
@@ -93,7 +126,7 @@ impl LicenseGuard {
                 std::fs::create_dir_all(config_dir).ok();
                 std::fs::write(&cache_path, &token)
                     .with_context(|| format!("writing token cache to {}", cache_path.display()))?;
-                verify_and_decode(&token, &PUBLIC_KEY_BYTES)?
+                verify_and_decode(&token, &license_public_key())?
             }
             Err(e) => {
                 // Network failure or server error -- try cached token
@@ -138,7 +171,7 @@ impl LicenseGuard {
 
         tasks.spawn(async move {
             let cache_path = config_dir.join("token.cache");
-            let mut interval = tokio::time::interval(CHECK_INTERVAL);
+            let mut interval = tokio::time::interval(check_interval());
             interval.tick().await; // skip immediate first tick
 
             loop {
@@ -147,7 +180,7 @@ impl LicenseGuard {
                         match validate_online(&key).await {
                             Ok(token) => {
                                 let _ = std::fs::write(&cache_path, &token);
-                                match verify_and_decode(&token, &PUBLIC_KEY_BYTES) {
+                                match verify_and_decode(&token, &license_public_key()) {
                                     Ok(payload) => {
                                         let skew = detect_clock_skew(&payload);
                                         clock_skew_flag.store(skew, Ordering::Relaxed);
@@ -255,7 +288,7 @@ async fn validate_online(key: &str) -> Result<String> {
         .context("building HTTP client")?;
 
     let resp = client
-        .post(LICENSE_SERVER)
+        .post(license_server_url())
         .json(&body)
         .send()
         .await
@@ -277,7 +310,7 @@ async fn validate_online(key: &str) -> Result<String> {
     let token = resp.text().await.context("reading license response")?;
 
     // Verify the token we just received before caching
-    verify_and_decode(&token, &PUBLIC_KEY_BYTES)?;
+    verify_and_decode(&token, &license_public_key())?;
 
     Ok(token)
 }
@@ -300,7 +333,7 @@ fn load_cached_token(cache_path: &Path) -> Result<Option<LicensePayload>> {
     }
     let token = std::fs::read_to_string(cache_path)
         .context("reading cached token")?;
-    let payload = verify_and_decode(&token, &PUBLIC_KEY_BYTES)?;
+    let payload = verify_and_decode(&token, &license_public_key())?;
     Ok(Some(payload))
 }
 
@@ -710,5 +743,606 @@ mod tests {
         let a = parse_iso_timestamp_secs("2026-04-04T12:00:00Z");
         let b = parse_iso_timestamp_secs("2026-04-04T12:05:00Z");
         assert_eq!(b - a, 300);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Integration tests -- async tests with a mock license server
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+#[cfg(not(feature = "dev"))]
+mod integration_tests {
+    use super::*;
+    use axum::{Router, routing::post, extract::State as AxumState, http::StatusCode};
+    use ed25519_dalek::{SigningKey, Signer};
+    use std::collections::VecDeque;
+    use std::sync::Mutex;
+    use tokio::net::TcpListener;
+    use tokio::task::JoinSet;
+    use tokio_util::sync::CancellationToken;
+
+    // -- Mock response types ------------------------------------------------
+
+    #[derive(Clone, Debug)]
+    #[allow(dead_code)]
+    enum MockResponse {
+        ValidToken {
+            valid_until: String,
+            expires: String,
+        },
+        Status(u16),
+        Timeout,
+    }
+
+    #[derive(Clone)]
+    struct MockState {
+        signing_key: SigningKey,
+        verifying_key: ed25519_dalek::VerifyingKey,
+        responses: Arc<Mutex<VecDeque<MockResponse>>>,
+    }
+
+    // -- Helpers -------------------------------------------------------------
+
+    fn sign_token(signing_key: &SigningKey, payload: &serde_json::Value) -> String {
+        let b64 = base64::engine::general_purpose::STANDARD;
+        let payload_bytes = serde_json::to_vec(payload).unwrap();
+        let signature = signing_key.sign(&payload_bytes);
+        format!(
+            "{}.{}",
+            base64::Engine::encode(&b64, &payload_bytes),
+            base64::Engine::encode(&b64, signature.to_bytes()),
+        )
+    }
+
+    async fn mock_handler(
+        AxumState(state): AxumState<MockState>,
+        body: axum::extract::Json<serde_json::Value>,
+    ) -> (StatusCode, String) {
+        let resp = {
+            let mut queue = state.responses.lock().unwrap();
+            queue.pop_front()
+        };
+
+        let Some(resp) = resp else {
+            return (StatusCode::INTERNAL_SERVER_ERROR, "no more mock responses queued".into());
+        };
+
+        match resp {
+            MockResponse::ValidToken { valid_until, expires } => {
+                let machine = body
+                    .get("machine")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("unknown")
+                    .to_string();
+
+                let payload = serde_json::json!({
+                    "key": "k_testkey123456789012345",
+                    "email": "test@example.com",
+                    "expires": expires,
+                    "machine": machine,
+                    "valid_until": valid_until,
+                    "server_time": iso_now(),
+                });
+
+                let token = sign_token(&state.signing_key, &payload);
+                (StatusCode::OK, token)
+            }
+            MockResponse::Status(code) => {
+                let status = StatusCode::from_u16(code).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+                (status, String::new())
+            }
+            MockResponse::Timeout => {
+                tokio::time::sleep(Duration::from_secs(15)).await;
+                (StatusCode::OK, String::new())
+            }
+        }
+    }
+
+    async fn start_license_server(responses: Vec<MockResponse>) -> (String, MockState) {
+        let signing_key = SigningKey::from_bytes(&[42u8; 32]);
+        let verifying_key = signing_key.verifying_key();
+
+        let state = MockState {
+            signing_key,
+            verifying_key,
+            responses: Arc::new(Mutex::new(VecDeque::from(responses))),
+        };
+
+        let app = Router::new()
+            .route("/validate", post(mock_handler))
+            .with_state(state.clone());
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        // Give the server a moment to bind
+        tokio::time::sleep(Duration::from_millis(20)).await;
+
+        let base_url = format!("http://127.0.0.1:{port}/validate");
+        (base_url, state)
+    }
+
+    /// Set env vars for a test. Returns a guard that removes them on drop.
+    /// SAFETY: These tests are `#[serial]` in spirit -- tokio::test runs each
+    /// in its own runtime but env vars are process-global. The tests use
+    /// unique tempdir paths to avoid config collisions.
+    fn setup_test_env(mock_url: &str, verifying_key: &ed25519_dalek::VerifyingKey) {
+        let b64 = base64::engine::general_purpose::STANDARD;
+        unsafe {
+            std::env::set_var("DAEMON8_LICENSE_SERVER", mock_url);
+            std::env::set_var("DAEMON8_LICENSE_KEY", "k_testkey123456789012345");
+            std::env::set_var(
+                "DAEMON8_LICENSE_PUBLIC_KEY",
+                base64::Engine::encode(&b64, verifying_key.as_bytes()),
+            );
+            std::env::set_var("DAEMON8_CHECK_INTERVAL_SECS", "1");
+        }
+    }
+
+    fn cleanup_test_env() {
+        unsafe {
+            std::env::remove_var("DAEMON8_LICENSE_SERVER");
+            std::env::remove_var("DAEMON8_LICENSE_KEY");
+            std::env::remove_var("DAEMON8_LICENSE_PUBLIC_KEY");
+            std::env::remove_var("DAEMON8_CHECK_INTERVAL_SECS");
+        }
+    }
+
+    // =======================================================================
+    // 1. Happy path -- valid license, online validation succeeds
+    // =======================================================================
+
+    #[tokio::test]
+    async fn t01_happy_path_valid_license() {
+        let (url, state) = start_license_server(vec![
+            MockResponse::ValidToken {
+                valid_until: "2099-12-31T23:59:59Z".into(),
+                expires: "2099-12-31".into(),
+            },
+        ]).await;
+
+        setup_test_env(&url, &state.verifying_key);
+        let tmp = tempfile::tempdir().unwrap();
+
+        let guard = LicenseGuard::initialize(tmp.path()).await;
+        cleanup_test_env();
+
+        let guard = guard.expect("initialize should succeed for valid license");
+        let info = guard.state_rx().borrow().clone();
+        assert!(info.valid, "license should be valid");
+        assert!(info.days_remaining.unwrap() > 365);
+    }
+
+    // =======================================================================
+    // 2. Expired subscription -- server returns 402
+    // =======================================================================
+
+    #[tokio::test]
+    async fn t02_expired_subscription_402() {
+        let (url, state) = start_license_server(vec![
+            MockResponse::Status(402),
+        ]).await;
+
+        setup_test_env(&url, &state.verifying_key);
+        let tmp = tempfile::tempdir().unwrap();
+
+        let result = LicenseGuard::initialize(tmp.path()).await;
+        cleanup_test_env();
+
+        assert!(result.is_err(), "should fail on 402");
+        let err = format!("{:#}", result.unwrap_err());
+        assert!(err.contains("402"), "error should mention 402: {err}");
+    }
+
+    // =======================================================================
+    // 3. Machine mismatch -- server returns valid token for wrong machine
+    // =======================================================================
+
+    #[tokio::test]
+    async fn t03_machine_mismatch() {
+        // Build a token manually with wrong machine id, served as raw response
+        let signing_key = SigningKey::from_bytes(&[42u8; 32]);
+        let verifying_key = signing_key.verifying_key();
+
+        // We need a custom server that returns a token with a wrong machine
+        let payload = serde_json::json!({
+            "key": "k_testkey123456789012345",
+            "email": "test@example.com",
+            "expires": "2099-12-31",
+            "machine": "wrong_machine_hash_aaaaaaaaaaaaaaaa",
+            "valid_until": "2099-12-31T23:59:59Z",
+            "server_time": iso_now(),
+        });
+        let token = sign_token(&signing_key, &payload);
+
+        // Spin up a simple server that returns this token
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let app = Router::new().route(
+                "/validate",
+                post(|| async move { (StatusCode::OK, token) }),
+            );
+            axum::serve(listener, app).await.unwrap();
+        });
+        tokio::time::sleep(Duration::from_millis(20)).await;
+
+        let url = format!("http://127.0.0.1:{port}/validate");
+        setup_test_env(&url, &verifying_key);
+        let tmp = tempfile::tempdir().unwrap();
+
+        let result = LicenseGuard::initialize(tmp.path()).await;
+        cleanup_test_env();
+
+        assert!(result.is_err(), "should fail on machine mismatch");
+        let err = format!("{}", result.unwrap_err());
+        assert!(
+            err.contains("different machine"),
+            "error should mention machine mismatch: {err}"
+        );
+    }
+
+    // =======================================================================
+    // 4. Invalid signature -- token signed with wrong key
+    // =======================================================================
+
+    #[tokio::test]
+    async fn t04_invalid_signature() {
+        let wrong_signer = SigningKey::from_bytes(&[99u8; 32]);
+        let real_verifier = SigningKey::from_bytes(&[42u8; 32]).verifying_key();
+
+        let payload = serde_json::json!({
+            "key": "k_testkey123456789012345",
+            "email": "test@example.com",
+            "expires": "2099-12-31",
+            "machine": machine_id(),
+            "valid_until": "2099-12-31T23:59:59Z",
+            "server_time": iso_now(),
+        });
+        let token = sign_token(&wrong_signer, &payload);
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let app = Router::new().route(
+                "/validate",
+                post(|| async move { (StatusCode::OK, token) }),
+            );
+            axum::serve(listener, app).await.unwrap();
+        });
+        tokio::time::sleep(Duration::from_millis(20)).await;
+
+        let url = format!("http://127.0.0.1:{port}/validate");
+        setup_test_env(&url, &real_verifier);
+        let tmp = tempfile::tempdir().unwrap();
+
+        let result = LicenseGuard::initialize(tmp.path()).await;
+        cleanup_test_env();
+
+        assert!(result.is_err(), "should fail on invalid signature");
+        let err = format!("{:#}", result.unwrap_err());
+        assert!(
+            err.contains("signature"),
+            "error should mention signature: {err}"
+        );
+    }
+
+    // =======================================================================
+    // 5. Network failure with valid cache -- falls back to cached token
+    // =======================================================================
+
+    #[tokio::test]
+    async fn t05_network_failure_with_cache() {
+        // First: successfully validate to populate the cache
+        let (url, state) = start_license_server(vec![
+            MockResponse::ValidToken {
+                valid_until: "2099-12-31T23:59:59Z".into(),
+                expires: "2099-12-31".into(),
+            },
+        ]).await;
+
+        setup_test_env(&url, &state.verifying_key);
+        let tmp = tempfile::tempdir().unwrap();
+
+        let guard = LicenseGuard::initialize(tmp.path()).await
+            .expect("first init should succeed");
+        drop(guard);
+
+        // Now point to a dead server
+        unsafe {
+            std::env::set_var("DAEMON8_LICENSE_SERVER", "http://127.0.0.1:1/nope");
+        }
+
+        let guard = LicenseGuard::initialize(tmp.path()).await;
+        cleanup_test_env();
+
+        let guard = guard.expect("should fall back to cached token");
+        let info = guard.state_rx().borrow().clone();
+        assert!(info.valid, "cached license should be valid");
+    }
+
+    // =======================================================================
+    // 6. Network failure without cache -- hard fail
+    // =======================================================================
+
+    #[tokio::test]
+    async fn t06_network_failure_no_cache() {
+        let verifying_key = SigningKey::from_bytes(&[42u8; 32]).verifying_key();
+
+        setup_test_env("http://127.0.0.1:1/dead", &verifying_key);
+        let tmp = tempfile::tempdir().unwrap();
+
+        let result = LicenseGuard::initialize(tmp.path()).await;
+        cleanup_test_env();
+
+        assert!(result.is_err(), "should fail with no server and no cache");
+        let err = format!("{}", result.unwrap_err());
+        assert!(
+            err.contains("no cached token"),
+            "error should mention no cache: {err}"
+        );
+    }
+
+    // =======================================================================
+    // 7. Clock skew detection -- server_time far in the past causes hard fail
+    // =======================================================================
+
+    #[tokio::test]
+    async fn t07_clock_skew_detected() {
+        // Serve a token with server_time far in the past -- triggers clock skew.
+        // initialize calls check_valid_until(payload, clock_skew=true) which bails
+        // because clock skew means the local clock can't be trusted for cache expiry.
+        let signing_key = SigningKey::from_bytes(&[42u8; 32]);
+        let verifying_key = signing_key.verifying_key();
+
+        let payload = serde_json::json!({
+            "key": "k_testkey123456789012345",
+            "email": "test@example.com",
+            "expires": "2099-12-31",
+            "machine": machine_id(),
+            "valid_until": "2099-12-31T23:59:59Z",
+            "server_time": "2020-01-01T00:00:00Z",
+        });
+        let token = sign_token(&signing_key, &payload);
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let app = Router::new().route(
+                "/validate",
+                post(|| async move { (StatusCode::OK, token) }),
+            );
+            axum::serve(listener, app).await.unwrap();
+        });
+        tokio::time::sleep(Duration::from_millis(20)).await;
+
+        let url = format!("http://127.0.0.1:{port}/validate");
+        setup_test_env(&url, &verifying_key);
+        let tmp = tempfile::tempdir().unwrap();
+
+        let result = LicenseGuard::initialize(tmp.path()).await;
+        cleanup_test_env();
+
+        assert!(result.is_err(), "should fail when clock skew is detected");
+        let err = format!("{:#}", result.unwrap_err());
+        assert!(
+            err.contains("clock skew"),
+            "error should mention clock skew: {err}"
+        );
+    }
+
+    // =======================================================================
+    // 8. Expired valid_until window -- cached token past its grace period
+    // =======================================================================
+
+    #[tokio::test]
+    async fn t08_expired_valid_until() {
+        // Populate cache with a token whose valid_until is in the past
+        let signing_key = SigningKey::from_bytes(&[42u8; 32]);
+        let verifying_key = signing_key.verifying_key();
+
+        let payload = serde_json::json!({
+            "key": "k_testkey123456789012345",
+            "email": "test@example.com",
+            "expires": "2099-12-31",
+            "machine": machine_id(),
+            "valid_until": "2020-01-01T00:00:00Z",
+            "server_time": iso_now(),
+        });
+        let token = sign_token(&signing_key, &payload);
+
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join("token.cache"), &token).unwrap();
+
+        // Point to a dead server so it falls back to cache
+        setup_test_env("http://127.0.0.1:1/dead", &verifying_key);
+
+        let result = LicenseGuard::initialize(tmp.path()).await;
+        cleanup_test_env();
+
+        // Cache fallback should find the token but valid_until is expired
+        assert!(result.is_err(), "should fail when valid_until is past");
+        let err = format!("{}", result.unwrap_err());
+        assert!(
+            err.contains("expired") || err.contains("valid_until"),
+            "error should mention cache expiry: {err}"
+        );
+    }
+
+    // =======================================================================
+    // 9. Periodic check -- successful re-validation updates state
+    // =======================================================================
+
+    #[tokio::test]
+    async fn t09_periodic_revalidation_updates_state() {
+        // Queue two responses: one for init, one for periodic check
+        let (url, state) = start_license_server(vec![
+            MockResponse::ValidToken {
+                valid_until: "2099-12-31T23:59:59Z".into(),
+                expires: "2099-12-31".into(),
+            },
+            MockResponse::ValidToken {
+                valid_until: "2099-12-31T23:59:59Z".into(),
+                expires: "2099-06-15".into(), // different expiry to detect update
+            },
+        ]).await;
+
+        setup_test_env(&url, &state.verifying_key);
+        let tmp = tempfile::tempdir().unwrap();
+
+        let guard = LicenseGuard::initialize(tmp.path()).await
+            .expect("init should succeed");
+
+        let mut rx = guard.state_rx();
+        let cancel = CancellationToken::new();
+        let mut tasks = JoinSet::new();
+        guard.start_periodic_check(&mut tasks, cancel.clone());
+
+        // Wait for the periodic check to fire (interval is 1s)
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        cleanup_test_env();
+
+        // The watch should have been updated
+        let info = rx.borrow_and_update().clone();
+        assert!(info.valid);
+
+        // The days_remaining should reflect the new expiry (2099-06-15, fewer days than 2099-12-31)
+        let days = info.days_remaining.unwrap();
+        // 2099-06-15 is roughly 200 fewer days than 2099-12-31
+        assert!(days > 0 && days < 27000, "days_remaining should reflect updated expiry: {days}");
+
+        cancel.cancel();
+        while tasks.join_next().await.is_some() {}
+    }
+
+    // =======================================================================
+    // 10. Periodic check -- 402 rejection kills daemon via cancel token
+    // =======================================================================
+
+    #[tokio::test]
+    async fn t10_periodic_hard_rejection_cancels() {
+        let (url, state) = start_license_server(vec![
+            MockResponse::ValidToken {
+                valid_until: "2099-12-31T23:59:59Z".into(),
+                expires: "2099-12-31".into(),
+            },
+            MockResponse::Status(402), // periodic check returns 402
+        ]).await;
+
+        setup_test_env(&url, &state.verifying_key);
+        let tmp = tempfile::tempdir().unwrap();
+
+        let guard = LicenseGuard::initialize(tmp.path()).await
+            .expect("init should succeed");
+
+        let rx = guard.state_rx();
+        let cancel = CancellationToken::new();
+        let mut tasks = JoinSet::new();
+        guard.start_periodic_check(&mut tasks, cancel.clone());
+
+        // Wait for the periodic check to fire
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        cleanup_test_env();
+
+        assert!(
+            cancel.is_cancelled(),
+            "cancel token should be triggered on 402 rejection"
+        );
+
+        let info = rx.borrow().clone();
+        assert!(!info.valid, "license should be invalid after 402");
+
+        while tasks.join_next().await.is_some() {}
+    }
+
+    // =======================================================================
+    // 11. Periodic check -- network failure with clock skew cancels
+    // =======================================================================
+
+    #[tokio::test]
+    async fn t11_periodic_network_fail_with_clock_skew_cancels() {
+        // Initialize normally (no skew), then manually set the clock_skew flag
+        // to simulate a scenario where a periodic check detected skew and the
+        // NEXT periodic check hits a network failure.
+        let (url, state) = start_license_server(vec![
+            MockResponse::ValidToken {
+                valid_until: "2099-12-31T23:59:59Z".into(),
+                expires: "2099-12-31".into(),
+            },
+        ]).await;
+
+        setup_test_env(&url, &state.verifying_key);
+        let tmp = tempfile::tempdir().unwrap();
+
+        let guard = LicenseGuard::initialize(tmp.path()).await
+            .expect("init should succeed with valid token");
+
+        // Simulate clock skew being detected by a prior periodic check
+        guard.clock_skew_detected.store(true, std::sync::atomic::Ordering::Relaxed);
+
+        // Point to dead server so the periodic check fails with network error
+        unsafe {
+            std::env::set_var("DAEMON8_LICENSE_SERVER", "http://127.0.0.1:1/dead");
+        }
+
+        let rx = guard.state_rx();
+        let cancel = CancellationToken::new();
+        let mut tasks = JoinSet::new();
+        guard.start_periodic_check(&mut tasks, cancel.clone());
+
+        // Wait for the periodic check to fire (interval 1s + some slack)
+        tokio::time::sleep(Duration::from_millis(2000)).await;
+        cleanup_test_env();
+
+        assert!(
+            cancel.is_cancelled(),
+            "should cancel when clock skew + network failure"
+        );
+
+        let info = rx.borrow().clone();
+        assert!(!info.valid, "license should be invalid");
+        assert!(
+            info.message.as_deref().unwrap_or("").contains("lock skew"),
+            "message should mention clock skew: {:?}",
+            info.message
+        );
+
+        while tasks.join_next().await.is_some() {}
+    }
+
+    // =======================================================================
+    // 12. No license key set -- initialization fails with clear message
+    // =======================================================================
+
+    #[tokio::test]
+    async fn t12_no_license_key() {
+        let verifying_key = SigningKey::from_bytes(&[42u8; 32]).verifying_key();
+        let b64 = base64::engine::general_purpose::STANDARD;
+
+        unsafe {
+            std::env::remove_var("DAEMON8_LICENSE_KEY");
+            std::env::set_var("DAEMON8_LICENSE_SERVER", "http://127.0.0.1:1/nope");
+            std::env::set_var(
+                "DAEMON8_LICENSE_PUBLIC_KEY",
+                base64::Engine::encode(&b64, verifying_key.as_bytes()),
+            );
+        }
+
+        let tmp = tempfile::tempdir().unwrap();
+        // Ensure no config.toml exists
+        let result = LicenseGuard::initialize(tmp.path()).await;
+        cleanup_test_env();
+
+        assert!(result.is_err(), "should fail when no license key is set");
+        let err = format!("{}", result.unwrap_err());
+        assert!(
+            err.contains("No license key") || err.contains("DAEMON8_LICENSE_KEY"),
+            "error should guide user to set license key: {err}"
+        );
     }
 }

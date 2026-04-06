@@ -151,7 +151,7 @@ async fn validate_key(key: &str) -> Result<String> {
         .build()?;
 
     let resp = client
-        .post("https://daemon8.ai/api/validate")
+        .post(crate::license::license_server_url())
         .json(&body)
         .send()
         .await
