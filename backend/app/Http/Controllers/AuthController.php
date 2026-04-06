@@ -212,10 +212,9 @@ class AuthController extends Controller
 
     public function verifyEmail(Request $request, string $id, string $hash): JsonResponse|RedirectResponse
     {
-        $user = $request->user();
+        $user = User::find($id);
 
-        if (! hash_equals((string) $user->getKey(), $id)
-            || ! hash_equals(sha1($user->getEmailForVerification()), $hash)) {
+        if (! $user || ! hash_equals(sha1($user->getEmailForVerification()), $hash)) {
             if ($request->expectsJson()) {
                 return response()->json(['error' => 'Invalid verification link.'], 403);
             }

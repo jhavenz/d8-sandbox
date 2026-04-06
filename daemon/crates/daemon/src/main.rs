@@ -1,3 +1,4 @@
+mod channel;
 mod client;
 mod config;
 #[cfg_attr(feature = "dev", allow(dead_code, unused_imports))]
@@ -72,6 +73,8 @@ enum Commands {
     Uninstall,
     /// Interactive setup wizard (run after install)
     Setup,
+    /// Real-time alert relay for Claude Code (experimental)
+    Channel,
     /// Show license status or activate
     #[command(subcommand)]
     License(LicenseSubcommand),
@@ -167,6 +170,7 @@ async fn main() -> Result<()> {
         Commands::Install => service::cmd_install(),
         Commands::Uninstall => service::cmd_uninstall(),
         Commands::Setup => setup::cmd_setup().await,
+        Commands::Channel => channel::cmd_channel().await,
         Commands::License(sub) => match sub {
             LicenseSubcommand::Status { json } => setup::cmd_license_status(json),
             LicenseSubcommand::Activate => setup::cmd_license_activate().await,

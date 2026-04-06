@@ -28,15 +28,9 @@ function DashboardPage() {
   const doSignOut = useServerFn(signOut)
   const doResendVerification = useServerFn(resendVerification)
   const [passwordSet, setPasswordSet] = useState(session.has_password)
-  const [skippedModal, setSkippedModal] = useState(false)
+  const [showPasswordModal, setShowPasswordModal] = useState(false)
   const [verificationSent, setVerificationSent] = useState(false)
   const [verificationError, setVerificationError] = useState('')
-
-  useEffect(() => {
-    if (!session.has_password && localStorage.getItem('daemon8_pw_skipped')) {
-      setSkippedModal(true)
-    }
-  }, [])
 
   async function handleSignOut() {
     await doSignOut()
@@ -58,15 +52,14 @@ function DashboardPage() {
 
   return (
     <div className="da-dashboard">
-      {!passwordSet && !skippedModal && (
+      {showPasswordModal && (
         <SetPasswordModal
           onComplete={() => {
-            localStorage.removeItem('daemon8_pw_skipped')
             setPasswordSet(true)
+            setShowPasswordModal(false)
           }}
           onSkip={() => {
-            localStorage.setItem('daemon8_pw_skipped', new Date().toISOString())
-            setSkippedModal(true)
+            setShowPasswordModal(false)
           }}
         />
       )}
@@ -79,7 +72,7 @@ function DashboardPage() {
           <div className="da-dashboard-header__user">
             {!passwordSet && (
               <button
-                onClick={() => setSkippedModal(false)}
+                onClick={() => setShowPasswordModal(true)}
                 className="da-pw-indicator"
               >
                 Set a password
@@ -247,6 +240,7 @@ function LicenseCard({ license, now, apiBase, emailVerified }: { license: Licens
 
   async function handleManageSubscription() {
     setManaging(true)
+    setCheckoutError('')
     try {
       const res = await fetch(`${apiBase}/api/stripe/portal`, {
         method: 'POST',
@@ -254,12 +248,16 @@ function LicenseCard({ license, now, apiBase, emailVerified }: { license: Licens
         body: JSON.stringify({ licenseId: license.id }),
         credentials: 'include',
       })
-      if (!res.ok) throw new Error('Failed to load billing portal')
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        throw new Error(data.error ?? 'Failed to load billing portal.')
+      }
       const data = await res.json()
       if (data.url) window.location.href = data.url
-      else throw new Error('No portal URL returned')
-    } catch {
+      else throw new Error('No portal URL returned.')
+    } catch (err) {
       setManaging(false)
+      setCheckoutError(err instanceof Error ? err.message : 'Something went wrong.')
     }
   }
 

@@ -24,15 +24,15 @@ Route::middleware('auth')->group(function () {
     Route::post('/auth/password', [AuthController::class, 'setPassword']);
     Route::get('/user/providers', [AuthController::class, 'providers']);
 
-    // Email verification -- no signed middleware needed; controller validates
-    // id matches the authenticated user and hash matches sha1(email).
-    // Security: requires session cookie (auth middleware) + correct id + correct hash.
-    Route::get('/auth/verify-email/{id}/{hash}', [AuthController::class, 'verifyEmail'])
-        ->name('verification.verify');
-
     Route::post('/auth/verify-email/resend', [AuthController::class, 'resendVerification'])
         ->middleware('throttle:6,1');
 });
+
+// Email verification -- no auth required so users can click email links
+// even if not logged in. Security: user looked up by ID, hash validated
+// against sha1(email). Cannot be forged without knowing the user's email.
+Route::get('/auth/verify-email/{id}/{hash}', [AuthController::class, 'verifyEmail'])
+    ->name('verification.verify');
 
 // Licenses -- authenticated
 Route::middleware('auth')->group(function () {

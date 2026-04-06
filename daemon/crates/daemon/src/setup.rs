@@ -242,7 +242,7 @@ fn setup_mcp_configs() -> Result<()> {
             .interact()?;
 
         if should_configure {
-            if let Err(e) = write_mcp_config(config_path) {
+            if let Err(e) = write_mcp_config(name, config_path) {
                 cliclack::log::error(format!("{name}: {e}"))?;
             } else {
                 cliclack::log::success(format!("{name}: MCP config written"))?;
@@ -284,7 +284,7 @@ fn detect_ai_tools() -> Vec<(&'static str, PathBuf, bool)> {
     tools
 }
 
-fn write_mcp_config(config_path: &Path) -> Result<()> {
+fn write_mcp_config(tool_name: &str, config_path: &Path) -> Result<()> {
     if let Some(parent) = config_path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -293,6 +293,13 @@ fn write_mcp_config(config_path: &Path) -> Result<()> {
         "type": "http",
         "url": "http://localhost:9077/mcp"
     });
+
+    let channel_entry = serde_json::json!({
+        "command": "daemon8",
+        "args": ["channel"]
+    });
+
+    let include_channel = tool_name == "Claude Code";
 
     if config_path.exists() {
         let contents = std::fs::read_to_string(config_path)?;
@@ -306,15 +313,19 @@ fn write_mcp_config(config_path: &Path) -> Result<()> {
 
         if let Some(obj) = servers.as_object_mut() {
             obj.insert("daemon8".to_string(), daemon8_entry);
+            if include_channel {
+                obj.insert("daemon8-channel".to_string(), channel_entry);
+            }
         }
 
         std::fs::write(config_path, serde_json::to_string_pretty(&json)?)?;
     } else {
-        let json = serde_json::json!({
-            "mcpServers": {
-                "daemon8": daemon8_entry
-            }
-        });
+        let mut servers = serde_json::json!({ "daemon8": daemon8_entry });
+        if include_channel {
+            servers.as_object_mut().unwrap()
+                .insert("daemon8-channel".to_string(), channel_entry);
+        }
+        let json = serde_json::json!({ "mcpServers": servers });
         std::fs::write(config_path, serde_json::to_string_pretty(&json)?)?;
     }
 
