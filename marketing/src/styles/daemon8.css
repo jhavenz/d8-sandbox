@@ -174,11 +174,11 @@
 /* --- Hero --- */
 
 .da-hero {
-  min-height: 90vh;
   display: grid;
   grid-template-columns: 1fr 1.4fr;
   align-items: center;
-  gap: 4rem;
+  column-gap: 4rem;
+  row-gap: 1.5rem;
   max-width: 1200px;
   margin-inline: auto;
   padding: 7rem 1.5rem 5rem;
@@ -189,6 +189,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  justify-content: center;
   text-align: left;
 }
 
@@ -216,8 +217,21 @@
   background: radial-gradient(ellipse, var(--da-green-glow) 0%, transparent 70%);
 }
 
+.da-hero__preamble {
+  grid-column: 1 / -1;
+}
+
 .da-hero__logo {
   margin-bottom: 1.5rem;
+}
+
+.da-hero__slogan {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--da-muted);
+  margin-bottom: 1rem;
 }
 
 .da-hero__headline {
@@ -2911,4 +2925,172 @@
 .da-waitlist__input,
 .da-lic-install__copy {
   min-height: 44px;
+}
+
+/* ─── Section Lead (rhetorical intros) ─────────────────── */
+
+.da-section__lead {
+  font-family: var(--font-display);
+  font-size: clamp(1.0625rem, 2vw, 1.25rem);
+  font-style: italic;
+  font-weight: 300;
+  color: var(--da-muted);
+  letter-spacing: 0.01em;
+  margin-bottom: 0.75rem;
+}
+
+/* ═══════════════════════════════════════════
+   Code Tabs (Integration Section)
+   ═══════════════════════════════════════════ */
+
+.da-code-tabs {
+  max-width: 720px;
+  margin: 2.5rem auto 0;
+}
+
+.da-code-tabs__bar {
+  display: flex;
+  gap: 0;
+  border-bottom: 1px solid var(--border-default);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.da-code-tabs__bar::-webkit-scrollbar {
+  display: none;
+}
+
+.da-code-tabs__tab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--da-muted);
+  padding: 0.625rem 1rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.da-code-tabs__tab:hover {
+  color: var(--da-text);
+}
+
+.da-code-tabs__tab--active {
+  color: var(--da-blue);
+  border-bottom-color: var(--da-blue);
+}
+
+.da-code-tabs__panel {
+  background: var(--surface-2);
+  border: 1px solid var(--border-default);
+  border-top: none;
+  border-radius: 0 0 0.5rem 0.5rem;
+  padding: 1.5rem;
+  margin: 0;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: var(--da-text);
+  -webkit-overflow-scrolling: touch;
+}
+
+.da-code-tabs__panel code {
+  font-family: inherit;
+  font-size: inherit;
+  white-space: pre;
+}
+
+.da-hl--string { color: var(--da-green); }
+.da-hl--keyword { color: var(--da-blue); }
+.da-hl--comment { color: var(--da-muted); font-style: italic; }
+.da-hl--number { color: var(--bone); }
+
+/* ═══════════════════════════════════════════
+   FAQ (Accordion)
+   ═══════════════════════════════════════════ */
+
+.da-faq {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.da-faq__item {
+  border-bottom: 1px solid var(--border-default);
+}
+
+.da-faq__item:last-child {
+  border-bottom: none;
+}
+
+.da-faq__question {
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  color: var(--da-text);
+  cursor: pointer;
+  padding: 1.25rem 0;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  transition: color 0.2s ease;
+}
+
+.da-faq__question::-webkit-details-marker {
+  display: none;
+}
+
+.da-faq__question::after {
+  content: '+';
+  font-family: var(--font-mono);
+  font-size: 1.125rem;
+  color: var(--da-muted);
+  flex-shrink: 0;
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+
+.da-faq__item[open] .da-faq__question {
+  color: var(--da-blue);
+}
+
+.da-faq__item[open] .da-faq__question::after {
+  content: '\2212';
+  color: var(--da-blue);
+}
+
+.da-faq__question:hover {
+  color: var(--da-blue);
+}
+
+.da-faq__answer {
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  color: var(--da-muted);
+  line-height: 1.7;
+  padding: 0 0 1.25rem;
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .da-code-tabs__tab {
+    font-size: 0.75rem;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .da-code-tabs__panel {
+    font-size: 0.75rem;
+    padding: 1rem;
+  }
+
+  .da-faq__question {
+    font-size: 0.875rem;
+  }
+
+  .da-faq__answer {
+    font-size: 0.875rem;
+  }
 }
