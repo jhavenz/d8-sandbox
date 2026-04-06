@@ -451,7 +451,9 @@ fn create_mcp(
     let (_, chrome_state_rx) = tokio::sync::watch::channel(
         daemon8_chrome::ConnectionState::Disconnected,
     );
-    daemon8_mcp::DaemonMcp::new(store, obs_tx, chrome_tx, chrome_state_rx, None, None, license_rx)
+    let (sub_tx, _) = tokio::sync::watch::channel(None);
+    let sub_tx = std::sync::Arc::new(sub_tx);
+    daemon8_mcp::DaemonMcp::new(store, obs_tx, chrome_tx, chrome_state_rx, None, None, license_rx, sub_tx)
 }
 
 #[tokio::test]

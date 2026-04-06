@@ -109,6 +109,21 @@ pub struct IngestParams {
     pub channel: Option<String>,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SubscribeParams {
+    #[schemars(description = "Filter by observation kind: log, query, http_exchange, exception, js_exception, lifecycle, metric, custom. Omit for all kinds.")]
+    pub kinds: Option<Vec<String>>,
+
+    #[schemars(description = "Minimum severity threshold: trace, debug, info, warn, error. Default: warn (only warn and error push alerts).")]
+    pub severity_min: Option<String>,
+
+    #[schemars(description = "Filter by origin: 'app' or 'app:name' for applications, 'browser' for browser tabs. Omit for all origins.")]
+    pub origins: Option<Vec<String>>,
+
+    #[schemars(description = "Substring match in observation data. Omit for no text filtering.")]
+    pub text_match: Option<String>,
+}
+
 // ---------------------------------------------------------------------------
 // Origin pattern parsing
 // ---------------------------------------------------------------------------
@@ -139,11 +154,13 @@ pub struct DaemonMcp {
     last_checkpoint: Mutex<Checkpoint>,
     device_screenshot_fn: Option<DeviceScreenshotFn>,
     license_state: tokio::sync::watch::Receiver<LicenseInfo>,
+    subscription_tx: Arc<tokio::sync::watch::Sender<Option<Filter>>>,
     tool_router: ToolRouter<Self>,
 }
 
 #[tool_router]
 impl DaemonMcp {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         store: Arc<dyn StateModel>,
         obs_tx: tokio::sync::mpsc::UnboundedSender<Observation>,
@@ -152,6 +169,7 @@ impl DaemonMcp {
         chrome_endpoint: Option<String>,
         device_screenshot_fn: Option<DeviceScreenshotFn>,
         license_state: tokio::sync::watch::Receiver<LicenseInfo>,
+        subscription_tx: Arc<tokio::sync::watch::Sender<Option<Filter>>>,
     ) -> Self {
         Self {
             store,
@@ -162,8 +180,13 @@ impl DaemonMcp {
             last_checkpoint: Mutex::new(Checkpoint(0)),
             device_screenshot_fn,
             license_state,
+            subscription_tx,
             tool_router: Self::tool_router(),
         }
+    }
+
+    pub fn subscription_rx(&self) -> tokio::sync::watch::Receiver<Option<Filter>> {
+        self.subscription_tx.subscribe()
     }
 
     fn check_license(&self) -> Option<String> {
@@ -571,6 +594,52 @@ impl DaemonMcp {
         let _ = self.obs_tx.send(obs);
 
         serde_json::to_string(&serde_json::json!({"ok": true})).unwrap_or_default()
+    }
+
+    #[tool(
+        name = "debug_subscribe",
+        description = "Configure which observations are pushed as real-time alerts into your session. By default, only severity >= warn is pushed. Call with filters to narrow or broaden: specific kinds, origins, severity threshold, or text match. Call with no parameters to reset to default (warn/error only). Subscription persists for the session."
+    )]
+    async fn debug_subscribe(&self, Parameters(params): Parameters<SubscribeParams>) -> String {
+        let kinds = params.kinds.map(|v| {
+            v.iter()
+                .filter_map(|s| s.parse::<ObservationKindTag>().ok())
+                .collect()
+        });
+
+        let severity_min = params.severity_min
+            .and_then(|s| s.parse::<Severity>().ok());
+
+        let origins = params.origins
+            .map(|v| v.iter().map(|s| parse_origin_pattern(s)).collect());
+
+        let filter = Filter {
+            kinds,
+            severity_min,
+            origins,
+            text_match: params.text_match,
+            since: None,
+            limit: None,
+        };
+
+        let is_default = filter.kinds.is_none()
+            && filter.severity_min.is_none()
+            && filter.origins.is_none()
+            && filter.text_match.is_none();
+
+        if is_default {
+            self.subscription_tx.send_replace(None);
+            serde_json::to_string(&serde_json::json!({
+                "subscribed": true,
+                "filter": "default (severity >= warn)"
+            })).unwrap_or_default()
+        } else {
+            self.subscription_tx.send_replace(Some(filter));
+            serde_json::to_string(&serde_json::json!({
+                "subscribed": true,
+                "filter": "custom"
+            })).unwrap_or_default()
+        }
     }
 }
 

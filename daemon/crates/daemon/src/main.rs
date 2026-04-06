@@ -378,6 +378,10 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         });
     }
 
+    // Subscription filter for channel push (shared across MCP sessions)
+    let (sub_tx, _sub_rx) = tokio::sync::watch::channel::<Option<daemon8_types::Filter>>(None);
+    let sub_tx = Arc::new(sub_tx);
+
     // -- MCP stdio server ----------------------------------------------------
     // Only start MCP stdio when stdin is actually piped from an MCP client.
     // Running it on a TTY blocks shutdown because stdin never gets EOF.
@@ -393,17 +397,18 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
             chrome_endpoint.clone(),
             device_screenshot_fn.clone(),
             license_state_rx.clone(),
+            sub_tx.clone(),
         );
         let cancel_on_eof = cancel.clone();
         let channel_broadcast_rx = broadcast_tx.subscribe();
+        let channel_sub_rx = sub_tx.subscribe();
         tasks.spawn(async move {
             match mcp.serve(rmcp::transport::stdio()).await {
                 Ok(service) => {
                     tracing::info!("MCP stdio server running");
 
-                    // Clone the peer for channel push before consuming the service
                     let peer: rmcp::service::Peer<rmcp::RoleServer> = (*service).clone();
-                    spawn_channel_push(peer, channel_broadcast_rx);
+                    spawn_channel_push(peer, channel_broadcast_rx, channel_sub_rx);
 
                     let _ = service.waiting().await;
                     tracing::info!("MCP client disconnected (stdin closed), shutting down");
@@ -438,6 +443,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
                 mcp_ep.clone(),
                 mcp_screenshot_fn.clone(),
                 mcp_license_rx.clone(),
+                sub_tx.clone(),
             ))
         },
         Arc::new(rmcp::transport::streamable_http_server::session::local::LocalSessionManager::default()),
@@ -908,45 +914,49 @@ fn spawn_chrome_command_handler(
 fn spawn_channel_push(
     peer: rmcp::service::Peer<rmcp::RoleServer>,
     mut rx: broadcast::Receiver<String>,
+    sub_rx: tokio::sync::watch::Receiver<Option<daemon8_types::Filter>>,
 ) {
     tokio::spawn(async move {
         let mut last_push = std::time::Instant::now() - Duration::from_secs(2);
 
         while let Ok(json) = rx.recv().await {
-            let obs: serde_json::Value = match serde_json::from_str(&json) {
+            let obs: daemon8_types::Observation = match serde_json::from_str(&json) {
                 Ok(v) => v,
                 Err(_) => continue,
             };
 
-            let severity = obs["severity"].as_str().unwrap_or("info");
-            if !matches!(severity, "warn" | "error") {
+            // Check subscription filter (None = default: severity >= warn)
+            let filter = sub_rx.borrow().clone();
+            let should_push = match filter.as_ref() {
+                Some(f) => f.matches(&obs),
+                None => obs.severity.level() >= daemon8_types::Severity::Warn.level(),
+            };
+
+            if !should_push {
                 continue;
             }
 
-            // Throttle: max 1 push per second to avoid flooding the agent
             if last_push.elapsed() < Duration::from_secs(1) {
                 continue;
             }
 
-            let kind = obs["kind"]["type"].as_str().unwrap_or("log");
-            let origin = if let Some(name) = obs["origin"]["name"].as_str() {
-                format!("app:{name}")
-            } else if let Some(tab) = obs["origin"]["tab_id"].as_str() {
-                format!("browser:{tab}")
-            } else {
-                "unknown".to_string()
+            let severity_str = obs.severity.to_string();
+            let kind_str = obs.kind.tag().to_string();
+            let origin_str = match &obs.origin {
+                daemon8_types::Origin::Application { name } => format!("app:{name}"),
+                daemon8_types::Origin::Browser { tab_id, .. } => format!("browser:{tab_id}"),
+                daemon8_types::Origin::Device { serial, .. } => format!("device:{serial}"),
             };
 
-            let msg = obs["kind"]["message"].as_str()
-                .or_else(|| obs["data"]["message"].as_str())
-                .or_else(|| obs["data"]["msg"].as_str())
+            let msg = obs.data["message"].as_str()
+                .or_else(|| obs.data["msg"].as_str())
                 .unwrap_or("(no message)");
-            let content = format!("[{severity}] {kind} from {origin}: {msg}");
+            let content = format!("[{severity_str}] {kind_str} from {origin_str}: {msg}");
 
             let mut meta = serde_json::Map::new();
-            meta.insert("severity".into(), serde_json::Value::String(severity.into()));
-            meta.insert("kind".into(), serde_json::Value::String(kind.into()));
-            meta.insert("origin".into(), serde_json::Value::String(origin));
+            meta.insert("severity".into(), serde_json::Value::String(severity_str));
+            meta.insert("kind".into(), serde_json::Value::String(kind_str));
+            meta.insert("origin".into(), serde_json::Value::String(origin_str));
 
             let notification = rmcp::model::ServerNotification::CustomNotification(
                 rmcp::model::CustomNotification::new(

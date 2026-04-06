@@ -279,6 +279,52 @@ pub struct Filter {
     pub limit: Option<usize>,
 }
 
+impl Filter {
+    pub fn matches(&self, obs: &Observation) -> bool {
+        if let Some(ref cp) = self.since
+            && obs.id <= cp.0 {
+                return false;
+            }
+
+        if let Some(min) = self.severity_min
+            && obs.severity.level() < min.level() {
+                return false;
+            }
+
+        if let Some(ref kinds) = self.kinds
+            && !kinds.is_empty() && !kinds.contains(&obs.kind.tag()) {
+                return false;
+            }
+
+        if let Some(ref origins) = self.origins
+            && !origins.is_empty() && !origins.iter().any(|p| p.matches(&obs.origin)) {
+                return false;
+            }
+
+        if let Some(ref text) = self.text_match {
+            let haystack = obs.data.to_string().to_ascii_lowercase();
+            if !haystack.contains(&text.to_ascii_lowercase()) {
+                return false;
+            }
+        }
+
+        true
+    }
+}
+
+impl OriginPattern {
+    pub fn matches(&self, origin: &Origin) -> bool {
+        match self {
+            Self::AnyApplication => matches!(origin, Origin::Application { .. }),
+            Self::ApplicationNamed(name) => matches!(origin, Origin::Application { name: n } if n == name),
+            Self::AnyBrowser => matches!(origin, Origin::Browser { .. }),
+            Self::BrowserTab(tab_id) => matches!(origin, Origin::Browser { tab_id: t, .. } if t == tab_id),
+            Self::AnyDevice => matches!(origin, Origin::Device { .. }),
+            Self::DeviceSerial(serial) => matches!(origin, Origin::Device { serial: s, .. } if s == serial),
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Query results
 // ---------------------------------------------------------------------------
