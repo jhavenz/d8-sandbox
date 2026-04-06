@@ -74,13 +74,13 @@ export async function setPassword(
   return { ok: false, error: data.error ?? data.message ?? 'Failed to set password.' }
 }
 
-export async function verifyEmail(id: string, hash: string, request: Request): Promise<{ ok: boolean; error?: string }> {
-  const res = await apiFetch(`/api/auth/verify-email/${encodeURIComponent(id)}/${encodeURIComponent(hash)}`, {
-    headers: forwardCookie(request),
+export async function verifyEmailByUrl(signedUrl: string): Promise<{ ok: boolean; error?: string }> {
+  const res = await fetch(signedUrl, {
+    headers: { Accept: 'application/json' },
   })
   if (res.ok) return { ok: true }
   const data = await res.json().catch(() => ({}))
-  return { ok: false, error: data.error ?? 'Verification failed.' }
+  return { ok: false, error: data.error ?? 'Verification failed. The link may have expired.' }
 }
 
 export async function resendVerificationEmail(request: Request): Promise<{ ok: boolean; error?: string }> {

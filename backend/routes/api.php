@@ -29,9 +29,9 @@ Route::middleware('auth')->group(function () {
 });
 
 // Email verification -- no auth required so users can click email links
-// even if not logged in. Security: user looked up by ID, hash validated
-// against sha1(email). Cannot be forged without knowing the user's email.
+// even if not logged in. Signed middleware validates Laravel's URL signature + expiry.
 Route::get('/auth/verify-email/{id}/{hash}', [AuthController::class, 'verifyEmail'])
+    ->middleware('signed')
     ->name('verification.verify');
 
 // Licenses -- authenticated

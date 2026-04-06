@@ -12,6 +12,9 @@ export const Route = createFileRoute('/dashboard')({
     description: 'Manage your Daemon8 licenses and downloads.',
     path: '/dashboard',
   }),
+  validateSearch: (search: Record<string, unknown>) => ({
+    verify: (search.verify as string) || undefined,
+  }),
   loader: async () => {
     const session = await getSession()
     if (!session) throw redirect({ to: '/login' })
@@ -26,10 +29,12 @@ export const Route = createFileRoute('/dashboard')({
 
 function DashboardPage() {
   const { session, licenses, apiBase, now, expiringCutoffMs } = Route.useLoaderData()
+  const { verify } = Route.useSearch()
   const doSignOut = useServerFn(signOut)
   const doResendVerification = useServerFn(resendVerification)
   const [passwordSet, setPasswordSet] = useState(session.has_password)
   const [showPasswordModal, setShowPasswordModal] = useState(false)
+  const [verifyToast, setVerifyToast] = useState(verify === 'success')
   const [verificationSent, setVerificationSent] = useState(false)
   const [verificationError, setVerificationError] = useState('')
 
@@ -96,6 +101,13 @@ function DashboardPage() {
           {verificationError && (
             <span className="da-verify-banner__error">{verificationError}</span>
           )}
+        </div>
+      )}
+
+      {verifyToast && (
+        <div className="da-verify-toast">
+          Email verified successfully.
+          <button onClick={() => setVerifyToast(false)} className="da-verify-toast__close" aria-label="Dismiss">x</button>
         </div>
       )}
 

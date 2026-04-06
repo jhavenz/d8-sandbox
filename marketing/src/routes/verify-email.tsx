@@ -8,13 +8,12 @@ import * as api from '#/lib/api'
 
 const doVerifyEmail = createServerFn({ method: 'POST' })
   .inputValidator((input: unknown) => {
-    const { id, hash } = input as { id: string; hash: string }
-    if (!id || !hash) throw new Error('Missing verification parameters')
-    return { id, hash }
+    const { verifyUrl } = input as { verifyUrl: string }
+    if (!verifyUrl) throw new Error('Missing verification URL')
+    return { verifyUrl }
   })
-  .handler(async ({ data: { id, hash } }) => {
-    const request = getRequest()
-    return api.verifyEmail(id, hash, request)
+  .handler(async ({ data: { verifyUrl } }) => {
+    return api.verifyEmailByUrl(verifyUrl)
   })
 
 const doResendVerification = createServerFn({ method: 'POST' }).handler(async () => {
@@ -29,16 +28,14 @@ export const Route = createFileRoute('/verify-email')({
     path: '/verify-email',
   }),
   validateSearch: (search: Record<string, unknown>) => ({
-    id: (search.id as string) || undefined,
-    hash: (search.hash as string) || undefined,
     verify_url: (search.verify_url as string) || undefined,
   }),
   component: VerifyEmailPage,
 })
 
 function VerifyEmailPage() {
-  const { id, hash } = Route.useSearch()
-  const hasParams = !!(id && hash)
+  const { verify_url } = Route.useSearch()
+  const hasUrl = !!verify_url
 
   const [status, setStatus] = useState<'idle' | 'verifying' | 'verified' | 'error'>('idle')
   const [error, setError] = useState('')
@@ -46,13 +43,13 @@ function VerifyEmailPage() {
   const [resending, setResending] = useState(false)
 
   useEffect(() => {
-    if (hasParams && status === 'idle') {
+    if (hasUrl && status === 'idle') {
       setStatus('verifying')
-      doVerifyEmail({ data: { id: id!, hash: hash! } })
+      doVerifyEmail({ data: { verifyUrl: verify_url! } })
         .then((result) => {
           if (result.ok) {
             setStatus('verified')
-            setTimeout(() => { window.location.href = '/dashboard' }, 3000)
+            setTimeout(() => { window.location.href = '/dashboard?verify=success' }, 3000)
           } else {
             setStatus('error')
             setError(result.error ?? 'Verification failed.')
@@ -63,7 +60,7 @@ function VerifyEmailPage() {
           setError(err instanceof Error ? err.message : 'Verification failed.')
         })
     }
-  }, [hasParams, id, hash, status])
+  }, [hasUrl, verify_url, status])
 
   async function handleResend() {
     setResending(true)
@@ -120,7 +117,7 @@ function VerifyEmailPage() {
             </>
           )}
 
-          {status === 'idle' && !hasParams && (
+          {status === 'idle' && !hasUrl && (
             <>
               <div className="da-section__label">Email Verification</div>
               <h1 className="da-hex-card__title" style={{ fontSize: '1.25rem' }}>
