@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1584 396" width="1584" height="396">
+  <rect width="1584" height="396" fill="#FFFFFF"/>
+  <defs>
+    <mask id="li-light-eight-mask">
+      <rect width="100%" height="100%" fill="white"/>
+      <circle cx="90" cy="55" r="7" fill="black"/>
+      <circle cx="90" cy="85" r="7" fill="black"/>
+    </mask>
+  </defs>
+  <g transform="translate(442,45) scale(2.1875)">
+    <g mask="url(#li-light-eight-mask)">
+      <circle cx="90" cy="55" r="16" fill="#D1D5DB"/>
+      <circle cx="90" cy="85" r="16" fill="#D1D5DB"/>
+    </g>
+    <line x1="90" y1="20" x2="90" y2="120" stroke="#1A7F37" stroke-width="1.5" stroke-dasharray="4 4"/>
+    <line x1="40" y1="70" x2="140" y2="70" stroke="#1A7F37" stroke-width="1.5" stroke-dasharray="4 4"/>
+    <circle cx="90" cy="70" r="36" fill="none" stroke="#0969DA" stroke-width="1.5"/>
+    <text y="70" text-anchor="start" dominant-baseline="central" fill="#1C2128" font-size="48" font-weight="700" font-family="'Roboto Mono', monospace">
+      <tspan x="84">D</tspan><tspan x="114">A</tspan><tspan x="144">E</tspan><tspan x="174">M</tspan><tspan x="204">O</tspan><tspan x="234">N</tspan>
+    </text>
+  </g>
+</svg>
