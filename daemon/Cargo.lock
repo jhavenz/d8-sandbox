@@ -1008,6 +1008,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "daemon8-chrome",
+ "daemon8-ingest",
  "daemon8-store",
  "daemon8-types",
  "rmcp",
