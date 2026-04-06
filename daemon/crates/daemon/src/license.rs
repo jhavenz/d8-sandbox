@@ -59,6 +59,41 @@ struct LicensePayload {
 }
 
 // ---------------------------------------------------------------------------
+// Quick local license check -- called by every CLI command (no network)
+// ---------------------------------------------------------------------------
+
+#[cfg(feature = "dev")]
+pub fn quick_check() -> Result<()> {
+    Ok(())
+}
+
+#[cfg(not(feature = "dev"))]
+pub fn quick_check() -> Result<()> {
+    let config_dir = crate::config::config_dir();
+    let cache_path = config_dir.join("token.cache");
+
+    if !cache_path.exists() {
+        anyhow::bail!(
+            "No license found. Run 'daemon8 setup' to activate your license.\n\
+             Purchase at https://daemon8.ai"
+        );
+    }
+
+    let token = std::fs::read_to_string(&cache_path)
+        .context("reading license cache")?;
+    let key = license_public_key();
+    let payload = verify_and_decode(&token, &key)
+        .context("License verification failed. Run 'daemon8 license activate' to re-validate.")?;
+
+    check_machine(&payload)
+        .context("License is bound to a different machine. Run 'daemon8 license activate' to rebind.")?;
+
+    check_valid_until(&payload, false)?;
+
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
 // LicenseGuard -- owns the license state and periodic check
 // ---------------------------------------------------------------------------
 

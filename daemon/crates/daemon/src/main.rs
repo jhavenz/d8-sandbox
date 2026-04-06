@@ -153,6 +153,25 @@ async fn main() -> Result<()> {
         }
     };
 
+    // License gate: most commands require a valid cached license.
+    // Exempt: setup, license, config, completions (must work without a license
+    // so the user can fix their situation).
+    let license_exempt = matches!(
+        &command,
+        Commands::Setup
+            | Commands::License(_)
+            | Commands::Config(_)
+            | Commands::Completions { .. }
+    );
+    if !license_exempt
+        && let Err(e) = license::quick_check() {
+            eprintln!("License error: {e:#}");
+            eprintln!();
+            eprintln!("  Run 'daemon8 setup' to configure your license.");
+            eprintln!("  Run 'daemon8 license status' to check license state.");
+            std::process::exit(1);
+        }
+
     match command {
         Commands::Serve(args) => cmd_serve(cli.config, args).await,
         Commands::Status(args) => client::cmd_status(args).await,
