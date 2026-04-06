@@ -5,7 +5,7 @@
 # Environment variables: DAEMON8_SERVER__PORT=9090 (double underscore = nesting)
 
 # [licensing]
-# key = ""                          # License key from havy.tech
+# key = ""                          # License key from daemon8.ai
 
 # [server]
 # port = 9077                       # HTTP port for API + MCP
