@@ -18,13 +18,14 @@ export const Route = createFileRoute('/dashboard')({
     const licenses = await getLicenses()
     const apiBase = await getApiBaseUrl()
     const now = new Date().toISOString().split('T')[0]
-    return { session, licenses, apiBase, now }
+    const expiringCutoffMs = Date.now() + 3 * 24 * 60 * 60 * 1000
+    return { session, licenses, apiBase, now, expiringCutoffMs }
   },
   component: DashboardPage,
 })
 
 function DashboardPage() {
-  const { session, licenses, apiBase, now } = Route.useLoaderData()
+  const { session, licenses, apiBase, now, expiringCutoffMs } = Route.useLoaderData()
   const doSignOut = useServerFn(signOut)
   const doResendVerification = useServerFn(resendVerification)
   const [passwordSet, setPasswordSet] = useState(session.has_password)
@@ -112,7 +113,7 @@ function DashboardPage() {
           <DashStat label="Total" value={licenses.length} />
           <DashStat label="Active" value={activeCount} accent="green" />
           <DashStat label="Machine-bound" value={boundCount} />
-          <DashStat label="Expiring (72h)" value={licenses.filter((l) => expiringSoon(l, now)).length} accent="warn" />
+          <DashStat label="Expiring (72h)" value={licenses.filter((l) => expiringSoon(l, now, expiringCutoffMs)).length} accent="warn" />
         </div>
 
         {licenses.length === 0 ? (
@@ -126,7 +127,7 @@ function DashboardPage() {
         ) : (
           <div className="da-dashboard-licenses">
             {licenses.map((lic) => (
-              <LicenseCard key={lic.id} license={lic} now={now} apiBase={apiBase} emailVerified={session.email_verified} />
+              <LicenseCard key={lic.id} license={lic} now={now} expiringCutoffMs={expiringCutoffMs} apiBase={apiBase} emailVerified={session.email_verified} />
             ))}
           </div>
         )}
@@ -144,12 +145,10 @@ function isExpired(lic: License, now: string) {
   return lic.expires_at < now
 }
 
-function expiringSoon(lic: License, now: string) {
+function expiringSoon(lic: License, now: string, cutoffMs: number) {
   if (isExpired(lic, now)) return false
-  const nowMs = Date.now()
   const expiresMs = new Date(lic.expires_at).getTime()
-  const thresholdMs = 72 * 60 * 60 * 1000 // 72 hours in ms
-  return (expiresMs - nowMs) <= thresholdMs
+  return expiresMs <= cutoffMs
 }
 
 function isStale(lastVerifiedAt: string) {
@@ -176,7 +175,7 @@ function DashStat({ label, value, accent }: { label: string; value: number; acce
 
 // License Card
 
-function LicenseCard({ license, now, apiBase, emailVerified }: { license: License; now: string; apiBase: string; emailVerified: boolean }) {
+function LicenseCard({ license, now, expiringCutoffMs, apiBase, emailVerified }: { license: License; now: string; expiringCutoffMs: number; apiBase: string; emailVerified: boolean }) {
   const [showKey, setShowKey] = useState(false)
   const [deactivated, setDeactivated] = useState(false)
   const [deactivating, setDeactivating] = useState(false)
@@ -185,7 +184,7 @@ function LicenseCard({ license, now, apiBase, emailVerified }: { license: Licens
   const [checkoutError, setCheckoutError] = useState('')
   const doDeactivate = useServerFn(deactivateLicense)
   const expired = isExpired(license, now)
-  const soon = expiringSoon(license, now)
+  const soon = expiringSoon(license, now, expiringCutoffMs)
   const isTrial = !license.stripe_subscription_id
 
   // License state for install/agent section

@@ -8,23 +8,37 @@ import { GradientDivider } from '#/components/GradientDivider';
 import { ScrollReveal } from '#/components/ScrollReveal';
 import { EventStreamVisualization } from '#/components/EventStreamVisualization';
 import { seo } from '#/lib/seo';
+import { jsonLd, webApplicationSchema, faqPageSchema } from '#/lib/structured-data';
 
 export const Route = createFileRoute('/')({
   loader: async () => {
     const isMac = await detectMac()
     if (!isMac) throw redirect({ to: '/waitlist' })
   },
-  head: () => seo({
-    title: 'Daemon8 -- Runtime observation for AI agents',
-    description: 'A local daemon that captures browser console, network traffic, exceptions, and application logs -- then makes them available to every connected AI coding agent. Built in Rust.',
-    path: '/',
-  }),
+  head: () => {
+    const base = seo({
+      title: 'Daemon8 -- Runtime observation for AI agents',
+      description: 'A local daemon that captures browser console, network traffic, exceptions, and application logs -- then makes them available to every connected AI coding agent. Built in Rust.',
+      path: '/',
+    })
+    return {
+      ...base,
+      meta: [
+        ...base.meta,
+        jsonLd(webApplicationSchema()),
+        jsonLd(faqPageSchema(FAQS)),
+      ],
+    }
+  },
   component: Daemon8Page,
 });
 
 const detectMac = createServerFn({ method: 'GET' }).handler(async () => {
   const request = getRequest()
   const ua = request?.headers.get('user-agent') ?? ''
+  if (/bot|crawl|spider|googlebot|bingbot|slurp|duckduckbot|facebookexternalhit|twitterbot/i.test(ua)) {
+    return true
+  }
   return /Macintosh|Mac OS X/.test(ua)
 });
 
@@ -96,7 +110,7 @@ function Hero() {
       <div className="da-hero__glow" aria-hidden="true" />
       <div className="da-hero__glow da-hero__glow--green" aria-hidden="true" />
 
-      <div className="da-hero__preamble">
+      <div className="da-hero__content">
         <ScrollReveal>
           <div className="da-hero__logo">
             <Daemon8Icon size={64} />
@@ -106,21 +120,22 @@ function Hero() {
         <ScrollReveal delay={0.1}>
           <p className="da-hero__slogan">Observe. Respond. Repeat &infin;</p>
         </ScrollReveal>
-      </div>
 
-      <div className="da-hero__content">
         <ScrollReveal delay={0.15}>
           <h1 className="da-hero__headline">
-            Give your agents<br />
-            <em>eyes and hands.</em>
+            Where Agents Converge &mdash;
           </h1>
+          <p className="da-hero__aside">then React.</p>
         </ScrollReveal>
 
         <ScrollReveal delay={0.2}>
           <p className="da-hero__sub">
             Daemon8 captures contextual output from your browser, applications,
-            and devices into one unified stream &mdash; then lets every AI agent
-            observe it and act on what it finds. Actions feed back into the stream.
+            Android/Vega&nbsp;OS, and other agents into one unified stream.
+            This then allows all other agents to observe and respond, as things
+            are happening. Daemon8 is a recursive force multiplier for the
+            AI-centric workflow, unlike anything we&rsquo;ve seen before.
+            <br /><br />
             Built in Rust. Runs locally. Open to any MCP tool.
           </p>
         </ScrollReveal>
@@ -163,7 +178,7 @@ function ArchitectureSection() {
         <h2 className="da-section__heading">One log. Every agent.</h2>
         <p className="da-section__subhead">
           Daemon8 captures console output, network requests, exceptions, and
-          application telemetry into a single observation store. Every connected
+          anything contextually useful into a single observation store. Every connected
           agent &mdash; Claude Code, Cursor, Windsurf, or anything else &mdash;
           can query the same data. No per-tool setup. No vendor lock-in.
         </p>

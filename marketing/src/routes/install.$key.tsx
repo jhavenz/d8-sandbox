@@ -122,6 +122,12 @@ fi
 `
 
 export const Route = createFileRoute('/install/$key')({
+  component: () => {
+    if (typeof window !== 'undefined') {
+      window.location.href = '/dashboard'
+    }
+    return null
+  },
   server: {
     handlers: {
       GET: async ({ params }) => {

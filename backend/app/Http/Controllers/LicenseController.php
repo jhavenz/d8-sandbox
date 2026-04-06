@@ -46,8 +46,13 @@ class LicenseController extends Controller
             return response()->json(['error' => 'license already bound to a machine'], 403);
         }
 
+        $machine = $request->input('machine');
+        if (!is_string($machine) || strlen($machine) < 8 || strlen($machine) > 128) {
+            return response()->json(['error' => 'invalid machine identifier'], 400);
+        }
+
         $license->update([
-            'machine_id' => $request->input('machine'),
+            'machine_id' => $machine,
             'activated_at' => now(),
         ]);
 

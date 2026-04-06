@@ -29,6 +29,10 @@ class WaitlistController extends Controller
         }
 
         $token = $request->input('token');
+        if (!is_string($token) || strlen($token) < 1) {
+            return response()->json(['error' => 'token required'], 400);
+        }
+
         $refresh = $request->boolean('refresh');
 
         $existing = Waitlist::where('email', $email)->first();
@@ -39,7 +43,9 @@ class WaitlistController extends Controller
 
         if ($existing && $refresh) {
             $existing->update(['token' => $token]);
-        } elseif (! $existing) {
+        } elseif ($existing) {
+            $token = $existing->token;
+        } else {
             Waitlist::create([
                 'email' => $email,
                 'platform' => $request->input('platform', 'other'),

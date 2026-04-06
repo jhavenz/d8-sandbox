@@ -20,8 +20,11 @@ class StripeController extends Controller
     public function checkout(Request $request, StripeService $stripe): JsonResponse
     {
         $user = $request->user();
-        $licenses = $user->licenses()->whereNull('stripe_subscription_id')->get();
-        $trialLicense = $licenses->first();
+        $trialLicense = $user->licenses()
+            ->whereNull('stripe_subscription_id')
+            ->whereNull('stripe_customer_id')
+            ->orderBy('created_at', 'desc')
+            ->first();
 
         $session = $stripe->createCheckoutSession(
             $user->email,
@@ -182,8 +185,9 @@ class StripeController extends Controller
         EmailService $emailService,
     ): void {
         $license = $licenseService->nullifySubscription($subscription->id);
+        $user = $license->user;
         $emailService->sendCancellationNotice(
-            $license->email,
+            $user?->email ?? $license->email,
             $license->expires_at->format('Y-m-d'),
         );
     }

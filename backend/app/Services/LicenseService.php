@@ -11,9 +11,8 @@ class LicenseService
     {
         $chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
         $key = 'k_';
-        $bytes = random_bytes(24);
         for ($i = 0; $i < 24; $i++) {
-            $key .= $chars[ord($bytes[$i]) % strlen($chars)];
+            $key .= $chars[random_int(0, strlen($chars) - 1)];
         }
 
         return $key;
