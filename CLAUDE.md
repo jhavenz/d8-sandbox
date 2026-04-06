@@ -56,9 +56,7 @@ Env vars needed: just `LARAVEL_API_URL` and `SITE_URL`. See `marketing/.env.exam
 
 Product name: **Daemon8**. Domain: **daemon8.ai**. Company: **Havy.tech LLC**. Rust crates use `daemon8-*` prefix. Binary is `daemon8`.
 
-Full brand guidelines, color specs, and logo usage rules: `design-kit/guidelines/Guidelines.md`.
-
-Logo assets: `design-kit/` -- SVG sources in `svg/`, PNG exports in `mark/` (42 files), `wordmark/` (12 files), `social/` (11 files). Favicon at `design-kit/favicon.ico`. Marketing site copies needed assets to `marketing/public/`.
+Logo and brand assets: `branding-kit/` -- PNG exports in `mark/` (marks only), `wordmark/` (logo + text lockup, dark/light/transparent at 48/96/192/384px heights), `social/` (OG images, avatars, covers). SVG sources in `svg/`. Favicon at `branding-kit/favicon.ico`. Marketing site copies needed assets to `marketing/public/`.
 
 ## Key Context
 
