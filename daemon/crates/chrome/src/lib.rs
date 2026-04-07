@@ -1040,15 +1040,82 @@ pub fn find_all_chromium_browsers() -> Vec<(String, std::path::PathBuf)> {
     found
 }
 
+/// Read Chrome's `SingletonLock` symlink and return the PID of the process
+/// currently holding the user-data-dir lock, but only if that process is still
+/// alive. Chrome writes the lock as a symlink whose target is `<host>-<pid>`.
+///
+/// This is the source of truth for "is a Chrome instance currently using this
+/// profile dir". `DevToolsActivePort` is not, because Chrome only writes that
+/// file once at startup and the daemon used to delete it on transient
+/// reattach failures, leaving a live Chrome with no discoverable port.
+#[cfg(unix)]
+fn live_chrome_pid_for_user_data_dir(user_data_dir: &std::path::Path) -> Option<u32> {
+    let target = std::fs::read_link(user_data_dir.join("SingletonLock")).ok()?;
+    let target_str = target.to_string_lossy();
+    let pid: u32 = target_str.rsplit('-').next()?.parse().ok()?;
+    // `kill -0 PID` succeeds iff the process exists and we have permission to
+    // signal it. Doesn't actually deliver a signal.
+    let alive = std::process::Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    alive.then_some(pid)
+}
+
+#[cfg(not(unix))]
+fn live_chrome_pid_for_user_data_dir(_user_data_dir: &std::path::Path) -> Option<u32> {
+    None
+}
+
+/// Recovery: Chrome is alive but `DevToolsActivePort` is missing. Use `lsof`
+/// to find any loopback TCP port the given PID is listening on. This unwedges
+/// the daemon when a stale-cleanup pass deleted the port file from under a
+/// running Chrome.
+#[cfg(unix)]
+fn find_chrome_debug_port_for_pid(pid: u32) -> Option<u16> {
+    // Absolute path first because launchd-spawned processes inherit a
+    // minimal PATH that may not include /usr/sbin on all macOS versions.
+    let candidates = ["/usr/sbin/lsof", "/usr/bin/lsof", "lsof"];
+    let pid_str = pid.to_string();
+    let output = candidates.iter().find_map(|bin| {
+        std::process::Command::new(bin)
+            .args(["-aP", "-p", &pid_str, "-iTCP", "-sTCP:LISTEN", "-n"])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+    })?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    for line in stdout.lines().skip(1) {
+        // lsof columns: COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME
+        // NAME is at index 8 when command name has no whitespace (macOS
+        // truncates it to a single token).
+        let Some(name) = line.split_whitespace().nth(8) else { continue };
+        let Some((host, port)) = name.rsplit_once(':') else { continue };
+        if host != "127.0.0.1" && host != "localhost" && host != "[::1]" {
+            continue;
+        }
+        if let Ok(p) = port.parse::<u16>() {
+            return Some(p);
+        }
+    }
+    None
+}
+
+#[cfg(not(unix))]
+fn find_chrome_debug_port_for_pid(_pid: u32) -> Option<u16> {
+    None
+}
+
 /// Launch or reattach to the daemon-managed Chrome instance.
 ///
-/// First checks if a previously-launched daemon Chrome is still running by
-/// reading DevToolsActivePort from the daemon's user-data-dir. If the port
-/// is responsive, reattaches without spawning a new process.
-///
-/// If no existing instance is found, launches Chrome with
-/// --remote-debugging-port=0 so Chrome picks a free port, then reads
-/// the DevToolsActivePort file to discover the actual port.
+/// Reattach order: SingletonLock+PID liveness -> DevToolsActivePort ->
+/// lsof recovery. Only spawns a new Chrome process when no live instance
+/// holds the user-data-dir, because Chrome's singleton handler would
+/// otherwise intercept our launch args and silently open a new tab in the
+/// existing window.
 async fn launch_chrome(configured_path: Option<&str>) -> Result<String> {
     let tmp = std::env::temp_dir();
     let user_data_dir = tmp.join("daemon8-browser");
@@ -1060,7 +1127,11 @@ async fn launch_chrome(configured_path: Option<&str>) -> Result<String> {
         (user_data_dir.clone(), user_data_dir.join("DevToolsActivePort"))
     };
 
-    // Check if a previously-launched daemon Chrome is still running
+    // Authoritative liveness check: does any process currently hold the
+    // SingletonLock for this profile dir?
+    let live_pid = live_chrome_pid_for_user_data_dir(&user_data_dir);
+
+    // Cheapest reattach path: read the port file Chrome writes at startup.
     if let Ok(contents) = std::fs::read_to_string(&active_port_file) {
         if let Some(port) = contents.lines().next().and_then(|s| s.trim().parse::<u16>().ok()) {
             let endpoint = format!("http://127.0.0.1:{port}");
@@ -1069,8 +1140,33 @@ async fn launch_chrome(configured_path: Option<&str>) -> Result<String> {
                 return Ok(endpoint);
             }
         }
-        // Port file exists but Chrome is dead -- remove stale file
-        let _ = std::fs::remove_file(&active_port_file);
+        // Only delete the port file when we have positive evidence Chrome is
+        // dead. Deleting it under a live Chrome is what caused the
+        // singleton-collision new-tab loop.
+        if live_pid.is_none() {
+            let _ = std::fs::remove_file(&active_port_file);
+        }
+    }
+
+    // Recovery path: Chrome is alive but the port file is missing or stale.
+    // Find the listening port via lsof and reattach. Without this, falling
+    // through to the spawn branch below would hit Chrome's singleton handler
+    // and open a new tab on every call.
+    if let Some(pid) = live_pid {
+        if let Some(port) = find_chrome_debug_port_for_pid(pid) {
+            let endpoint = format!("http://127.0.0.1:{port}");
+            if cdp_client::discover_ws_url(&endpoint).await.is_ok() {
+                tracing::info!(
+                    "Reattached to live Chrome PID {pid} on port {port} (DevToolsActivePort recovery)"
+                );
+                return Ok(endpoint);
+            }
+        }
+        anyhow::bail!(
+            "Chrome is already running with user-data-dir {} (PID {pid}) but its DevTools \
+             port could not be discovered. Quit that Chrome instance and retry.",
+            user_data_dir.display()
+        );
     }
 
     let chrome = if let Some(p) = configured_path
