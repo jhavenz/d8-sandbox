@@ -5,6 +5,7 @@ use App\Http\Controllers\LicenseController;
 use App\Http\Controllers\StripeController;
 use App\Http\Controllers\ValidateController;
 use App\Http\Controllers\WaitlistController;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 // Auth -- OAuth flow (browser-facing redirects, no Origin check -- the
@@ -70,3 +71,7 @@ Route::post('/waitlist', [WaitlistController::class, 'subscribe'])
     ->middleware('origin');
 Route::post('/waitlist/confirm', [WaitlistController::class, 'confirm'])
     ->middleware('origin');
+
+if (app()->environment('testing')) {
+    Route::get('/_debug/ip', fn (Request $r) => response()->json(['ip' => $r->ip()]));
+}

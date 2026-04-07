@@ -26,14 +26,10 @@ class OperationalHardeningTest extends TestCase
     {
         $response = $this->withHeaders([
             'X-Forwarded-For' => '203.0.113.45',
-        ])->get('/up');
+        ])->getJson('/api/_debug/ip');
 
         $response->assertOk();
-
-        // Assert at the framework level: the next request created by the
-        // test client with this header will have the forwarded IP.
-        $forwarded = request()->ip();
-        $this->assertSame('203.0.113.45', $forwarded);
+        $response->assertJson(['ip' => '203.0.113.45']);
     }
 
     // ---- EmailService dispatches jobs instead of sending sync ----
