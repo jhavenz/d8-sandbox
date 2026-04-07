@@ -1,7 +1,7 @@
-import { createFileRoute, redirect } from '@tanstack/react-router'
-import { useState, useEffect } from 'react'
+import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
+import { useState } from 'react'
 import { useServerFn } from '@tanstack/react-start'
-import { getSession, getLicenses, signOut, deactivateLicense, setPassword, getApiBaseUrl, resendVerification } from '#/lib/auth'
+import { getSession, getLicenses, signOut, deactivateLicense, removeLicense, setPassword, getApiBaseUrl, resendVerification } from '#/lib/auth'
 import { Daemon8Icon } from '#/components/Daemon8Logo'
 import { seo } from '#/lib/seo'
 import type { License } from '#/lib/api'
@@ -148,12 +148,7 @@ function DashboardPage() {
   )
 }
 
-// Helpers
-
 function isExpired(lic: License, now: string) {
-  // A license is expired if expires_at is in the past, regardless of
-  // subscription status. If a renewal webhook extends expires_at, this
-  // will reflect that. We don't mask stale data with the subscription flag.
   return lic.expires_at < now
 }
 
@@ -165,10 +160,8 @@ function expiringSoon(lic: License, now: string, cutoffMs: number) {
 
 function isStale(lastVerifiedAt: string) {
   const diff = Date.now() - new Date(lastVerifiedAt).getTime()
-  return diff > 48 * 60 * 60 * 1000 // 48 hours
+  return diff > 48 * 60 * 60 * 1000
 }
-
-// Stat block
 
 function DashStat({ label, value, accent }: { label: string; value: number; accent?: 'green' | 'warn' }) {
   const valueClass = accent === 'green'
@@ -185,8 +178,6 @@ function DashStat({ label, value, accent }: { label: string; value: number; acce
   )
 }
 
-// License Card
-
 function LicenseCard({ license, now, expiringCutoffMs, apiBase, emailVerified }: { license: License; now: string; expiringCutoffMs: number; apiBase: string; emailVerified: boolean }) {
   const [showKey, setShowKey] = useState(false)
   const [deactivated, setDeactivated] = useState(false)
@@ -194,12 +185,16 @@ function LicenseCard({ license, now, expiringCutoffMs, apiBase, emailVerified }:
   const [confirmingDeactivate, setConfirmingDeactivate] = useState(false)
   const [checkingOut, setCheckingOut] = useState(false)
   const [checkoutError, setCheckoutError] = useState('')
+  const [removing, setRemoving] = useState(false)
+  const [removeError, setRemoveError] = useState('')
   const doDeactivate = useServerFn(deactivateLicense)
+  const doRemoveLicense = useServerFn(removeLicense)
+  const router = useRouter()
   const expired = isExpired(license, now)
   const soon = expiringSoon(license, now, expiringCutoffMs)
   const isTrial = !license.stripe_subscription_id
+  const isCancelled = !!license.cancelled_at
 
-  // License state for install/agent section
   const isInstalled = !!license.activated_at
   const isRunning = !!license.last_verified_at && !isStale(license.last_verified_at)
   const isStaleVerification = !!license.last_verified_at && isStale(license.last_verified_at)
@@ -217,6 +212,23 @@ function LicenseCard({ license, now, expiringCutoffMs, apiBase, emailVerified }:
       setConfirmingDeactivate(false)
     } catch {
       setDeactivating(false)
+    }
+  }
+
+  async function handleRemoveLicense() {
+    const expiresLabel = fmtDate(license.expires_at)
+    const confirmed = window.confirm(
+      `This will cancel billing for this license at the end of the current period. Your device will keep working until ${expiresLabel}. This cannot be undone.`,
+    )
+    if (!confirmed) return
+    setRemoving(true)
+    setRemoveError('')
+    try {
+      await doRemoveLicense({ data: { licenseId: license.id } })
+      await router.invalidate()
+    } catch (err) {
+      setRemoveError(err instanceof Error ? err.message : 'Failed to remove license.')
+      setRemoving(false)
     }
   }
 
@@ -294,12 +306,10 @@ function LicenseCard({ license, now, expiringCutoffMs, apiBase, emailVerified }:
         <MetaItem label="Last seen" value={license.last_verified_at ? fmtRelative(license.last_verified_at) : 'Never'} dim={!license.last_verified_at} />
       </div>
 
-      {/* Daemon status indicator */}
       {!deactivated && !expired && (
         <DaemonStatus isInstalled={isInstalled} isRunning={isRunning} isStale={isStaleVerification} />
       )}
 
-      {/* Actions */}
       <div className="da-lic-card__actions">
         {isTrial && !expired && (
           <button
@@ -319,6 +329,25 @@ function LicenseCard({ license, now, expiringCutoffMs, apiBase, emailVerified }:
             {managing ? 'Redirecting...' : 'Manage Subscription'}
           </button>
         )}
+
+        {!isTrial && !isCancelled && !expired && (
+          <button
+            onClick={handleRemoveLicense}
+            disabled={removing}
+            className="da-btn da-btn--ghost da-btn--danger"
+            style={{ fontSize: '0.8125rem' }}
+          >
+            {removing ? 'Removing...' : 'Remove License'}
+          </button>
+        )}
+
+        {isCancelled && (
+          <span className="da-lic-badge da-lic-badge--cancelled" style={{ fontSize: '0.75rem' }}>
+            Cancelled -- ends {fmtDate(license.expires_at)}
+          </span>
+        )}
+
+        {removeError && <div className="da-auth-error">{removeError}</div>}
 
         {license.machine_id && !deactivated && !confirmingDeactivate && (
           <button
@@ -367,14 +396,12 @@ rm -rf ~/.config/daemon8`}
         </div>
       )}
 
-      {/* Install snippet: prominent when not installed, collapsed when running */}
       {!deactivated && !expired && (
         isRunning
           ? <CollapsibleInstall licenseId={license.id} />
           : <InstallSnippet licenseId={license.id} />
       )}
 
-      {/* Agent connection instructions: show after install */}
       {!deactivated && !expired && isInstalled && (
         <AgentSetup />
       )}
@@ -424,8 +451,6 @@ function InstallSnippet({ licenseId }: { licenseId: string }) {
     </div>
   )
 }
-
-// Set Password Modal (forced on first OAuth login)
 
 function SetPasswordModal({ onComplete, onSkip }: { onComplete: () => void; onSkip: () => void }) {
   const [pw, setPw] = useState('')
@@ -513,8 +538,6 @@ function SetPasswordModal({ onComplete, onSkip }: { onComplete: () => void; onSk
   )
 }
 
-// Add License button -- uses Stripe checkout directly, no redirect loop
-
 function AddLicenseButton({ apiBase, emailVerified }: { apiBase: string; emailVerified: boolean }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -560,8 +583,6 @@ function AddLicenseButton({ apiBase, emailVerified }: { apiBase: string; emailVe
   )
 }
 
-// Daemon status indicator
-
 function DaemonStatus({ isInstalled, isRunning, isStale }: { isInstalled: boolean; isRunning: boolean; isStale: boolean }) {
   if (!isInstalled) {
     return (
@@ -597,8 +618,6 @@ function DaemonStatus({ isInstalled, isRunning, isStale }: { isInstalled: boolea
     </div>
   )
 }
-
-// Agent connection instructions
 
 function AgentSetup() {
   const [copied, setCopied] = useState(false)
@@ -652,8 +671,6 @@ function AgentSetup() {
   )
 }
 
-// Collapsible install snippet for when daemon is already running
-
 function CollapsibleInstall({ licenseId }: { licenseId: string }) {
   const [expanded, setExpanded] = useState(false)
 
@@ -669,8 +686,6 @@ function CollapsibleInstall({ licenseId }: { licenseId: string }) {
     </div>
   )
 }
-
-// Utils
 
 function obscure(key: string) {
   const parts = key.split('_')

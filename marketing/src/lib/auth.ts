@@ -35,6 +35,19 @@ export const deactivateLicense = createServerFn({ method: 'POST' })
     return { ok: true }
   })
 
+export const removeLicense = createServerFn({ method: 'POST' })
+  .inputValidator((input: unknown) => {
+    const { licenseId } = input as { licenseId: string }
+    if (!licenseId || typeof licenseId !== 'string') throw new Error('license ID required')
+    return { licenseId }
+  })
+  .handler(async ({ data: { licenseId } }) => {
+    const request = getRequest()
+    const result = await api.removeLicense(licenseId, request)
+    if (!result.ok) throw new Error(result.error)
+    return { ok: true }
+  })
+
 export const setPassword = createServerFn({ method: 'POST' })
   .inputValidator((input: unknown) => {
     const { password, passwordConfirmation, currentPassword } = input as {
