@@ -8,12 +8,12 @@ import * as api from '#/lib/api'
 
 const doVerifyEmail = createServerFn({ method: 'POST' })
   .inputValidator((input: unknown) => {
-    const { verifyUrl } = input as { verifyUrl: string }
-    if (!verifyUrl) throw new Error('Missing verification URL')
-    return { verifyUrl }
+    const { verifyPath } = input as { verifyPath: string }
+    if (!verifyPath) throw new Error('Missing verification path')
+    return { verifyPath }
   })
-  .handler(async ({ data: { verifyUrl } }) => {
-    return api.verifyEmailByUrl(verifyUrl)
+  .handler(async ({ data: { verifyPath } }) => {
+    return api.verifyEmailByPath(verifyPath)
   })
 
 const doResendVerification = createServerFn({ method: 'POST' }).handler(async () => {
@@ -28,14 +28,14 @@ export const Route = createFileRoute('/verify-email')({
     path: '/verify-email',
   }),
   validateSearch: (search: Record<string, unknown>) => ({
-    verify_url: (search.verify_url as string) || undefined,
+    verify_path: (search.verify_path as string) || undefined,
   }),
   component: VerifyEmailPage,
 })
 
 function VerifyEmailPage() {
-  const { verify_url } = Route.useSearch()
-  const hasUrl = !!verify_url
+  const { verify_path } = Route.useSearch()
+  const hasPath = !!verify_path
 
   const [status, setStatus] = useState<'idle' | 'verifying' | 'verified' | 'error'>('idle')
   const [error, setError] = useState('')
@@ -43,9 +43,9 @@ function VerifyEmailPage() {
   const [resending, setResending] = useState(false)
 
   useEffect(() => {
-    if (hasUrl && status === 'idle') {
+    if (hasPath && status === 'idle') {
       setStatus('verifying')
-      doVerifyEmail({ data: { verifyUrl: verify_url! } })
+      doVerifyEmail({ data: { verifyPath: verify_path! } })
         .then((result) => {
           if (result.ok) {
             setStatus('verified')
@@ -60,7 +60,7 @@ function VerifyEmailPage() {
           setError(err instanceof Error ? err.message : 'Verification failed.')
         })
     }
-  }, [hasUrl, verify_url, status])
+  }, [hasPath, verify_path, status])
 
   async function handleResend() {
     setResending(true)
@@ -117,7 +117,7 @@ function VerifyEmailPage() {
             </>
           )}
 
-          {status === 'idle' && !hasUrl && (
+          {status === 'idle' && !hasPath && (
             <>
               <div className="da-section__label">Email Verification</div>
               <h1 className="da-hex-card__title" style={{ fontSize: '1.25rem' }}>

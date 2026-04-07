@@ -79,8 +79,36 @@ export async function setPassword(
   return { ok: false, error: data.error ?? data.message ?? 'Failed to set password.' }
 }
 
-export async function verifyEmailByUrl(signedUrl: string): Promise<{ ok: boolean; error?: string }> {
-  const res = await fetch(signedUrl, {
+/**
+ * Exported for testing. Returns true if `input` is a safe path to fetch
+ * against the Laravel backend: must start with a single `/`, must not be
+ * protocol-relative (`//host`), must not contain `..` segments, and must
+ * route to the verify-email endpoint. Rejects everything else, including
+ * full URLs (http://, https://, file://, etc.) that would let a crafted
+ * verify_path query param become an SSRF vector.
+ */
+export function isSafeVerifyPath(input: string): boolean {
+  if (typeof input !== 'string' || input.length === 0) return false
+  if (!input.startsWith('/')) return false
+  if (input.startsWith('//')) return false // protocol-relative
+  if (input.includes('..')) return false // traversal
+  // Parse the path safely with a dummy origin. If URL rejects it or the
+  // parsed pathname doesn't match our expected prefix, bail out.
+  try {
+    const parsed = new URL(input, 'http://x.invalid')
+    if (parsed.origin !== 'http://x.invalid') return false
+    if (!parsed.pathname.startsWith('/api/auth/verify-email/')) return false
+  } catch {
+    return false
+  }
+  return true
+}
+
+export async function verifyEmailByPath(verifyPath: string): Promise<{ ok: boolean; error?: string }> {
+  if (!isSafeVerifyPath(verifyPath)) {
+    return { ok: false, error: 'Invalid verification link.' }
+  }
+  const res = await fetch(`${API_BASE}${verifyPath}`, {
     headers: { Accept: 'application/json' },
   })
   if (res.ok) return { ok: true }

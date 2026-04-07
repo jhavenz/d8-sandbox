@@ -41,7 +41,11 @@ class AppServiceProvider extends ServiceProvider
         VerifyEmail::createUrlUsing(function (object $notifiable) {
             $siteUrl = config('daemon8.site_url');
 
-            // Generate a signed API URL (Laravel validates signature + expiry)
+            // Generate a full signed Laravel API URL, then extract ONLY the
+            // path + query to send to the frontend. The frontend prepends its
+            // own LARAVEL_API_URL config before fetching, so the user-facing
+            // query param cannot be used to redirect the SSR fetch to an
+            // arbitrary host (SSRF defense).
             $signedApiUrl = URL::temporarySignedRoute(
                 'verification.verify',
                 now()->addMinutes(60),
@@ -51,18 +55,21 @@ class AppServiceProvider extends ServiceProvider
                 ],
             );
 
-            // Point the email link at the frontend, passing the full signed API URL
+            $parts = parse_url($signedApiUrl);
+            $pathAndQuery = ($parts['path'] ?? '').(isset($parts['query']) ? '?'.$parts['query'] : '');
+
             return "{$siteUrl}/verify-email?".http_build_query([
-                'verify_url' => $signedApiUrl,
+                'verify_path' => $pathAndQuery,
             ]);
         });
 
         VerifyEmail::toMailUsing(function (object $notifiable, string $url) {
             return (new MailMessage)
                 ->subject('Verify your Daemon8 email')
-                ->line('Verify your email address to unlock all Daemon8 features.')
-                ->action('Verify Email', $url)
-                ->line('If you did not create a Daemon8 account, ignore this email.');
+                ->view('emails.verify-email', [
+                    'url' => $url,
+                    'name' => $notifiable->name ?? null,
+                ]);
         });
     }
 }
