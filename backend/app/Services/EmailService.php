@@ -2,9 +2,21 @@
 
 namespace App\Services;
 
-use Illuminate\Support\Facades\Log;
+use App\Jobs\SendCancellationNoticeEmail;
+use App\Jobs\SendPurchaseConfirmationEmail;
+use App\Jobs\SendWaitlistConfirmationEmail;
 use Resend\Client;
 
+/**
+ * Facade for the three transactional emails sent by the backend.
+ *
+ * The public `sendX()` methods dispatch queued jobs so callers never
+ * block on Resend's HTTP latency. The `doSendX()` methods are called by
+ * the job workers and perform the actual Resend API calls. doSend
+ * methods intentionally re-raise exceptions so Laravel's retry
+ * machinery ($tries + $backoff on each Job class) engages on transient
+ * failures. Silently catching here would make retries meaningless.
+ */
 class EmailService
 {
     private Client $resend;
@@ -14,9 +26,29 @@ class EmailService
         $this->resend = \Resend::client(config('services.resend.api_key'));
     }
 
+    // ---- Public dispatch surface (used by controllers + webhook handlers)
+
     public function sendPurchaseConfirmation(string $email): void
     {
-        $this->send([
+        SendPurchaseConfirmationEmail::dispatch($email);
+    }
+
+    public function sendCancellationNotice(string $email, string $expiresAt): void
+    {
+        SendCancellationNoticeEmail::dispatch($email, $expiresAt);
+    }
+
+    public function sendWaitlistConfirmation(string $email, string $confirmUrl): void
+    {
+        SendWaitlistConfirmationEmail::dispatch($email, $confirmUrl);
+    }
+
+    // ---- Worker-side methods (called from job handlers). Exceptions
+    //      propagate so that retry backoff applies on transient failures.
+
+    public function doSendPurchaseConfirmation(string $email): void
+    {
+        $this->resend->emails->send([
             'from' => 'Daemon8 <hello@daemon8.ai>',
             'to' => [$email],
             'subject' => 'Your Daemon8 License',
@@ -31,9 +63,9 @@ class EmailService
         ]);
     }
 
-    public function sendCancellationNotice(string $email, string $expiresAt): void
+    public function doSendCancellationNotice(string $email, string $expiresAt): void
     {
-        $this->send([
+        $this->resend->emails->send([
             'from' => 'Daemon8 <hello@daemon8.ai>',
             'to' => [$email],
             'subject' => 'Daemon8 subscription cancelled',
@@ -41,9 +73,9 @@ class EmailService
         ]);
     }
 
-    public function sendWaitlistConfirmation(string $email, string $confirmUrl): void
+    public function doSendWaitlistConfirmation(string $email, string $confirmUrl): void
     {
-        $this->send([
+        $this->resend->emails->send([
             'from' => 'Daemon8 <hello@daemon8.ai>',
             'to' => [$email],
             'subject' => 'Confirm your spot on the Daemon8 waitlist',
@@ -55,17 +87,5 @@ class EmailService
                 "If you didn't request this, you can ignore this email.",
             ]),
         ]);
-    }
-
-    private function send(array $params): void
-    {
-        try {
-            $this->resend->emails->send($params);
-        } catch (\Throwable $e) {
-            Log::warning('Email send failed: ' . $e->getMessage(), [
-                'to' => $params['to'] ?? [],
-                'subject' => $params['subject'] ?? '',
-            ]);
-        }
     }
 }

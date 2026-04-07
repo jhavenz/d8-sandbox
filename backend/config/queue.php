@@ -41,7 +41,13 @@ return [
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => env('DB_QUEUE', 'default'),
             'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 90),
-            'after_commit' => false,
+            // after_commit: jobs dispatched inside DB::transaction are held
+            // until the transaction commits successfully. Prevents the
+            // classic race where a worker picks up a job before its
+            // containing transaction has finalized. All domain dispatches
+            // (Stripe webhook, waitlist) run inside transactions, so this
+            // has to be true.
+            'after_commit' => true,
         ],
 
         'beanstalkd' => [
