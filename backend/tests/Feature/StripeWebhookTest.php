@@ -512,4 +512,22 @@ class StripeWebhookTest extends TestCase
         // Event ID still recorded so retries don't re-invoke the (empty) match arm
         $this->assertSame(1, ProcessedStripeEvent::where('event_id', $event['id'])->count());
     }
+
+    public function test_subscription_updated_is_acknowledged_without_side_effects(): void
+    {
+        $event = [
+            'id' => 'evt_subupdate_'.uniqid(),
+            'type' => 'customer.subscription.updated',
+            'data' => [
+                'object' => [
+                    'id' => 'sub_test_update',
+                    'object' => 'subscription',
+                ],
+            ],
+        ];
+
+        $this->signedPost($event)->assertOk()->assertJson(['received' => true]);
+
+        $this->assertSame(1, ProcessedStripeEvent::where('event_id', $event['id'])->count());
+    }
 }

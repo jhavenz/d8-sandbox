@@ -78,16 +78,13 @@ class StripeController extends Controller
             return response()->json(['error' => 'invalid signature'], 400);
         }
 
-        // Fast-path idempotency check: if we've already processed this event,
-        // ack immediately. The authoritative guard is the PK insert below
-        // inside the transaction -- this check just avoids the work.
+        // Fast-path idempotency. The authoritative guard is the PK insert below.
         if (ProcessedStripeEvent::whereKey($event->id)->exists()) {
             return response()->json(['received' => true, 'idempotent' => true]);
         }
 
-        // Pre-fetch anything that requires network I/O BEFORE opening a
-        // transaction. Holding row locks across a Stripe round-trip is a
-        // lock-duration disaster waiting for a Stripe incident.
+        // Pre-fetch anything requiring network I/O before opening the transaction
+        // so we don't hold row locks across a Stripe round-trip.
         $checkoutQuantity = 1;
         if ($event->type === 'checkout.session.completed') {
             $checkoutQuantity = $stripe->retrieveCheckoutQuantity($event->data->object->id);
@@ -95,10 +92,8 @@ class StripeController extends Controller
 
         try {
             DB::transaction(function () use ($event, $licenseService, $emailService, $checkoutQuantity) {
-                // Claim the event ID first inside the transaction. A concurrent
-                // retry that slips past the fast-path check will hit the PK
-                // constraint here and the whole transaction rolls back; the
-                // outer catch returns 200 so Stripe stops retrying.
+                // Claim the event ID first; a racing retry hits the PK constraint
+                // and the whole transaction rolls back cleanly.
                 ProcessedStripeEvent::create([
                     'event_id' => $event->id,
                     'type' => $event->type,
@@ -121,23 +116,20 @@ class StripeController extends Controller
                         $licenseService,
                         $emailService,
                     ),
+                    'customer.subscription.updated' => null, // silent ack; cancelled_at is set at request time, renewal stacking handles quantity changes
                     default => null,
                 };
             });
         } catch (UniqueConstraintViolationException) {
-            // Racing duplicate delivery -- another worker already processed
-            // this event. Ack so Stripe stops retrying.
             return response()->json(['received' => true, 'idempotent' => true]);
         } catch (ModelNotFoundException $e) {
-            // Business logic error (e.g. subscription with no matching licenses).
-            // Acknowledge receipt so Stripe stops retrying a doomed event.
+            // Ack a doomed event (e.g. subscription with no matching licenses)
+            // so Stripe stops retrying.
             report($e);
 
             return response()->json(['error' => 'resource not found', 'acknowledged' => true], 200);
         } catch (\Throwable $e) {
-            // Transient error -- return 500 so Stripe retries. The transaction
-            // rolled back, so the event_id is NOT claimed and the retry will
-            // re-run cleanly.
+            // 500 → Stripe retries. Transaction rolled back, event_id not claimed.
             report($e);
 
             return response()->json(['error' => 'handler failed'], 500);
@@ -164,8 +156,6 @@ class StripeController extends Controller
             throw new \RuntimeException('checkout session missing customer or subscription');
         }
 
-        // Upgrade the trial license (or the one pinned in metadata) first.
-        // Stacking math preserves any unused trial days.
         $licenseId = $session->metadata['license_id'] ?? null;
 
         $license = $licenseId
@@ -191,9 +181,8 @@ class StripeController extends Controller
             $licenseService->upgrade($email, $customerId, $subscriptionId);
         }
 
-        // Create the remaining paid licenses for quantity > 1. Every license
-        // on this subscription shares the same stripe_subscription_id, which
-        // is how extend() and nullifySubscription() find them later.
+        // Every license on this subscription shares the same
+        // stripe_subscription_id; that's how extend()/nullifySubscription() find them.
         $user = User::where('email', $email)->first();
         if ($user && $quantity > 1) {
             for ($i = 1; $i < $quantity; $i++) {
@@ -206,8 +195,7 @@ class StripeController extends Controller
 
     private function handleInvoicePaid(Invoice $invoice, LicenseService $licenseService): void
     {
-        // subscription_create is the first invoice -- checkout.session.completed
-        // already set expires_at for it. Skip to avoid double-stacking.
+        // checkout.session.completed already stacked the first year; skip to avoid double-stacking.
         if ($invoice->billing_reason === 'subscription_create') {
             return;
         }
@@ -230,14 +218,10 @@ class StripeController extends Controller
     ): void {
         $licenses = $licenseService->nullifySubscription($subscription->id);
 
-        // All licenses on a subscription share the same expires_at and the
-        // same user. Send one cancellation email, not N.
+        // All licenses on a subscription share user + expires_at; send one email, not N.
         $first = $licenses->first();
         $user = $first->user;
 
-        // Defense in depth; expires_at is currently NOT NULL at DB level, but
-        // if a future migration ever relaxes that we must not crash the
-        // webhook handler trying to format null as a date.
         if ($first->expires_at === null) {
             Log::warning('skipping cancellation email: license has null expires_at', [
                 'license_id' => $first->id,
