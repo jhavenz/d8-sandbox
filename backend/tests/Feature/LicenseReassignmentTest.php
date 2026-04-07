@@ -43,7 +43,7 @@ class LicenseReassignmentTest extends TestCase
     {
         [$user, $license] = $this->makeUserWithLicense();
 
-        $response = $this->actingAs($user)
+        $response = $this->fromTrustedOrigin()->actingAs($user)
             ->postJson("/api/licenses/{$license->id}/deactivate");
 
         $response->assertOk();
@@ -80,7 +80,7 @@ class LicenseReassignmentTest extends TestCase
                 'machine_id' => self::MACHINE_A,
                 'activated_at' => now(),
             ]);
-            $this->actingAs($user)
+            $this->fromTrustedOrigin()->actingAs($user)
                 ->postJson("/api/licenses/{$license->id}/deactivate")
                 ->assertOk();
         }
@@ -92,7 +92,7 @@ class LicenseReassignmentTest extends TestCase
             'machine_id' => self::MACHINE_A,
             'activated_at' => now(),
         ]);
-        $response = $this->actingAs($user)
+        $response = $this->fromTrustedOrigin()->actingAs($user)
             ->postJson("/api/licenses/{$license->id}/deactivate");
 
         $response->assertStatus(429);
@@ -126,7 +126,7 @@ class LicenseReassignmentTest extends TestCase
         }
 
         // User should be able to deactivate normally
-        $response = $this->actingAs($user)
+        $response = $this->fromTrustedOrigin()->actingAs($user)
             ->postJson("/api/licenses/{$license->id}/deactivate");
 
         $response->assertOk();
@@ -156,7 +156,7 @@ class LicenseReassignmentTest extends TestCase
         ]);
 
         // Third deactivate (fills the window) should succeed
-        $response = $this->actingAs($user)
+        $response = $this->fromTrustedOrigin()->actingAs($user)
             ->postJson("/api/licenses/{$license->id}/deactivate");
 
         $response->assertOk();
@@ -185,7 +185,7 @@ class LicenseReassignmentTest extends TestCase
             'reassigned_at' => now()->subDays(1),
         ]);
 
-        $response = $this->actingAs($user)
+        $response = $this->fromTrustedOrigin()->actingAs($user)
             ->postJson("/api/licenses/{$license->id}/deactivate");
 
         $response->assertStatus(429);
@@ -249,7 +249,7 @@ class LicenseReassignmentTest extends TestCase
         }
 
         // License B should still be deactivatable
-        $response = $this->actingAs($user)
+        $response = $this->fromTrustedOrigin()->actingAs($user)
             ->postJson("/api/licenses/{$licenseB->id}/deactivate");
 
         $response->assertOk();
@@ -267,7 +267,7 @@ class LicenseReassignmentTest extends TestCase
             'email_verified_at' => now(),
         ]);
 
-        $response = $this->actingAs($otherUser)
+        $response = $this->fromTrustedOrigin()->actingAs($otherUser)
             ->postJson("/api/licenses/{$license->id}/deactivate");
 
         $response->assertStatus(403);

@@ -78,7 +78,7 @@ class AuthTest extends TestCase
             'password' => bcrypt('password123'),
         ]);
 
-        $response = $this->actingAs($user)
+        $response = $this->fromTrustedOrigin()->actingAs($user)
             ->postJson('/api/stripe/checkout');
 
         $response->assertStatus(403);
@@ -94,7 +94,7 @@ class AuthTest extends TestCase
             'email_verified_at' => now(),
         ]);
 
-        $response = $this->actingAs($user)
+        $response = $this->fromTrustedOrigin()->actingAs($user)
             ->postJson('/api/stripe/checkout');
 
         // Gets past verified middleware — not a 403
@@ -111,7 +111,7 @@ class AuthTest extends TestCase
             'email_verified_at' => now(),
         ]);
 
-        $response = $this->actingAs($user)
+        $response = $this->fromTrustedOrigin()->actingAs($user)
             ->postJson('/api/auth/password', [
                 'password' => 'newpassword123',
                 'password_confirmation' => 'newpassword123',
@@ -137,7 +137,7 @@ class AuthTest extends TestCase
         ]);
 
         // Without current_password should fail
-        $response = $this->actingAs($user)
+        $response = $this->fromTrustedOrigin()->actingAs($user)
             ->postJson('/api/auth/password', [
                 'password' => 'newpassword123',
                 'password_confirmation' => 'newpassword123',
@@ -146,7 +146,7 @@ class AuthTest extends TestCase
         $response->assertStatus(422);
 
         // With correct current_password should succeed
-        $response = $this->actingAs($user)
+        $response = $this->fromTrustedOrigin()->actingAs($user)
             ->postJson('/api/auth/password', [
                 'current_password' => 'existingpass',
                 'password' => 'newpassword123',
@@ -168,13 +168,13 @@ class AuthTest extends TestCase
 
         // First 6 should succeed (throttle:6,1)
         for ($i = 0; $i < 6; $i++) {
-            $this->actingAs($user)
+            $this->fromTrustedOrigin()->actingAs($user)
                 ->postJson('/api/auth/verify-email/resend')
                 ->assertOk();
         }
 
         // 7th should be rate limited
-        $response = $this->actingAs($user)
+        $response = $this->fromTrustedOrigin()->actingAs($user)
             ->postJson('/api/auth/verify-email/resend');
 
         $response->assertStatus(429);
