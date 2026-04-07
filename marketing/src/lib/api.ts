@@ -16,6 +16,7 @@ export interface License {
   machine_id: string | null
   created_at: string
   expires_at: string
+  cancelled_at: string | null
   activated_at: string | null
   last_verified_at: string | null
   stripe_customer_id: string | null
@@ -28,9 +29,7 @@ function forwardCookie(request: Request): HeadersInit {
 }
 
 async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
-  // The backend's VerifyOrigin middleware rejects any mutating request
-  // whose Origin doesn't match SITE_URL. Node's fetch does not set Origin
-  // automatically, so we set it explicitly on every call.
+  // VerifyOrigin middleware requires this header on mutating requests; Node's fetch doesn't set it automatically.
   return fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {
@@ -41,8 +40,6 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
     },
   })
 }
-
-// Auth
 
 export async function getUser(request: Request): Promise<User | null> {
   const res = await apiFetch('/api/user', { headers: forwardCookie(request) })
@@ -79,21 +76,12 @@ export async function setPassword(
   return { ok: false, error: data.error ?? data.message ?? 'Failed to set password.' }
 }
 
-/**
- * Exported for testing. Returns true if `input` is a safe path to fetch
- * against the Laravel backend: must start with a single `/`, must not be
- * protocol-relative (`//host`), must not contain `..` segments, and must
- * route to the verify-email endpoint. Rejects everything else, including
- * full URLs (http://, https://, file://, etc.) that would let a crafted
- * verify_path query param become an SSRF vector.
- */
+// SSRF guard for the verify-email flow: only allow relative paths under /api/auth/verify-email/.
 export function isSafeVerifyPath(input: string): boolean {
   if (typeof input !== 'string' || input.length === 0) return false
   if (!input.startsWith('/')) return false
-  if (input.startsWith('//')) return false // protocol-relative
-  if (input.includes('..')) return false // traversal
-  // Parse the path safely with a dummy origin. If URL rejects it or the
-  // parsed pathname doesn't match our expected prefix, bail out.
+  if (input.startsWith('//')) return false
+  if (input.includes('..')) return false
   try {
     const parsed = new URL(input, 'http://x.invalid')
     if (parsed.origin !== 'http://x.invalid') return false
@@ -126,8 +114,6 @@ export async function resendVerificationEmail(request: Request): Promise<{ ok: b
   return { ok: false, error: data.error ?? data.message ?? 'Failed to send verification email.' }
 }
 
-// Licenses
-
 export async function getUserLicenses(request: Request): Promise<License[]> {
   const res = await apiFetch('/api/licenses', { headers: forwardCookie(request) })
   if (!res.ok) return []
@@ -140,4 +126,14 @@ export async function deactivateLicense(licenseId: string, request: Request): Pr
     headers: forwardCookie(request),
   })
   return res.ok
+}
+
+export async function removeLicense(licenseId: string, request: Request): Promise<{ ok: boolean; error?: string }> {
+  const res = await apiFetch(`/api/licenses/${encodeURIComponent(licenseId)}/remove`, {
+    method: 'POST',
+    headers: forwardCookie(request),
+  })
+  if (res.ok) return { ok: true }
+  const data = await res.json().catch(() => ({}))
+  return { ok: false, error: data.error ?? 'Failed to remove license.' }
 }
