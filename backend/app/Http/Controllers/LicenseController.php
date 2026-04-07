@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\License;
+use App\Services\LicenseService;
 use App\Services\ReassignmentLimitException;
 use App\Services\ReassignmentService;
+use App\Services\StripeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -24,8 +26,6 @@ class LicenseController extends Controller
             ->orderByDesc('created_at')
             ->get();
 
-        // Attach reassignment status to each license for the dashboard.
-        // Eager-loaded rows above keep this to one round-trip.
         $payload = $licenses->map(function (License $license) use ($reassignments) {
             $data = $license->toArray();
             $data['reassignment_status'] = $reassignments->status($license);
@@ -57,6 +57,33 @@ class LicenseController extends Controller
         return response()->json([
             'ok' => true,
             'reassignment_status' => $status,
+        ]);
+    }
+
+    public function remove(
+        Request $request,
+        License $license,
+        LicenseService $licenses,
+        StripeService $stripe,
+    ): JsonResponse {
+        if ($license->user_id !== $request->user()->id) {
+            abort(403);
+        }
+
+        try {
+            $updated = $licenses->scheduleCancellation($license, $stripe);
+        } catch (\RuntimeException $e) {
+            return response()->json(['error' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['error' => 'cancellation failed'], 502);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'cancelled_at' => $updated->cancelled_at->toIso8601String(),
+            'expires_at' => $updated->expires_at->toIso8601String(),
         ]);
     }
 
