@@ -85,8 +85,16 @@ class StripeController extends Controller
             return response()->json(['received' => true, 'idempotent' => true]);
         }
 
+        // Pre-fetch anything that requires network I/O BEFORE opening a
+        // transaction. Holding row locks across a Stripe round-trip is a
+        // lock-duration disaster waiting for a Stripe incident.
+        $checkoutQuantity = 1;
+        if ($event->type === 'checkout.session.completed') {
+            $checkoutQuantity = $stripe->retrieveCheckoutQuantity($event->data->object->id);
+        }
+
         try {
-            DB::transaction(function () use ($event, $licenseService, $emailService) {
+            DB::transaction(function () use ($event, $licenseService, $emailService, $checkoutQuantity) {
                 // Claim the event ID first inside the transaction. A concurrent
                 // retry that slips past the fast-path check will hit the PK
                 // constraint here and the whole transaction rolls back; the
@@ -102,6 +110,7 @@ class StripeController extends Controller
                         $event->data->object,
                         $licenseService,
                         $emailService,
+                        $checkoutQuantity,
                     ),
                     'invoice.paid' => $this->handleInvoicePaid(
                         $event->data->object,
@@ -141,6 +150,7 @@ class StripeController extends Controller
         Session $session,
         LicenseService $licenseService,
         EmailService $emailService,
+        int $quantity,
     ): void {
         $email = $session->customer_email ?? $session->customer_details?->email;
         if (! $email) {
@@ -152,24 +162,6 @@ class StripeController extends Controller
 
         if (! $customerId || ! $subscriptionId) {
             throw new \RuntimeException('checkout session missing customer or subscription');
-        }
-
-        // Retrieve line items to get quantity -- checkout sessions support
-        // adjustable quantity (1..10), and the quantity is not included in the
-        // webhook payload by default.
-        $quantity = 1;
-        try {
-            $lineItems = Session::retrieve($session->id, [
-                'expand' => ['line_items'],
-            ])->line_items;
-            if ($lineItems?->data) {
-                $quantity = $lineItems->data[0]->quantity ?? 1;
-            }
-        } catch (\Throwable $e) {
-            Log::warning('failed to retrieve checkout line items, defaulting quantity to 1', [
-                'session_id' => $session->id,
-                'error' => $e->getMessage(),
-            ]);
         }
 
         // Upgrade the trial license (or the one pinned in metadata) first.
