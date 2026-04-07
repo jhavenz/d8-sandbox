@@ -35,6 +35,11 @@
         <!-- Deterministic Ed25519 seed for tests (32 zero bytes, base64). -->
         <!-- The seed value does not matter, only that it parses as 32 bytes. -->
         <env name="DAEMON8_LICENSE_PRIVATE_KEY" value="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="/>
-        <env name="SITE_URL" value="http://localhost:3001"/>
+        <env name="SITE_URL" value="http://localhost:3001" force="true"/>
+        <!-- Deterministic Stripe webhook secret for HMAC signing in tests.
+             force="true" overrides the real value loaded from .env via op inject. -->
+        <env name="STRIPE_WEBHOOK_SECRET" value="whsec_test_secret_fixture_for_phpunit_only" force="true"/>
+        <env name="STRIPE_SECRET_KEY" value="sk_test_fixture_for_phpunit_only" force="true"/>
+        <env name="STRIPE_PRICE_ID" value="price_test_fixture" force="true"/>
     </php>
 </phpunit>
