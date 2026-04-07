@@ -1,5 +1,6 @@
 import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
 import { StickyHeader } from '../components/StickyHeader'
+import { PlatformContext, detectMac } from '../lib/platform'
 import { jsonLd, organizationSchema, webSiteSchema } from '../lib/structured-data'
 
 import fontsCss from '../styles/fonts.css?url'
@@ -7,6 +8,13 @@ import themeCss from '../styles/theme.css?url'
 import daemon8Css from '../styles/daemon8.css?url'
 
 export const Route = createRootRoute({
+  // Run the UA sniff once per request at the root so every page gets
+  // `isMac` deterministically at SSR time. StickyHeader and route-level
+  // pages both read it via PlatformContext.
+  loader: async () => {
+    const isMac = await detectMac()
+    return { isMac }
+  },
   head: () => ({
     meta: [
       { charSet: 'utf-8' },
@@ -24,19 +32,29 @@ export const Route = createRootRoute({
       { rel: 'stylesheet', href: themeCss },
       { rel: 'stylesheet', href: daemon8Css },
     ],
+    scripts: [
+      {
+        src: 'https://cdn.usefathom.com/script.js',
+        'data-site': 'SRTWCJTE',
+        defer: true,
+      },
+    ],
   }),
   shellComponent: RootShell,
 })
 
 function RootShell({ children }: { children: React.ReactNode }) {
+  const { isMac } = Route.useLoaderData()
   return (
     <html lang="en">
       <head>
         <HeadContent />
       </head>
       <body style={{ margin: 0, backgroundColor: 'var(--da-bg)' }}>
-        <StickyHeader />
-        {children}
+        <PlatformContext.Provider value={{ isMac }}>
+          <StickyHeader />
+          {children}
+        </PlatformContext.Provider>
         <Scripts />
       </body>
     </html>
