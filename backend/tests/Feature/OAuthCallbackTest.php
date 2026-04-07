@@ -187,6 +187,45 @@ class OAuthCallbackTest extends TestCase
         $this->assertSame(0, UserProvider::where('provider_id', 'google-rollback')->count());
     }
 
+    // ---- Race recovery: pre-existing user row with target email ----
+
+    // NOTE: On SQLite (the test driver) this test passes regardless of the
+    // savepoint fix, because SQLite doesn't abort the enclosing transaction
+    // on a unique-violation the way Postgres does. The test proves the
+    // CORRECT behavior (recover onto the winning row, do not double-create
+    // a trial) but only fully exercises the Postgres-specific failure mode
+    // when run against Postgres.
+    public function test_callback_recovers_when_user_email_already_exists_mid_transaction(): void
+    {
+        $existing = User::create([
+            'email' => 'race-existing@example.com',
+            'name' => 'Pre-existing',
+            'password' => bcrypt('password'),
+            'email_verified_at' => now(),
+        ]);
+
+        $this->fakeSocialUser('race-existing@example.com', 'google-new-provider-id');
+
+        $response = $this->get('/api/auth/callback/google');
+
+        $response->assertRedirect(config('daemon8.site_url').'/dashboard');
+
+        // Exactly one user row for that email -- the pre-existing one.
+        $this->assertSame(1, User::where('email', 'race-existing@example.com')->count());
+
+        // New provider row linked to the pre-existing user.
+        $this->assertDatabaseHas('user_providers', [
+            'user_id' => $existing->id,
+            'provider' => 'google',
+            'provider_id' => 'google-new-provider-id',
+        ]);
+
+        // No new trial license was created for the pre-existing user
+        // (they may or may not have one already, but the recovery path
+        // must not auto-create one).
+        $this->assertSame(0, License::where('user_id', $existing->id)->count());
+    }
+
     // ---- Race recovery: second call with same (provider, provider_id) ----
 
     public function test_same_provider_pair_twice_does_not_500(): void

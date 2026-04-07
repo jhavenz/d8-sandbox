@@ -152,18 +152,29 @@ class AuthController extends Controller
 
             // 3. Brand new user -- create user, provider, and trial license
             //    atomically. If ANY write fails, all three roll back.
+            //
+            // The inner DB::transaction opens a SAVEPOINT on Postgres so a
+            // unique-email race can be caught without poisoning the outer
+            // transaction. Without the savepoint, Postgres marks the whole
+            // transaction as "aborted" on the unique violation and every
+            // subsequent query fails with "current transaction is aborted".
             try {
-                $user = User::create([
-                    'email' => $socialUser->getEmail(),
-                    'name' => $socialUser->getName(),
-                    'avatar_url' => $socialUser->getAvatar(),
-                    'password' => Hash::make(Str::random(32)),
-                ]);
+                $user = DB::transaction(function () use ($socialUser) {
+                    return User::create([
+                        'email' => $socialUser->getEmail(),
+                        'name' => $socialUser->getName(),
+                        'avatar_url' => $socialUser->getAvatar(),
+                        'password' => Hash::make(Str::random(32)),
+                    ]);
+                });
                 $wasCreated = true;
             } catch (UniqueConstraintViolationException) {
-                // A parallel callback won the race for this email.
-                // Recover onto the winner's row.
-                $user = User::where('email', $socialUser->getEmail())->firstOrFail();
+                // Savepoint rolled back; outer transaction is still valid.
+                // Recover onto the winning row under a lock so we don't
+                // re-race the parallel callback.
+                $user = User::where('email', $socialUser->getEmail())
+                    ->lockForUpdate()
+                    ->firstOrFail();
                 $wasCreated = false;
             }
 
