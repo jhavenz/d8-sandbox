@@ -7,18 +7,20 @@ use App\Http\Controllers\ValidateController;
 use App\Http\Controllers\WaitlistController;
 use Illuminate\Support\Facades\Route;
 
-// Auth -- OAuth flow (browser-facing)
+// Auth -- OAuth flow (browser-facing redirects, no Origin check -- the
+// browser navigates top-level through the OAuth provider round-trip)
 Route::get('/auth/{provider}', [AuthController::class, 'redirect'])
     ->where('provider', 'google|github');
 Route::get('/auth/callback/{provider}', [AuthController::class, 'callback'])
     ->where('provider', 'google|github');
 
-// Auth -- email/password login
+// Auth -- email/password login (throttled + origin-checked to prevent
+// login CSRF from a malicious page)
 Route::post('/auth/login', [AuthController::class, 'login'])
-    ->middleware('throttle:5,1');
+    ->middleware(['throttle:5,1', 'origin']);
 
-// Auth -- session
-Route::middleware('auth')->group(function () {
+// Auth -- session (all mutating endpoints gated by origin check)
+Route::middleware(['auth', 'origin'])->group(function () {
     Route::get('/user', [AuthController::class, 'user']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::post('/auth/password', [AuthController::class, 'setPassword']);
@@ -34,32 +36,37 @@ Route::get('/auth/verify-email/{id}/{hash}', [AuthController::class, 'verifyEmai
     ->middleware('signed')
     ->name('verification.verify');
 
-// Licenses -- authenticated
-Route::middleware('auth')->group(function () {
+// Licenses -- authenticated + origin-checked
+Route::middleware(['auth', 'origin'])->group(function () {
     Route::get('/licenses', [LicenseController::class, 'index']);
     Route::post('/licenses/{license}/deactivate', [LicenseController::class, 'deactivate']);
     Route::get('/licenses/{license}/stripe-customer', [LicenseController::class, 'stripeCustomer']);
 });
 
-// Licenses -- no auth (daemon binary / internal)
-Route::get('/licenses/by-key/{key}', [LicenseController::class, 'showByKey']);
-Route::post('/licenses/by-key/{key}/activate', [LicenseController::class, 'activate']);
-Route::post('/licenses/by-key/{key}/verify', [LicenseController::class, 'verify']);
-
-// Validate -- daemon binary (wide CORS)
+// Validate -- daemon binary (wide CORS + layered rate limits)
+// Layered throttle via the 'daemon-validate' named limiter:
+//   - 60/minute per IP (broad abuse cap)
+//   - 6/hour per license key (caps damage from a compromised key)
+// Deliberately NOT origin-checked: the daemon is not a browser, and
+// license-key knowledge + machine binding is its auth.
 Route::post('/validate', [ValidateController::class, 'validate'])
-    ->middleware('validate.cors');
+    ->middleware(['validate.cors', 'throttle:daemon-validate']);
 Route::options('/validate', fn () => response('', 204))
     ->middleware('validate.cors');
 
-// Stripe (requires verified email)
-Route::middleware(['auth', 'verified'])->group(function () {
+// Stripe (requires verified email + origin check)
+Route::middleware(['auth', 'verified', 'origin'])->group(function () {
     Route::post('/stripe/checkout', [StripeController::class, 'checkout']);
     Route::post('/stripe/portal', [StripeController::class, 'portal']);
 });
+// Stripe webhook -- authenticated by Stripe signature, NOT origin-checked
+// (Stripe calls us from its own infrastructure with no browser Origin).
 Route::post('/stripe/webhook', [StripeController::class, 'webhook']);
 
-// Waitlist
+// Waitlist -- public, but POSTs are origin-checked to prevent forced
+// cross-site signup / confirmation.
 Route::get('/waitlist/{email}', [WaitlistController::class, 'check']);
-Route::post('/waitlist', [WaitlistController::class, 'subscribe']);
-Route::post('/waitlist/confirm', [WaitlistController::class, 'confirm']);
+Route::post('/waitlist', [WaitlistController::class, 'subscribe'])
+    ->middleware('origin');
+Route::post('/waitlist/confirm', [WaitlistController::class, 'confirm'])
+    ->middleware('origin');

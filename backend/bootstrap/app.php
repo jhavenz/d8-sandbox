@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\ValidateCors;
+use App\Http\Middleware\VerifyOrigin;
 use Illuminate\Auth\Middleware\EnsureEmailIsVerified;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -25,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'validate.cors' => ValidateCors::class,
             'verified' => EnsureEmailIsVerified::class,
+            'origin' => VerifyOrigin::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

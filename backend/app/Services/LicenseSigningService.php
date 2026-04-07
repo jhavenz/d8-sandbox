@@ -6,6 +6,14 @@ use App\Models\License;
 
 class LicenseSigningService
 {
+    /**
+     * Cached Ed25519 secret key, derived once per service instance from the
+     * seed in config. Laravel resolves this service per-request, so the cost
+     * of `sodium_crypto_sign_seed_keypair` is paid at most once per request
+     * regardless of how many tokens are signed.
+     */
+    private ?string $secretKey = null;
+
     public function sign(License $license, string $machine): string
     {
         $payload = json_encode([
@@ -17,17 +25,20 @@ class LicenseSigningService
             'server_time' => now()->toISOString(),
         ]);
 
-        $secretKey = $this->getSecretKey();
-        $signature = sodium_crypto_sign_detached($payload, $secretKey);
+        $signature = sodium_crypto_sign_detached($payload, $this->getSecretKey());
 
-        return base64_encode($payload) . '.' . base64_encode($signature);
+        return base64_encode($payload).'.'.base64_encode($signature);
     }
 
     private function getSecretKey(): string
     {
+        if ($this->secretKey !== null) {
+            return $this->secretKey;
+        }
+
         $seed = base64_decode(config('daemon8.license_private_key'));
         $keypair = sodium_crypto_sign_seed_keypair($seed);
 
-        return sodium_crypto_sign_secretkey($keypair);
+        return $this->secretKey = sodium_crypto_sign_secretkey($keypair);
     }
 }

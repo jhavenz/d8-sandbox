@@ -32,5 +32,9 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Deterministic Ed25519 seed for tests (32 zero bytes, base64). -->
+        <!-- The seed value does not matter, only that it parses as 32 bytes. -->
+        <env name="DAEMON8_LICENSE_PRIVATE_KEY" value="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="/>
+        <env name="SITE_URL" value="http://localhost:3001"/>
     </php>
 </phpunit>

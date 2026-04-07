@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class License extends Model
 {
@@ -31,7 +32,7 @@ class License extends Model
     protected function casts(): array
     {
         return [
-            'expires_at' => 'date',
+            'expires_at' => 'datetime',
             'activated_at' => 'datetime',
             'last_verified_at' => 'datetime',
         ];
@@ -40,6 +41,11 @@ class License extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function reassignments(): HasMany
+    {
+        return $this->hasMany(LicenseReassignment::class);
     }
 
     public function isExpired(): bool

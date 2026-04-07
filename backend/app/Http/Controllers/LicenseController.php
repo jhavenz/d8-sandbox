@@ -3,87 +3,61 @@
 namespace App\Http\Controllers;
 
 use App\Models\License;
+use App\Services\ReassignmentLimitException;
+use App\Services\ReassignmentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class LicenseController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, ReassignmentService $reassignments): JsonResponse
     {
         $licenses = $request->user()
             ->licenses()
+            ->with(['reassignments' => function ($query) {
+                $query->where(
+                    'reassigned_at',
+                    '>=',
+                    now()->subDays((int) config('daemon8.reassignment_window_days'))
+                );
+            }])
             ->orderByDesc('created_at')
             ->get();
 
-        return response()->json($licenses);
+        // Attach reassignment status to each license for the dashboard.
+        // Eager-loaded rows above keep this to one round-trip.
+        $payload = $licenses->map(function (License $license) use ($reassignments) {
+            $data = $license->toArray();
+            $data['reassignment_status'] = $reassignments->status($license);
+
+            return $data;
+        });
+
+        return response()->json($payload);
     }
 
-    public function showByKey(string $key): JsonResponse
-    {
-        $license = License::find($key);
-
-        if (! $license) {
-            return response()->json(['error' => 'not found'], 404);
-        }
-
-        return response()->json([
-            'id' => $license->id,
-            'expires_at' => $license->expires_at,
-            'machine_id' => $license->machine_id,
-            'activated_at' => $license->activated_at,
-        ]);
-    }
-
-    public function activate(Request $request, string $key): JsonResponse
-    {
-        $license = License::find($key);
-
-        if (! $license) {
-            return response()->json(['error' => 'not found'], 404);
-        }
-
-        if ($license->machine_id !== null) {
-            return response()->json(['error' => 'license already bound to a machine'], 403);
-        }
-
-        $machine = $request->input('machine');
-        if (!is_string($machine) || strlen($machine) < 8 || strlen($machine) > 128) {
-            return response()->json(['error' => 'invalid machine identifier'], 400);
-        }
-
-        $license->update([
-            'machine_id' => $machine,
-            'activated_at' => now(),
-        ]);
-
-        return response()->json($license);
-    }
-
-    public function verify(string $key): JsonResponse
-    {
-        $license = License::find($key);
-
-        if (! $license) {
-            return response()->json(['error' => 'not found'], 404);
-        }
-
-        $license->update(['last_verified_at' => now()]);
-
-        return response()->json(['ok' => true]);
-    }
-
-    public function deactivate(Request $request, License $license): JsonResponse
-    {
+    public function deactivate(
+        Request $request,
+        License $license,
+        ReassignmentService $reassignments,
+    ): JsonResponse {
         if ($license->user_id !== $request->user()->id) {
             abort(403);
         }
 
-        $license->update([
-            'machine_id' => null,
-            'activated_at' => null,
-        ]);
+        try {
+            $status = $reassignments->recordAndDeactivate($license);
+        } catch (ReassignmentLimitException $e) {
+            return response()->json([
+                'error' => 'reassignment limit reached',
+                'reassignment_status' => $e->status,
+            ], 429);
+        }
 
-        return response()->json(['ok' => true]);
+        return response()->json([
+            'ok' => true,
+            'reassignment_status' => $status,
+        ]);
     }
 
     public function stripeCustomer(Request $request, License $license): JsonResponse

@@ -49,6 +49,10 @@
         ],
         "dev": [
             "Composer\\Config::disableProcessTimeout",
+            "./scripts/dev.sh"
+        ],
+        "dev:internal": [
+            "Composer\\Config::disableProcessTimeout",
             "npx concurrently -c \"#93c5fd,#c4b5fd\" \"php artisan serve --port=8977\" \"php artisan pail --timeout=0\" --names=server,logs --kill-others"
         ],
         "test": [

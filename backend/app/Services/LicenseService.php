@@ -4,6 +4,9 @@ namespace App\Services;
 
 use App\Models\License;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Carbon;
 
 class LicenseService
 {
@@ -40,41 +43,97 @@ class LicenseService
         ]);
     }
 
+    /**
+     * Convert a trial license into a paid one. Stacking math preserves any
+     * unused trial days -- upgrading mid-trial never forfeits paid-for time.
+     * Caller must be inside a DB transaction so lockForUpdate is honored.
+     */
     public function upgrade(string $email, string $customerId, string $subscriptionId): License
     {
         $license = License::where('email', $email)
             ->whereNull('stripe_subscription_id')
+            ->lockForUpdate()
             ->firstOrFail();
 
         $license->update([
             'stripe_customer_id' => $customerId,
             'stripe_subscription_id' => $subscriptionId,
-            'expires_at' => now()->addYear(),
+            'expires_at' => $this->stackYear($license->expires_at),
         ]);
 
         return $license;
     }
 
-    public function extend(string $subscriptionId): License
+    /**
+     * Extend every license bound to a Stripe subscription by one year using
+     * stacking math: max(expires_at, now()) + 1 year. Customers who renew
+     * early keep their remaining period; expired customers start fresh.
+     *
+     * Returns all licenses affected. Throws ModelNotFoundException if the
+     * subscription has no licenses (webhook treats this as a 200 ack so
+     * Stripe stops retrying a doomed event).
+     *
+     * Caller must be inside a DB transaction so lockForUpdate is honored.
+     *
+     * @return Collection<int, License>
+     */
+    public function extend(string $subscriptionId): Collection
     {
-        $license = License::where('stripe_subscription_id', $subscriptionId)->firstOrFail();
+        $licenses = License::where('stripe_subscription_id', $subscriptionId)
+            ->lockForUpdate()
+            ->get();
 
-        $license->update([
-            'expires_at' => now()->addYear(),
-        ]);
+        if ($licenses->isEmpty()) {
+            throw (new ModelNotFoundException)->setModel(License::class);
+        }
 
-        return $license;
+        foreach ($licenses as $license) {
+            $license->update([
+                'expires_at' => $this->stackYear($license->expires_at),
+            ]);
+        }
+
+        return $licenses;
     }
 
-    public function nullifySubscription(string $subscriptionId): License
+    /**
+     * Nullify Stripe IDs on every license bound to a subscription. The
+     * licenses keep their expires_at so users retain access until the end
+     * of the period they already paid for.
+     *
+     * Caller must be inside a DB transaction so lockForUpdate is honored.
+     *
+     * @return Collection<int, License>
+     */
+    public function nullifySubscription(string $subscriptionId): Collection
     {
-        $license = License::where('stripe_subscription_id', $subscriptionId)->firstOrFail();
+        $licenses = License::where('stripe_subscription_id', $subscriptionId)
+            ->lockForUpdate()
+            ->get();
 
-        $license->update([
-            'stripe_customer_id' => null,
-            'stripe_subscription_id' => null,
-        ]);
+        if ($licenses->isEmpty()) {
+            throw (new ModelNotFoundException)->setModel(License::class);
+        }
 
-        return $license;
+        foreach ($licenses as $license) {
+            $license->update([
+                'stripe_customer_id' => null,
+                'stripe_subscription_id' => null,
+            ]);
+        }
+
+        return $licenses;
+    }
+
+    /**
+     * Stacking math: if the existing expiry is in the future, add a year on
+     * top of it. Otherwise start from now. Guarantees the customer never
+     * loses paid time and never gets less than a full year.
+     */
+    private function stackYear(?Carbon $expiresAt): Carbon
+    {
+        $base = $expiresAt && $expiresAt->isFuture() ? $expiresAt : now();
+
+        return $base->copy()->addYear();
     }
 }
