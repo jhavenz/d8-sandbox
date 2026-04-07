@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -83,86 +84,113 @@ class AuthController extends Controller
         return Socialite::driver($provider)->stateless()->redirect();
     }
 
-    public function callback(string $provider, LicenseService $licenseService): RedirectResponse
-    {
+    public function callback(
+        Request $request,
+        string $provider,
+        LicenseService $licenseService,
+    ): RedirectResponse {
         $socialUser = Socialite::driver($provider)->stateless()->user();
 
         if (! $socialUser->getEmail()) {
             return redirect(config('daemon8.site_url').'/login?error=email_required');
         }
 
-        // 1. Check if this provider account is already linked
-        $existing = UserProvider::where('provider', $provider)
-            ->where('provider_id', $socialUser->getId())
-            ->first();
+        // All three branches run inside a DB transaction so partial-failure
+        // states (user without provider, user without trial license, etc.)
+        // never persist. `$wasCreated` is flagged out of the transaction so
+        // we can dispatch the Registered event and call Auth::login AFTER
+        // the commit -- we never want the event listener's I/O (welcome
+        // email, analytics) running while we hold row locks.
+        $wasCreated = false;
 
-        if ($existing) {
-            $user = $existing->user;
-            $user->update([
-                'name' => $socialUser->getName(),
-                'avatar_url' => $socialUser->getAvatar(),
-            ]);
+        $user = DB::transaction(function () use ($provider, $socialUser, $licenseService, &$wasCreated) {
+            // 1. Provider already linked -- just refresh profile fields.
+            $existing = UserProvider::where('provider', $provider)
+                ->where('provider_id', $socialUser->getId())
+                ->lockForUpdate()
+                ->first();
 
-            if (! $user->hasVerifiedEmail()) {
-                $user->markEmailAsVerified();
+            if ($existing) {
+                $user = $existing->user;
+                $user->update([
+                    'name' => $socialUser->getName(),
+                    'avatar_url' => $socialUser->getAvatar(),
+                ]);
+
+                if (! $user->hasVerifiedEmail()) {
+                    $user->markEmailAsVerified();
+                }
+
+                return $user;
             }
 
-            Auth::login($user);
+            // 2. User exists by email -- link the new provider.
+            $user = User::where('email', $socialUser->getEmail())
+                ->lockForUpdate()
+                ->first();
 
-            return redirect(config('daemon8.site_url').'/dashboard');
-        }
+            if ($user) {
+                // createOrFirst catches UniqueConstraintViolationException
+                // internally, so a racing parallel request for the same
+                // (provider, provider_id) pair doesn't 500 the loser.
+                UserProvider::createOrFirst(
+                    ['provider' => $provider, 'provider_id' => $socialUser->getId()],
+                    ['user_id' => $user->id],
+                );
 
-        // 2. Check if a user with this email already exists
-        $user = User::where('email', $socialUser->getEmail())->first();
+                $user->update([
+                    'name' => $user->name ?? $socialUser->getName(),
+                    'avatar_url' => $user->avatar_url ?? $socialUser->getAvatar(),
+                ]);
 
-        if ($user) {
-            UserProvider::firstOrCreate(
+                if (! $user->hasVerifiedEmail() && $socialUser->getEmail() === $user->email) {
+                    $user->markEmailAsVerified();
+                }
+
+                return $user;
+            }
+
+            // 3. Brand new user -- create user, provider, and trial license
+            //    atomically. If ANY write fails, all three roll back.
+            try {
+                $user = User::create([
+                    'email' => $socialUser->getEmail(),
+                    'name' => $socialUser->getName(),
+                    'avatar_url' => $socialUser->getAvatar(),
+                    'password' => Hash::make(Str::random(32)),
+                ]);
+                $wasCreated = true;
+            } catch (UniqueConstraintViolationException) {
+                // A parallel callback won the race for this email.
+                // Recover onto the winner's row.
+                $user = User::where('email', $socialUser->getEmail())->firstOrFail();
+                $wasCreated = false;
+            }
+
+            $user->markEmailAsVerified();
+
+            UserProvider::createOrFirst(
                 ['provider' => $provider, 'provider_id' => $socialUser->getId()],
                 ['user_id' => $user->id],
             );
 
-            $user->update([
-                'name' => $user->name ?? $socialUser->getName(),
-                'avatar_url' => $user->avatar_url ?? $socialUser->getAvatar(),
-            ]);
-
-            if (! $user->hasVerifiedEmail() && $socialUser->getEmail() === $user->email) {
-                $user->markEmailAsVerified();
+            if ($wasCreated) {
+                $licenseService->createTrialLicense($user);
             }
 
-            Auth::login($user);
+            return $user;
+        });
 
-            return redirect(config('daemon8.site_url').'/dashboard');
-        }
-
-        // 3. New user
-        $wasCreated = true;
-
-        try {
-            $user = User::create([
-                'email' => $socialUser->getEmail(),
-                'name' => $socialUser->getName(),
-                'avatar_url' => $socialUser->getAvatar(),
-                'password' => Hash::make(Str::random(32)),
-            ]);
-        } catch (UniqueConstraintViolationException) {
-            $user = User::where('email', $socialUser->getEmail())->firstOrFail();
-            $wasCreated = false;
-        }
-
-        $user->markEmailAsVerified();
-
-        UserProvider::firstOrCreate(
-            ['provider' => $provider, 'provider_id' => $socialUser->getId()],
-            ['user_id' => $user->id],
-        );
-
+        // Post-commit side effects: event dispatch for new users, then
+        // authenticate. Session::regenerate() is the load-bearing defense
+        // against OAuth session fixation -- every successful login path
+        // must call it.
         if ($wasCreated) {
-            $licenseService->createTrialLicense($user);
             event(new Registered($user));
         }
 
         Auth::login($user);
+        $request->session()->regenerate();
 
         return redirect(config('daemon8.site_url').'/dashboard');
     }
@@ -219,7 +247,7 @@ class AuthController extends Controller
                 return response()->json(['error' => 'Invalid verification link.'], 403);
             }
 
-            return redirect(config('daemon8.site_url') . '/dashboard?verify=invalid');
+            return redirect(config('daemon8.site_url').'/dashboard?verify=invalid');
         }
 
         if ($user->hasVerifiedEmail()) {
@@ -227,7 +255,7 @@ class AuthController extends Controller
                 return response()->json(['already_verified' => true]);
             }
 
-            return redirect(config('daemon8.site_url') . '/dashboard');
+            return redirect(config('daemon8.site_url').'/dashboard');
         }
 
         $user->markEmailAsVerified();
@@ -237,7 +265,7 @@ class AuthController extends Controller
             return response()->json(['verified' => true]);
         }
 
-        return redirect(config('daemon8.site_url') . '/dashboard?verify=success');
+        return redirect(config('daemon8.site_url').'/dashboard?verify=success');
     }
 
     public function resendVerification(Request $request): JsonResponse
