@@ -232,6 +232,19 @@ class StripeController extends Controller
         // same user. Send one cancellation email, not N.
         $first = $licenses->first();
         $user = $first->user;
+
+        // Defense in depth; expires_at is currently NOT NULL at DB level, but
+        // if a future migration ever relaxes that we must not crash the
+        // webhook handler trying to format null as a date.
+        if ($first->expires_at === null) {
+            Log::warning('skipping cancellation email: license has null expires_at', [
+                'license_id' => $first->id,
+                'subscription_id' => $subscription->id,
+            ]);
+
+            return;
+        }
+
         $emailService->sendCancellationNotice(
             $user?->email ?? $first->email,
             $first->expires_at->format('Y-m-d'),
