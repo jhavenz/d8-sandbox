@@ -7,6 +7,7 @@ use Stripe\BillingPortal\Session as PortalSession;
 use Stripe\Checkout\Session;
 use Stripe\Event;
 use Stripe\Stripe;
+use Stripe\Subscription;
 use Stripe\Webhook;
 
 class StripeService
@@ -57,12 +58,8 @@ class StripeService
         );
     }
 
-    /**
-     * Pre-fetch the quantity from a checkout session so the caller can
-     * pass it into the webhook handler without making network calls
-     * inside a DB transaction. Returns 1 on any failure (the safe
-     * default for single-seat purchases).
-     */
+    // Caller passes the result into the webhook handler so we don't make
+    // a Stripe round-trip while holding row locks. Returns 1 on any failure.
     public function retrieveCheckoutQuantity(string $sessionId): int
     {
         try {
@@ -81,5 +78,25 @@ class StripeService
         }
 
         return 1;
+    }
+
+    public function decrementSubscriptionQuantity(string $subscriptionId, int $newQuantity): void
+    {
+        $subscription = Subscription::retrieve($subscriptionId);
+        $itemId = $subscription->items->data[0]->id;
+        Subscription::update($subscriptionId, [
+            'items' => [[
+                'id' => $itemId,
+                'quantity' => $newQuantity,
+            ]],
+            'proration_behavior' => 'none',
+        ]);
+    }
+
+    public function scheduleSubscriptionCancelAtPeriodEnd(string $subscriptionId): void
+    {
+        Subscription::update($subscriptionId, [
+            'cancel_at_period_end' => true,
+        ]);
     }
 }

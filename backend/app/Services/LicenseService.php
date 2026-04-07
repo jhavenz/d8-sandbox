@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class LicenseService
 {
@@ -43,11 +44,8 @@ class LicenseService
         ]);
     }
 
-    /**
-     * Convert a trial license into a paid one. Stacking math preserves any
-     * unused trial days -- upgrading mid-trial never forfeits paid-for time.
-     * Caller must be inside a DB transaction so lockForUpdate is honored.
-     */
+    // Caller must be inside a DB transaction. Stacking math preserves
+    // unused trial days when upgrading mid-trial.
     public function upgrade(string $email, string $customerId, string $subscriptionId): License
     {
         $license = License::where('email', $email)
@@ -64,19 +62,9 @@ class LicenseService
         return $license;
     }
 
-    /**
-     * Extend every license bound to a Stripe subscription by one year using
-     * stacking math: max(expires_at, now()) + 1 year. Customers who renew
-     * early keep their remaining period; expired customers start fresh.
-     *
-     * Returns all licenses affected. Throws ModelNotFoundException if the
-     * subscription has no licenses (webhook treats this as a 200 ack so
-     * Stripe stops retrying a doomed event).
-     *
-     * Caller must be inside a DB transaction so lockForUpdate is honored.
-     *
-     * @return Collection<int, License>
-     */
+    // Caller must be inside a DB transaction. Stacking math: max(expires_at, now()) + 1y.
+    // Throws ModelNotFoundException so the webhook handler can ack a doomed event.
+    /** @return Collection<int, License> */
     public function extend(string $subscriptionId): Collection
     {
         $licenses = License::where('stripe_subscription_id', $subscriptionId)
@@ -96,15 +84,9 @@ class LicenseService
         return $licenses;
     }
 
-    /**
-     * Nullify Stripe IDs on every license bound to a subscription. The
-     * licenses keep their expires_at so users retain access until the end
-     * of the period they already paid for.
-     *
-     * Caller must be inside a DB transaction so lockForUpdate is honored.
-     *
-     * @return Collection<int, License>
-     */
+    // Caller must be inside a DB transaction. Keeps expires_at so users
+    // retain access until the period they already paid for ends.
+    /** @return Collection<int, License> */
     public function nullifySubscription(string $subscriptionId): Collection
     {
         $licenses = License::where('stripe_subscription_id', $subscriptionId)
@@ -126,10 +108,45 @@ class LicenseService
     }
 
     /**
-     * Stacking math: if the existing expiry is in the future, add a year on
-     * top of it. Otherwise start from now. Guarantees the customer never
-     * loses paid time and never gets less than a full year.
+     * Schedule a single license for cancellation. If this is the last
+     * uncancelled license on the subscription, schedule the entire subscription
+     * to cancel at period end. Otherwise decrement the Stripe quantity now
+     * with no proration so the next renewal invoice fires for the reduced count.
+     * Idempotent: a second call on the same license is a no-op.
      */
+    public function scheduleCancellation(License $license, StripeService $stripe): License
+    {
+        return DB::transaction(function () use ($license, $stripe) {
+            $fresh = License::whereKey($license->id)->lockForUpdate()->firstOrFail();
+
+            if ($fresh->cancelled_at !== null) {
+                return $fresh;
+            }
+
+            if ($fresh->stripe_subscription_id === null) {
+                throw new \RuntimeException('cannot cancel a trial license');
+            }
+
+            $subId = $fresh->stripe_subscription_id;
+
+            $remaining = License::where('stripe_subscription_id', $subId)
+                ->where('id', '!=', $fresh->id)
+                ->whereNull('cancelled_at')
+                ->lockForUpdate()
+                ->count();
+
+            if ($remaining === 0) {
+                $stripe->scheduleSubscriptionCancelAtPeriodEnd($subId);
+            } else {
+                $stripe->decrementSubscriptionQuantity($subId, $remaining);
+            }
+
+            $fresh->update(['cancelled_at' => now()]);
+
+            return $fresh->refresh();
+        });
+    }
+
     private function stackYear(?Carbon $expiresAt): Carbon
     {
         $base = $expiresAt && $expiresAt->isFuture() ? $expiresAt : now();
