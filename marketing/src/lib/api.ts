@@ -1,4 +1,5 @@
 const API_BASE = process.env.LARAVEL_API_URL!
+const SITE_URL = process.env.SITE_URL!
 
 export interface User {
   id: string
@@ -27,11 +28,15 @@ function forwardCookie(request: Request): HeadersInit {
 }
 
 async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  // The backend's VerifyOrigin middleware rejects any mutating request
+  // whose Origin doesn't match SITE_URL. Node's fetch does not set Origin
+  // automatically, so we set it explicitly on every call.
   return fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
+      Origin: SITE_URL,
       ...init?.headers,
     },
   })
@@ -98,12 +103,6 @@ export async function resendVerificationEmail(request: Request): Promise<{ ok: b
 export async function getUserLicenses(request: Request): Promise<License[]> {
   const res = await apiFetch('/api/licenses', { headers: forwardCookie(request) })
   if (!res.ok) return []
-  return res.json()
-}
-
-export async function getLicenseByKey(key: string): Promise<License | null> {
-  const res = await apiFetch(`/api/licenses/by-key/${encodeURIComponent(key)}`)
-  if (!res.ok) return null
   return res.json()
 }
 

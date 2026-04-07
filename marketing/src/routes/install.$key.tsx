@@ -1,5 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router'
-import * as api from '#/lib/api'
 
 const INSTALL_SCRIPT = `#!/usr/bin/env bash
 set -euo pipefail
@@ -132,14 +131,11 @@ export const Route = createFileRoute('/install/$key')({
     handlers: {
       GET: async ({ params }) => {
         const { key } = params
+        // Format-only validation. A bogus key embedded in the install
+        // script will fail at daemon validate-time, so there's no need
+        // to round-trip to the backend just to catch typos here.
         if (!key || !key.startsWith('k_') || key.length > 30) {
           return new Response('invalid key', { status: 400, headers: { 'Content-Type': 'text/plain' } })
-        }
-
-        const license = await api.getLicenseByKey(key)
-
-        if (!license) {
-          return new Response('unknown license key', { status: 404, headers: { 'Content-Type': 'text/plain' } })
         }
 
         const script = INSTALL_SCRIPT.replace(/__LICENSE_KEY__/g, key)
