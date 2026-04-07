@@ -25,6 +25,7 @@ class License extends Model
         'stripe_customer_id',
         'stripe_subscription_id',
         'expires_at',
+        'cancelled_at',
         'activated_at',
         'last_verified_at',
     ];
@@ -33,9 +34,15 @@ class License extends Model
     {
         return [
             'expires_at' => 'datetime',
+            'cancelled_at' => 'datetime',
             'activated_at' => 'datetime',
             'last_verified_at' => 'datetime',
         ];
+    }
+
+    public function hasScheduledCancellation(): bool
+    {
+        return $this->cancelled_at !== null;
     }
 
     public function user(): BelongsTo
