@@ -168,8 +168,11 @@ class StripeController extends Controller
         // Stacking math preserves any unused trial days.
         $licenseId = $session->metadata['license_id'] ?? null;
 
-        if ($licenseId) {
-            $license = License::where('id', $licenseId)->lockForUpdate()->firstOrFail();
+        $license = $licenseId
+            ? License::where('id', $licenseId)->lockForUpdate()->first()
+            : null;
+
+        if ($license) {
             $license->update([
                 'stripe_customer_id' => $customerId,
                 'stripe_subscription_id' => $subscriptionId,
@@ -178,6 +181,13 @@ class StripeController extends Controller
                     : now())->copy()->addYear(),
             ]);
         } else {
+            if ($licenseId) {
+                Log::error('stripe.metadata_license_id_missing', [
+                    'session_id' => $session->id,
+                    'metadata_license_id' => $licenseId,
+                    'email' => $email,
+                ]);
+            }
             $licenseService->upgrade($email, $customerId, $subscriptionId);
         }
 

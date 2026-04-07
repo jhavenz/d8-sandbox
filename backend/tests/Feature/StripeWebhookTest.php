@@ -154,6 +154,47 @@ class StripeWebhookTest extends TestCase
         );
     }
 
+    public function test_checkout_completed_with_stale_metadata_license_id_falls_back_to_email_path(): void
+    {
+        Queue::fake();
+
+        $user = $this->makeUser('checkout-stale@example.com');
+        $trial = $this->makeTrial($user);
+
+        $event = [
+            'id' => 'evt_checkout_stale_'.uniqid(),
+            'type' => 'checkout.session.completed',
+            'data' => [
+                'object' => [
+                    'id' => 'cs_test_stale_'.uniqid(),
+                    'object' => 'checkout.session',
+                    'customer_email' => $user->email,
+                    'customer' => 'cus_test_stale',
+                    'subscription' => 'sub_test_stale',
+                    // metadata points at a license that no longer exists
+                    'metadata' => ['license_id' => 'k_nonexistentkeyabcdefg'],
+                ],
+            ],
+        ];
+
+        $this->signedPost($event)->assertOk()->assertJson(['received' => true]);
+
+        // The handler should have fallen back to the email path and
+        // upgraded the actually-existing trial license under that email.
+        $trial->refresh();
+        $this->assertSame('sub_test_stale', $trial->stripe_subscription_id);
+        $this->assertSame('cus_test_stale', $trial->stripe_customer_id);
+        $this->assertTrue(
+            $trial->expires_at->greaterThan(now()->addDays(360)),
+            'fallback path should have stacked +1 year onto the trial'
+        );
+
+        Queue::assertPushed(
+            SendPurchaseConfirmationEmail::class,
+            fn ($job) => $job->email === $user->email
+        );
+    }
+
     public function test_checkout_completed_upgrades_by_email_when_metadata_missing(): void
     {
         Queue::fake();
