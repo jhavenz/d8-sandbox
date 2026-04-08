@@ -164,7 +164,7 @@ function Hero({ isMac }: { isMac: boolean }) {
           <DemoVideo
               title="Daemon8: The Self-Deploy Demo"
               description="VIDEO: A meta-demonstration where an AI agent uses Daemon8's runtime observation capabilities to deploy the very same Daemon8 platform to production. The video shows the agent interpreting logs, fixing environment mismatches, and verifying the live site in real-time."
-              src="/vids/daemon8-self-deploy.mov"
+              src="/vids/daemon8-self-deploy"
               poster="/poster.svg"
             />
         </div>
