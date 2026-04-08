@@ -318,3 +318,15 @@ locally. Subsequent starts verify the token offline. Tokens refresh 7 days befor
 If the signing keypair is ever rotated, both the daemon binary AND the server env var
 must be updated simultaneously. The public key in this repo and the private key in
 1Password are a matched pair generated 2026-03-30.
+
+## Manual Asset Synchronization
+
+Since large media files (`*.mov`, `*.mp4`) are git-ignored in the marketing project, they must be manually synchronized to the server whenever they are updated.
+
+```bash
+# Sync all public assets including videos
+scp -r marketing/public/* havytech:/var/www/daemon8.ai/marketing/public/
+
+# Then rebuild on the server to ensure they end up in dist/client
+ssh havytech "cd /var/www/daemon8.ai/marketing && npm run build && pm2 restart daemon8-web"
+```

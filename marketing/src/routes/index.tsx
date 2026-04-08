@@ -158,13 +158,13 @@ function Hero({ isMac }: { isMac: boolean }) {
       <ScrollReveal delay={0.2}>
         <div className="da-hero__video">
           <p className="da-video-hint">
-            <span className="da-video-hint__label">Starting simple</span>
-            An agent iterates by seeing and sending requests to the browser.
+            <span className="da-video-hint__label">Recursive Power</span>
+            Watch an agent deploy Daemon8 to production, while using Daemon8 to observe its own progress.
           </p>
           <DemoVideo
-              title="Multi-agent coordination in action"
-              description="VIDEO: Screen recording of 3 Claude Code terminal sessions side-by-side. Each agent writes console.log messages that the others can read via daemon8. Show them coordinating on a shared task -- one agent refactors code, another watches for regressions in the browser, a third monitors network requests. Real-time DOM changes visible in a browser window. 30-60 seconds. Landscape 16:9."
-              src="/vids/daemon8-basic-bug-demo"
+              title="Daemon8: The Self-Deploy Demo"
+              description="VIDEO: A meta-demonstration where an AI agent uses Daemon8's runtime observation capabilities to deploy the very same Daemon8 platform to production. The video shows the agent interpreting logs, fixing environment mismatches, and verifying the live site in real-time."
+              src="/vids/daemon8-self-deploy.mov"
               poster="/poster.svg"
             />
         </div>
