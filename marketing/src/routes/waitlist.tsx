@@ -24,7 +24,7 @@ function WaitlistPage() {
     setError(null)
 
     try {
-      const res = await fetch(`${apiBase}/api/waitlist/subscribe`, {
+      const res = await fetch(`${apiBase}/api/waitlist`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
@@ -94,6 +94,13 @@ function WaitlistPage() {
         )}
 
         <a href="https://daemon8.ai" className="da-waitlist__back">
+          daemon8.ai
+        </a>
+      </div>
+    </div>
+  )
+}
+ame="da-waitlist__back">
           daemon8.ai
         </a>
       </div>
