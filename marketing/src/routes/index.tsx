@@ -28,8 +28,6 @@ export const Route = createFileRoute('/')({
 });
 
 function Daemon8Page() {
-  // Root route loader provides this via PlatformContext -- one server
-  // detect per request, not per page.
   const { isMac } = usePlatform()
 
   return (
@@ -51,8 +49,6 @@ function Daemon8Page() {
   );
 }
 
-/* --- Hex Divider --- */
-
 function HexDivider() {
   return (
     <div className="da-hex-divider">
@@ -62,8 +58,6 @@ function HexDivider() {
     </div>
   );
 }
-
-/* --- Terminal Component --- */
 
 function Terminal({
   title,
@@ -84,10 +78,6 @@ function Terminal({
     </div>
   );
 }
-
-/* ═══════════════════════════════════════════
-   1. HERO
-   ═══════════════════════════════════════════ */
 
 function Hero({ isMac }: { isMac: boolean }) {
   return (
@@ -159,10 +149,6 @@ function Hero({ isMac }: { isMac: boolean }) {
   );
 }
 
-/* ═══════════════════════════════════════════
-   2. OBSERVE & RESPOND
-   ═══════════════════════════════════════════ */
-
 function ObserveRespondSection() {
   return (
     <section className="da-section da-section--centered">
@@ -215,10 +201,6 @@ function ObserveRespondSection() {
   );
 }
 
-/* ═══════════════════════════════════════════
-   7. MULTI-AGENT COORDINATION
-   ═══════════════════════════════════════════ */
-
 function MultiAgentSection() {
   return (
     <section className="da-section da-section--centered">
@@ -247,10 +229,6 @@ function MultiAgentSection() {
     </section>
   );
 }
-
-/* ═══════════════════════════════════════════
-   8. SPEED
-   ═══════════════════════════════════════════ */
 
 function SpeedSection() {
   return (
@@ -298,14 +276,6 @@ Options:
   );
 }
 
-/* ═══════════════════════════════════════════
-   9. INSTALL
-   ═══════════════════════════════════════════ */
-
-/* ═══════════════════════════════════════════
-   10. PRICING
-   ═══════════════════════════════════════════ */
-
 const FEATURES = [
   'Unlimited observations',
   'Send data from any language via HTTP',
@@ -327,12 +297,12 @@ function PricingSection({ isMac }: { isMac: boolean }) {
             <div className="da-price-card__trial-badge">Free 7-day trial</div>
             <div className="da-price-card__amount">
               <span className="da-price-card__dollar">$</span>
-              <span className="da-price-card__value">49.99</span>
+              <span className="da-price-card__value">50</span>
               <span className="da-price-card__period">/device/year</span>
             </div>
             <div className="da-price-card__note">
               Free 7-day trial. No credit card required.
-              $49.99 per device per year after trial. License key activated
+              $50 per device per year after trial. License key activated
               locally. No cloud. No usage limits.
             </div>
             <ul className="da-price-card__features">
@@ -358,10 +328,6 @@ function PricingSection({ isMac }: { isMac: boolean }) {
     </section>
   );
 }
-
-/* ═══════════════════════════════════════════
-   FAQ
-   ═══════════════════════════════════════════ */
 
 const FAQS = [
   {
@@ -413,10 +379,6 @@ function FAQSection() {
     </section>
   )
 }
-
-/* ═══════════════════════════════════════════
-   13. FOOTER
-   ═══════════════════════════════════════════ */
 
 function Footer() {
   return (

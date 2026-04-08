@@ -42,7 +42,7 @@ export function webApplicationSchema() {
     publisher: { '@id': `${SITE_URL}/#organization` },
     offers: {
       '@type': 'Offer',
-      price: '49.99',
+      price: '50.00',
       priceCurrency: 'USD',
       availability: 'https://schema.org/InStock',
       url: `${SITE_URL}/#pricing`,

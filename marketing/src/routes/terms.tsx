@@ -55,7 +55,7 @@ function TermsPage() {
 
         <h2>Subscriptions and Billing</h2>
         <ul>
-          <li>Paid licenses are billed annually at the current price ($49.99/year per device)</li>
+          <li>Paid licenses are billed annually at the current price ($50/year per device)</li>
           <li>Subscriptions renew automatically unless cancelled</li>
           <li>You may cancel at any time from the dashboard -- your license remains active until the end of the billing period</li>
           <li>Refunds are handled on a case-by-case basis -- contact us within 14 days of purchase</li>
