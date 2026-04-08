@@ -112,16 +112,25 @@ function Hero({ isMac }: { isMac: boolean }) {
             &mdash; until now.
           </p>
           <p className="da-hero__sub">
-            Debug a line of code and know exactly where the output landed.
+            Agents log or dump from any line of code &mdash; Daemon8 is the
+            one place that output consistently lands.
             See the browser&rsquo;s console or network errors with one MCP
-            call, react with another. Every terminal session &mdash;
-            regardless of provider &mdash; coordinates with every other.
-            Claude Code&rsquo;s channels hint at where this is going: live
-            message passing between agents. Daemon8 sits at the center of
-            it all.
+            call, react with another. Every agent session &mdash;
+            regardless of provider &mdash; can coordinate with any other.
+            Daemon8 sits at the center of it all.
           </p>
-          <p className="da-hero__sub da-hero__sub--punchy">
-            A Rust-powered, local-first, provider-agnostic, MCP server offering a foundational paradigm shift in how you approach agentic programming.
+          <p className="da-hero__caption">
+            Claude Code&rsquo;s{' '}
+            <a
+              href="https://code.claude.com/docs/en/channels"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="da-hero__caption-link"
+            >
+              experimental channels
+            </a>{' '}
+            hint at where this is going: live message passing between
+            running agents.
           </p>
         </ScrollReveal>
 
@@ -140,12 +149,18 @@ function Hero({ isMac }: { isMac: boolean }) {
               </div>
             )}
           </div>
+          <p className="da-hero__cta-tagline">
+            A Rust-powered, local-first, provider-agnostic MCP server. Your data never leaves your machine.
+          </p>
         </ScrollReveal>
       </div>
 
       <ScrollReveal delay={0.2}>
         <div className="da-hero__video">
-          <p className="da-video-hint">Starting simple: an agent iterates by seeing and sending requests to the browser.</p>
+          <p className="da-video-hint">
+            <span className="da-video-hint__label">Starting simple</span>
+            An agent iterates by seeing and sending requests to the browser.
+          </p>
           <DemoVideo
               title="Multi-agent coordination in action"
               description="VIDEO: Screen recording of 3 Claude Code terminal sessions side-by-side. Each agent writes console.log messages that the others can read via daemon8. Show them coordinating on a shared task -- one agent refactors code, another watches for regressions in the browser, a third monitors network requests. Real-time DOM changes visible in a browser window. 30-60 seconds. Landscape 16:9."
@@ -226,7 +241,10 @@ function MultiAgentSection() {
 
       <ScrollReveal delay={0.1}>
         <div style={{ marginTop: '2.5rem' }}>
-          <p className="da-video-hint">More advanced: watch 3 agents collaborate to build a pong game from scratch &mdash; skip to 2:00 to jump past the build-up.</p>
+          <p className="da-video-hint">
+            <span className="da-video-hint__label">More advanced</span>
+            Watch 3 agents collaborate to build a pong game from scratch &mdash; skip to 2:00 to jump past the build-up.
+          </p>
           <DemoVideo
             title="Multi-agent coordination via browser console"
             description="VIDEO: Focused demo of 2 agents coordinating through the browser console. Split screen: Agent A (Claude) and Agent B (Cursor) terminals, with a browser window visible. Agent A writes a console.log message, Agent B reads it via daemon8 and responds. Show the back-and-forth conversation happening through console messages. Emphasize that this is a new communication primitive. 20-30 seconds. Landscape 16:9."

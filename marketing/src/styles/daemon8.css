@@ -176,9 +176,19 @@
   font-family: var(--font-mono);
   font-size: 0.6875rem;
   color: var(--da-muted);
-  text-align: center;
+  text-align: left;
   margin-bottom: 0.75rem;
   font-style: italic;
+}
+
+.da-video-hint__label {
+  display: block;
+  font-style: normal;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--da-blue);
+  margin-bottom: 0.2rem;
 }
 
 @media (max-width: 640px) {
@@ -335,12 +345,46 @@
   margin-bottom: 2.5rem;
 }
 
+.da-hero__caption {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1.6;
+  color: var(--da-muted);
+  letter-spacing: 0.02em;
+  max-width: 520px;
+  margin-top: -0.25rem;
+  margin-bottom: 1.25rem;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--da-blue);
+  opacity: 0.75;
+}
+
+.da-hero__caption-label {
+  display: block;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--da-blue);
+  margin-bottom: 0.25rem;
+}
+
 .da-hero__actions {
   display: flex;
   gap: 1rem;
   flex-wrap: wrap;
   justify-content: center;
-  margin-bottom: 4rem;
+  margin-bottom: 1rem;
+}
+
+.da-hero__cta-tagline {
+  font-family: var(--font-body);
+  font-style: italic;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: var(--da-muted);
+  max-width: 480px;
+  margin: 0 auto 4rem;
+  text-align: center;
 }
 
 .da-hero__terminal-wrap {
@@ -372,7 +416,7 @@
   .da-hero {
     grid-template-columns: 1fr;
     min-height: auto;
-    padding: 3rem 1.25rem 2rem;
+    padding: 3rem 2rem 2rem;
     gap: 2rem;
     text-align: center;
   }
@@ -437,8 +481,13 @@
 
 @media (max-width: 480px) {
   .da-hero {
-    padding: 2.5rem 1rem 1.5rem;
+    padding: 2.5rem 1.5rem 1.5rem;
     gap: 1.5rem;
+  }
+
+  .da-hero__caption {
+    padding-left: 0.625rem;
+    padding-right: 0.25rem;
   }
 
   .da-hero__headline {
