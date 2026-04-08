@@ -34,6 +34,7 @@ return [
         'secret' => env('STRIPE_SECRET_KEY'),
         'price_id' => env('STRIPE_PRICE_ID'),
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+        'referral_coupon' => env('STRIPE_REFERRAL_COUPON', 'FRIEND10'),
     ],
 
     'resend' => [

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\LicenseController;
+use App\Http\Controllers\ReferralController;
 use App\Http\Controllers\StripeController;
 use App\Http\Controllers\ValidateController;
 use App\Http\Controllers\WaitlistController;
@@ -31,6 +32,12 @@ Route::middleware(['auth', 'origin'])->group(function () {
 Route::get('/auth/verify-email/{id}/{hash}', [AuthController::class, 'verifyEmail'])
     ->middleware('signed')
     ->name('verification.verify');
+
+Route::middleware(['auth', 'origin'])->group(function () {
+    Route::post('/referral/claim', [ReferralController::class, 'claim'])
+        ->middleware('throttle:10,1');
+    Route::get('/referral', [ReferralController::class, 'stats']);
+});
 
 Route::middleware(['auth', 'origin'])->group(function () {
     Route::get('/licenses', [LicenseController::class, 'index']);

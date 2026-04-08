@@ -10,6 +10,15 @@ export interface User {
   email_verified: boolean
 }
 
+export interface ReferralStats {
+  referral_code: string
+  share_url: string
+  signups_count: number
+  conversions_count: number
+  credits_earned_cents: number
+  credits_pending_cents: number
+}
+
 export interface License {
   id: string
   email: string
@@ -136,4 +145,18 @@ export async function removeLicense(licenseId: string, request: Request): Promis
   if (res.ok) return { ok: true }
   const data = await res.json().catch(() => ({}))
   return { ok: false, error: data.error ?? 'Failed to remove license.' }
+}
+
+export async function claimReferral(referralCode: string, request: Request): Promise<void> {
+  await apiFetch('/api/referral/claim', {
+    method: 'POST',
+    body: JSON.stringify({ referral_code: referralCode }),
+    headers: forwardCookie(request),
+  })
+}
+
+export async function getReferralStats(request: Request): Promise<ReferralStats | null> {
+  const res = await apiFetch('/api/referral', { headers: forwardCookie(request) })
+  if (!res.ok) return null
+  return res.json()
 }

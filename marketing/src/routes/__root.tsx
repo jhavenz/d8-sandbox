@@ -1,5 +1,7 @@
 import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
+import { useEffect } from 'react'
 import { StickyHeader } from '../components/StickyHeader'
+import { storeReferralCode } from '../lib/referral'
 import { PlatformContext, detectMac } from '../lib/platform'
 import { jsonLd, organizationSchema, webSiteSchema } from '../lib/structured-data'
 
@@ -42,6 +44,13 @@ export const Route = createRootRoute({
 
 function RootShell({ children }: { children: React.ReactNode }) {
   const { isMac } = Route.useLoaderData()
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const ref = params.get('ref')
+    if (ref) storeReferralCode(ref.toUpperCase())
+  }, [])
+
   return (
     <html lang="en">
       <head>

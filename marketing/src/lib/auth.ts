@@ -72,3 +72,19 @@ export const resendVerification = createServerFn({ method: 'POST' }).handler(asy
   if (!result.ok) throw new Error(result.error)
   return { ok: true }
 })
+
+export const claimReferral = createServerFn({ method: 'POST' })
+  .inputValidator((input: unknown) => {
+    const { referralCode } = input as { referralCode: string }
+    return { referralCode: String(referralCode ?? '') }
+  })
+  .handler(async ({ data: { referralCode } }) => {
+    const request = getRequest()
+    await api.claimReferral(referralCode, request)
+    return { ok: true }
+  })
+
+export const getReferralStats = createServerFn({ method: 'GET' }).handler(async () => {
+  const request = getRequest()
+  return api.getReferralStats(request)
+})

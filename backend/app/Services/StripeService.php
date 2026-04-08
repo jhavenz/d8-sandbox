@@ -5,6 +5,8 @@ namespace App\Services;
 use Illuminate\Support\Facades\Log;
 use Stripe\BillingPortal\Session as PortalSession;
 use Stripe\Checkout\Session;
+use Stripe\Customer;
+use Stripe\CustomerBalanceTransaction;
 use Stripe\Event;
 use Stripe\Stripe;
 use Stripe\Subscription;
@@ -17,11 +19,24 @@ class StripeService
         Stripe::setApiKey(config('services.stripe.secret'));
     }
 
-    public function createCheckoutSession(string $email, ?string $licenseId): Session
-    {
+    /**
+     * @param  array<array{coupon: string}>  $discounts
+     * @param  array<string, string>  $extraMetadata
+     */
+    public function createCheckoutSession(
+        string $email,
+        ?string $licenseId,
+        array $discounts = [],
+        array $extraMetadata = [],
+    ): Session {
         $siteUrl = config('daemon8.site_url');
 
-        return Session::create([
+        $metadata = $extraMetadata;
+        if ($licenseId) {
+            $metadata['license_id'] = $licenseId;
+        }
+
+        $params = [
             'mode' => 'subscription',
             'customer_email' => $email,
             'line_items' => [[
@@ -33,10 +48,16 @@ class StripeService
                     'maximum' => 10,
                 ],
             ]],
-            'metadata' => $licenseId ? ['license_id' => $licenseId] : [],
+            'metadata' => $metadata,
             'success_url' => "{$siteUrl}/dashboard?upgrade=success",
             'cancel_url' => "{$siteUrl}/dashboard",
-        ]);
+        ];
+
+        if (! empty($discounts)) {
+            $params['discounts'] = $discounts;
+        }
+
+        return Session::create($params);
     }
 
     public function createPortalSession(string $customerId): PortalSession
@@ -78,6 +99,23 @@ class StripeService
         }
 
         return 1;
+    }
+
+    /**
+     * Post a credit to a customer's Stripe balance. Amount is in cents.
+     * IMPORTANT: negative amount = credit (customer owes less).
+     *            positive amount = debit (customer owes more).
+     *
+     * @param  array<string, string>  $metadata
+     */
+    public function postCustomerBalanceCredit(string $customerId, int $amountCents, array $metadata = []): void
+    {
+        CustomerBalanceTransaction::create($customerId, [
+            'amount' => $amountCents,
+            'currency' => 'usd',
+            'description' => 'Referral credit',
+            'metadata' => $metadata,
+        ]);
     }
 
     public function decrementSubscriptionQuantity(string $subscriptionId, int $newQuantity): void
