@@ -42,7 +42,7 @@ class EmailService
     public function doSendPurchaseConfirmation(string $email): void
     {
         $this->resend->emails->send([
-            'from' => 'Daemon8 <email@havy.tech>',
+            'from' => 'Daemon8 <mail@havy.tech>',
             'to' => [$email],
             'subject' => 'Your Daemon8 License',
             'text' => implode("\n", [
@@ -59,7 +59,7 @@ class EmailService
     public function doSendCancellationNotice(string $email, string $expiresAt): void
     {
         $this->resend->emails->send([
-            'from' => 'Daemon8 <email@havy.tech>',
+            'from' => 'Daemon8 <mail@havy.tech>',
             'to' => [$email],
             'subject' => 'Daemon8 subscription cancelled',
             'text' => "Your Daemon8 license will remain active until {$expiresAt}. After that date, the daemon will stop running.",
@@ -72,7 +72,7 @@ class EmailService
         $greeting = $name ? "Hi {$name}," : 'Hi,';
 
         $this->resend->emails->send([
-            'from' => 'Daemon8 <email@havy.tech>',
+            'from' => 'Daemon8 <mail@havy.tech>',
             'to' => [$email],
             'subject' => "You've earned \${$dollars} in referral credits",
             'text' => implode("\n", [
@@ -92,7 +92,7 @@ class EmailService
     public function doSendWaitlistConfirmation(string $email, string $confirmUrl): void
     {
         $this->resend->emails->send([
-            'from' => 'Daemon8 <email@havy.tech>',
+            'from' => 'Daemon8 <mail@havy.tech>',
             'to' => [$email],
             'subject' => 'Confirm your spot on the Daemon8 waitlist',
             'text' => implode("\n", [

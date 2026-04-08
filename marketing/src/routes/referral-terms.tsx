@@ -78,7 +78,7 @@ function ReferralTermsPage() {
         <Section title="Contact">
           <p>
             Questions about the referral program can be directed to{' '}
-            <a href="mailto:email@havy.tech" style={{ color: 'var(--da-text)' }}>email@havy.tech</a>.
+            <a href="mailto:mail@havy.tech" style={{ color: 'var(--da-text)' }}>mail@havy.tech</a>.
           </p>
         </Section>
       </div>

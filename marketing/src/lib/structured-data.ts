@@ -12,7 +12,7 @@ export function organizationSchema() {
     url: 'https://havy.tech',
     contactPoint: {
       '@type': 'ContactPoint',
-      email: 'email@havy.tech',
+      email: 'mail@havy.tech',
       contactType: 'technical support',
     },
   }

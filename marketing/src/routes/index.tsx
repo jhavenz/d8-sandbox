@@ -412,7 +412,7 @@ function Footer() {
     <footer className="da-footer">
       <div className="da-footer__links">
         <a href="https://github.com/havy-tech/daemon8" className="da-footer__link">GitHub</a>
-        <a href="mailto:email@havy.tech" className="da-footer__link">Support</a>
+        <a href="mailto:mail@havy.tech" className="da-footer__link">Support</a>
         <a href="https://havy.tech/contact" className="da-footer__link">Contact</a>
         <a href="/privacy" className="da-footer__link">Privacy</a>
         <a href="/terms" className="da-footer__link">Terms</a>

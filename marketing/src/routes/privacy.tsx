@@ -97,7 +97,7 @@ function PrivacyPage() {
         <p>
           For privacy questions or data deletion requests, contact us
           at <a href="https://havy.tech/contact">havy.tech/contact</a> or
-          email <a href="mailto:email@havy.tech">email@havy.tech</a>.
+          email <a href="mailto:mail@havy.tech">mail@havy.tech</a>.
         </p>
 
         <div className="da-legal__company">
