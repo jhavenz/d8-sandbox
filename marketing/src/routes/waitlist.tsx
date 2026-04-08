@@ -1,6 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
-import { Daemon8Icon } from '#/components/Daemon8Logo'
 import { getApiBaseUrl } from '#/lib/auth'
 
 export const Route = createFileRoute('/waitlist')({
@@ -49,9 +48,9 @@ function WaitlistPage() {
       <div className="da-hero__glow da-hero__glow--green" aria-hidden="true" />
 
       <div className="da-waitlist__inner">
-        <div className="da-waitlist__logo">
-          <Daemon8Icon size={52} />
-        </div>
+        <a href="/" className="da-auth-logo">
+          <img src="/wordmark-login.png" alt="Daemon8" className="da-auth-logo__img" style={{ height: '64px' }} />
+        </a>
 
         {submitted ? (
           <>
@@ -94,13 +93,6 @@ function WaitlistPage() {
         )}
 
         <a href="https://daemon8.ai" className="da-waitlist__back">
-          daemon8.ai
-        </a>
-      </div>
-    </div>
-  )
-}
-ame="da-waitlist__back">
           daemon8.ai
         </a>
       </div>
