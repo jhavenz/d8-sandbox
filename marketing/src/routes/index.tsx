@@ -339,7 +339,7 @@ function PricingSection({ isMac }: { isMac: boolean }) {
             </ul>
             {isMac ? (
               <a href="/login" className="da-price-card__cta">
-                Start Free Trial
+                Try It Out
               </a>
             ) : (
               <div className="da-price-card__cta-wrap">

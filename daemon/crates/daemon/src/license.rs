@@ -15,6 +15,8 @@ use tokio_util::sync::CancellationToken;
 use daemon8_types::LicenseInfo;
 
 const CLOCK_SKEW_THRESHOLD_SECS: i64 = 300; // 5 minutes
+#[allow(dead_code)]
+const EXPECTED_KEY_V: u32 = 1;
 
 pub(crate) fn license_server_url() -> String {
     std::env::var("DAEMON8_LICENSE_SERVER")
@@ -48,6 +50,7 @@ fn license_public_key() -> [u8; PUBLIC_KEY_LENGTH] {
 
 #[derive(Debug, serde::Deserialize, Clone)]
 struct LicensePayload {
+    key_v: u32,
     #[allow(dead_code)]
     key: String,
     #[allow(dead_code)]
@@ -632,6 +635,7 @@ mod tests {
 
     fn valid_payload() -> serde_json::Value {
         serde_json::json!({
+            "key_v": super::EXPECTED_KEY_V,
             "key": "k_testkey123456789012345",
             "email": "test@example.com",
             "expires": "2099-12-31",
@@ -678,6 +682,7 @@ mod tests {
     #[test]
     fn test_machine_mismatch() {
         let payload = LicensePayload {
+            key_v: super::EXPECTED_KEY_V,
             key: "k_test".into(),
             email: "test@test.com".into(),
             expires: "2099-12-31".into(),
@@ -700,6 +705,7 @@ mod tests {
     #[test]
     fn test_valid_until_future_passes() {
         let payload = LicensePayload {
+            key_v: super::EXPECTED_KEY_V,
             key: "k_test".into(),
             email: "test@test.com".into(),
             expires: "2099-12-31".into(),
@@ -713,6 +719,7 @@ mod tests {
     #[test]
     fn test_valid_until_past_fails() {
         let payload = LicensePayload {
+            key_v: super::EXPECTED_KEY_V,
             key: "k_test".into(),
             email: "test@test.com".into(),
             expires: "2099-12-31".into(),
@@ -726,6 +733,7 @@ mod tests {
     #[test]
     fn test_clock_skew_detected() {
         let payload = LicensePayload {
+            key_v: super::EXPECTED_KEY_V,
             key: "k_test".into(),
             email: "test@test.com".into(),
             expires: "2099-12-31".into(),
@@ -739,6 +747,7 @@ mod tests {
     #[test]
     fn test_clock_skew_not_detected() {
         let payload = LicensePayload {
+            key_v: super::EXPECTED_KEY_V,
             key: "k_test".into(),
             email: "test@test.com".into(),
             expires: "2099-12-31".into(),
@@ -752,6 +761,7 @@ mod tests {
     #[test]
     fn test_license_info_from_payload() {
         let payload = LicensePayload {
+            key_v: super::EXPECTED_KEY_V,
             key: "k_test".into(),
             email: "test@test.com".into(),
             expires: "2099-12-31".into(),
@@ -852,6 +862,7 @@ mod integration_tests {
                     .to_string();
 
                 let payload = serde_json::json!({
+                    "key_v": super::EXPECTED_KEY_V,
                     "key": "k_testkey123456789012345",
                     "email": "test@example.com",
                     "expires": expires,
@@ -986,6 +997,7 @@ mod integration_tests {
 
         // We need a custom server that returns a token with a wrong machine
         let payload = serde_json::json!({
+            "key_v": super::EXPECTED_KEY_V,
             "key": "k_testkey123456789012345",
             "email": "test@example.com",
             "expires": "2099-12-31",
@@ -1032,6 +1044,7 @@ mod integration_tests {
         let real_verifier = SigningKey::from_bytes(&[42u8; 32]).verifying_key();
 
         let payload = serde_json::json!({
+            "key_v": super::EXPECTED_KEY_V,
             "key": "k_testkey123456789012345",
             "email": "test@example.com",
             "expires": "2099-12-31",
@@ -1136,6 +1149,7 @@ mod integration_tests {
         let verifying_key = signing_key.verifying_key();
 
         let payload = serde_json::json!({
+            "key_v": super::EXPECTED_KEY_V,
             "key": "k_testkey123456789012345",
             "email": "test@example.com",
             "expires": "2099-12-31",
@@ -1182,6 +1196,7 @@ mod integration_tests {
         let verifying_key = signing_key.verifying_key();
 
         let payload = serde_json::json!({
+            "key_v": super::EXPECTED_KEY_V,
             "key": "k_testkey123456789012345",
             "email": "test@example.com",
             "expires": "2099-12-31",

@@ -22,7 +22,7 @@ Eight-crate workspace + 1 tool binary. See `daemon/CLAUDE.md` (if created) or th
 
 ```bash
 cd daemon && cargo run -p daemon8 -- serve               # start daemon
-cd daemon && cargo test --workspace                       # tests
+cd daemon && cargo test --workspace -- --test-threads=1   # tests (sequential required)
 cd daemon && cargo clippy --workspace                     # must be zero warnings
 ```
 

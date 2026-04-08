@@ -11,6 +11,7 @@ class LicenseSigningService
     public function sign(License $license, string $machine): string
     {
         $payload = json_encode([
+            'key_v' => config('daemon8.license_key_v'),
             'key' => $license->id,
             'email' => $license->email,
             'expires' => $license->expires_at->format('Y-m-d'),

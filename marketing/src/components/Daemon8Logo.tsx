@@ -25,15 +25,16 @@ export function Daemon8Icon({ size = 80 }: { size?: number }) {
   );
 }
 
-export function Daemon8Wordmark() {
+export function Daemon8Wordmark({ size = 28 }: { size?: number }) {
   return (
     <span
       style={{
         fontFamily: "'Roboto Mono', var(--font-mono), monospace",
         fontWeight: 700,
-        fontSize: '1.75rem',
-        letterSpacing: '0.1em',
+        fontSize: `${size}px`,
+        letterSpacing: '0.08em',
         color: 'var(--da-text)',
+        lineHeight: 1,
       }}
     >
       DAEMON<span style={{ color: 'var(--da-blue)' }}>8</span>
@@ -42,10 +43,12 @@ export function Daemon8Wordmark() {
 }
 
 export function Daemon8Lockup({ size = 48 }: { size?: number }) {
+  const wordmarkSize = Math.round(size * 0.72);
+  const gap = Math.round(size * 0.22);
   return (
-    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.75rem' }}>
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: `${gap}px` }}>
       <Daemon8Icon size={size} />
-      <Daemon8Wordmark />
+      <Daemon8Wordmark size={wordmarkSize} />
     </div>
   );
 }

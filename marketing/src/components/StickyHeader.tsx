@@ -22,8 +22,8 @@ export function StickyHeader() {
   return (
     <header className={`da-header${visible ? ' da-header--visible' : ''}`}>
       <div className="da-header__left">
-        <a href="/" className="da-header__brand">
-          <img src="/wordmark.png" alt="Daemon8" className="da-header__logo-img" />
+        <a href="/" className="da-header__brand" aria-label="Daemon8">
+          <img src="/wordmark.svg" alt="Daemon8" className="da-header__logo-img" />
         </a>
         {!onWaitlist && (
           <nav className="da-header__nav">
@@ -35,7 +35,7 @@ export function StickyHeader() {
       {!onWaitlist && (
         isMac ? (
           <a href="/login" className="da-header__cta">
-            Start Free Trial
+            Try It Out
           </a>
         ) : (
           <a href="/waitlist" className="da-header__cta">
