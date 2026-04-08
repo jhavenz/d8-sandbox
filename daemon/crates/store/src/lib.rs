@@ -8,10 +8,6 @@ use daemon8_types::{
     Checkpoint, Filter, Observation, RuntimeSummary, StateSlice,
 };
 
-// ---------------------------------------------------------------------------
-// StoreError
-// ---------------------------------------------------------------------------
-
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
     #[error("sqlite error: {0}")]
@@ -26,10 +22,6 @@ pub enum StoreError {
     #[error("{0}")]
     Other(String),
 }
-
-// ---------------------------------------------------------------------------
-// StateModel trait -- the abstraction every consumer depends on
-// ---------------------------------------------------------------------------
 
 pub trait StateModel: Send + Sync {
     /// Insert an observation, returning the assigned id.

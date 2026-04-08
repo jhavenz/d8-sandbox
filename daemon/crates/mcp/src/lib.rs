@@ -30,19 +30,11 @@ pub type DeviceScreenshotFn = Arc<
         + Sync,
 >;
 
-// ---------------------------------------------------------------------------
-// ChromeCommand -- re-exported for the daemon crate
-// ---------------------------------------------------------------------------
-
 #[derive(Debug)]
 pub enum ChromeCommand {
     Connect { endpoint: String },
     Action(daemon8_chrome::BrowserAction),
 }
-
-// ---------------------------------------------------------------------------
-// Tool parameter types
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ObserveParams {
@@ -124,10 +116,6 @@ pub struct SubscribeParams {
     pub text_match: Option<String>,
 }
 
-// ---------------------------------------------------------------------------
-// Origin pattern parsing
-// ---------------------------------------------------------------------------
-
 fn parse_origin_pattern(s: &str) -> OriginPattern {
     match s.split_once(':') {
         Some(("app", "*")) | None if s == "app" => OriginPattern::AnyApplication,
@@ -140,10 +128,6 @@ fn parse_origin_pattern(s: &str) -> OriginPattern {
         _ => OriginPattern::ApplicationNamed(s.to_string()),
     }
 }
-
-// ---------------------------------------------------------------------------
-// DaemonMcp
-// ---------------------------------------------------------------------------
 
 pub struct DaemonMcp {
     store: Arc<dyn StateModel>,
@@ -695,10 +679,6 @@ fn screenshot_path(target: &str, label: Option<&str>) -> std::path::PathBuf {
 fn error_json(msg: &str) -> String {
     serde_json::to_string(&serde_json::json!({ "error": msg })).unwrap_or_default()
 }
-
-// ---------------------------------------------------------------------------
-// ServerHandler -- wires tool_router into the MCP protocol
-// ---------------------------------------------------------------------------
 
 #[tool_handler]
 impl ServerHandler for DaemonMcp {

@@ -62,7 +62,7 @@ Logo and brand assets: `branding-kit/` -- PNG exports in `mark/` (marks only), `
 
 - **Storage**: rusqlite with WAL mode
 - **MCP SDK**: rmcp v1.2 (Anthropic official)
-- **CDP**: raw WebSocket + serde_json::Value (replaced chromiumoxide)
+- **CDP**: raw WebSocket + serde_json::Value (replaced chromiumoxide) — reattach algorithm: `50-projects/daemonai/reference/chrome-cdp-connection-algorithm.md`
 - **License signing**: Ed25519 keys in 1Password (`Havy` vault > `Daemon8 | License Signing Keys`)
 - **Research**: `.aimind/context/research-2026-03-23.md`
 

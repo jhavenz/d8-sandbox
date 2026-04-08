@@ -11,18 +11,10 @@ use daemon8_types::{
 
 use crate::{StateModel, StoreError};
 
-// ---------------------------------------------------------------------------
-// Internal state behind the Mutex
-// ---------------------------------------------------------------------------
-
 struct Inner {
     conn: Connection,
     connections: Vec<ConnectionInfo>,
 }
-
-// ---------------------------------------------------------------------------
-// SqliteStore
-// ---------------------------------------------------------------------------
 
 pub struct SqliteStore {
     inner: Mutex<Inner>,
@@ -40,7 +32,6 @@ impl SqliteStore {
     pub fn open(path: &Path) -> Result<Self, StoreError> {
         let conn = Connection::open(path)?;
 
-        // Performance pragmas
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
@@ -59,7 +50,6 @@ impl SqliteStore {
             conn.execute_batch("VACUUM;")?;
         }
 
-        // Schema
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS observations (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -86,10 +76,6 @@ impl SqliteStore {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Severity helpers
-// ---------------------------------------------------------------------------
-
 fn severity_from_str(s: &str) -> Severity {
     s.parse().unwrap_or(Severity::Trace)
 }
@@ -108,10 +94,6 @@ fn severities_gte(min: Severity) -> Vec<&'static str> {
         .map(|(name, _)| *name)
         .collect()
 }
-
-// ---------------------------------------------------------------------------
-// StateModel implementation
-// ---------------------------------------------------------------------------
 
 impl StateModel for SqliteStore {
     fn insert(&self, obs: Observation) -> Result<u64, StoreError> {
@@ -168,11 +150,9 @@ impl StateModel for SqliteStore {
             }
         };
 
-        // Build the WHERE clause dynamically
         let mut clauses: Vec<String> = Vec::new();
         let mut param_values: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
 
-        // severity_min: include rows whose severity is in the allowed set
         if let Some(min) = filter.severity_min {
             let allowed = severities_gte(min);
             let placeholders: Vec<String> = allowed
@@ -186,7 +166,6 @@ impl StateModel for SqliteStore {
             }
         }
 
-        // kinds: IN clause
         if let Some(ref kinds) = filter.kinds
             && !kinds.is_empty() {
                 let placeholders: Vec<String> = kinds
@@ -200,19 +179,16 @@ impl StateModel for SqliteStore {
                 }
             }
 
-        // since checkpoint: id > ?
         if let Some(ref cp) = filter.since {
             clauses.push(format!("id > ?{}", param_values.len() + 1));
             param_values.push(Box::new(cp.0 as i64));
         }
 
-        // text_match: data LIKE '%pattern%'
         if let Some(ref text) = filter.text_match {
             clauses.push(format!("data LIKE ?{}", param_values.len() + 1));
             param_values.push(Box::new(format!("%{text}%")));
         }
 
-        // origins: match against origin_json using LIKE patterns
         if let Some(ref origins) = filter.origins {
             let mut origin_clauses = Vec::new();
             for origin in origins {
@@ -418,10 +394,6 @@ impl StateModel for SqliteStore {
         Ok(())
     }
 }
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 struct RawRow {
     id: i64,

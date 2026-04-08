@@ -8,10 +8,6 @@ use owo_colors::OwoColorize;
 use reqwest_eventsource::{Event, EventSource};
 use tokio_stream::StreamExt;
 
-// ---------------------------------------------------------------------------
-// Arg structs (pub so main.rs can reference them in the Commands enum)
-// ---------------------------------------------------------------------------
-
 #[derive(clap::Args, Clone)]
 pub struct ClientArgs {
     #[arg(long, default_value = "9077")]
@@ -110,17 +106,9 @@ pub enum ChromeSubcommand {
     },
 }
 
-// ---------------------------------------------------------------------------
-// Base URL helper
-// ---------------------------------------------------------------------------
-
 fn base_url(port: u16) -> String {
     format!("http://localhost:{port}")
 }
-
-// ---------------------------------------------------------------------------
-// Error handling for HTTP requests
-// ---------------------------------------------------------------------------
 
 fn handle_reqwest_error(e: reqwest::Error, port: u16) -> anyhow::Error {
     if e.is_connect() {
@@ -141,10 +129,6 @@ async fn check_response(resp: reqwest::Response) -> Result<reqwest::Response> {
         anyhow::bail!("Server returned {status}: {body}");
     }
 }
-
-// ---------------------------------------------------------------------------
-// cmd_status
-// ---------------------------------------------------------------------------
 
 pub async fn cmd_status(args: ClientArgs) -> Result<()> {
     let url = format!("{}/api/summary", base_url(args.port));
@@ -189,15 +173,10 @@ pub async fn cmd_status(args: ClientArgs) -> Result<()> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// cmd_tail
-// ---------------------------------------------------------------------------
-
 pub async fn cmd_tail(args: TailArgs) -> Result<()> {
     let url = format!("{}/api/stream", base_url(args.client.port));
     let mut es = EventSource::get(&url);
 
-    // Parse filters once upfront
     let kind_filter: Option<Vec<String>> = args.kind.as_ref().map(|k| {
         k.split(',')
             .map(|s| s.trim().to_lowercase())
@@ -221,7 +200,6 @@ pub async fn cmd_tail(args: TailArgs) -> Result<()> {
                     Err(_) => continue,
                 };
 
-                // Apply client-side filters
                 if let Some(ref kinds) = kind_filter {
                     let tag = obs.kind.tag().to_string();
                     if !kinds.contains(&tag) {
@@ -273,10 +251,6 @@ pub async fn cmd_tail(args: TailArgs) -> Result<()> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// cmd_query
-// ---------------------------------------------------------------------------
-
 pub async fn cmd_query(args: QueryArgs) -> Result<()> {
     let mut params = Vec::new();
 
@@ -318,7 +292,6 @@ pub async fn cmd_query(args: QueryArgs) -> Result<()> {
         return Ok(());
     }
 
-    // Table output
     let mut table = Table::new();
     table.load_preset(UTF8_FULL_CONDENSED);
     table.set_content_arrangement(ContentArrangement::Dynamic);
@@ -352,10 +325,6 @@ pub async fn cmd_query(args: QueryArgs) -> Result<()> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// cmd_connections
-// ---------------------------------------------------------------------------
-
 pub async fn cmd_connections(args: ClientArgs) -> Result<()> {
     let url = format!("{}/api/connections", base_url(args.port));
     let resp = reqwest::get(&url)
@@ -372,7 +341,6 @@ pub async fn cmd_connections(args: ClientArgs) -> Result<()> {
         return Ok(());
     }
 
-    // Parse the connections wrapper
     #[derive(serde::Deserialize)]
     struct ConnectionsResponse {
         connections: Vec<ConnectionInfo>,
@@ -391,10 +359,6 @@ pub async fn cmd_connections(args: ClientArgs) -> Result<()> {
     print_connections_table(&data.connections);
     Ok(())
 }
-
-// ---------------------------------------------------------------------------
-// cmd_chrome -- browser action subcommands
-// ---------------------------------------------------------------------------
 
 pub async fn cmd_chrome(sub: ChromeSubcommand) -> Result<()> {
     match sub {
@@ -440,7 +404,6 @@ async fn cmd_chrome_tabs(args: ClientArgs) -> Result<()> {
         return Ok(());
     }
 
-    // Table output
     if let Some(tabs) = result.get("tabs").and_then(|v| v.as_array()) {
         let mut table = Table::new();
         table.load_preset(UTF8_FULL_CONDENSED);
@@ -524,10 +487,8 @@ async fn cmd_chrome_screenshot(
     let result: serde_json::Value = resp.json().await.context("failed to parse response")?;
 
     if let Some(temp_path) = result.get("path").and_then(|v| v.as_str()) {
-        // Copy from temp file to the requested output path
         std::fs::copy(temp_path, &output)
             .with_context(|| format!("failed to copy screenshot to {output}"))?;
-        // Clean up temp file
         let _ = std::fs::remove_file(temp_path);
 
         let size = result.get("size_bytes").and_then(|v| v.as_u64()).unwrap_or(0);
@@ -679,7 +640,6 @@ async fn cmd_chrome_dom(
     }
 
     if let Some(html) = result.get("html").and_then(|v| v.as_str()) {
-        // Truncate for terminal readability
         let display = truncate(html, 2000);
         println!("{display}");
     } else {
@@ -688,10 +648,6 @@ async fn cmd_chrome_dom(
 
     Ok(())
 }
-
-// ---------------------------------------------------------------------------
-// Shared formatting helpers
-// ---------------------------------------------------------------------------
 
 fn print_connections_table(connections: &[ConnectionInfo]) {
     let mut table = Table::new();

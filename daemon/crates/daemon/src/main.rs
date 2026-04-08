@@ -21,10 +21,6 @@ use daemon8_mcp::ChromeCommand;
 use daemon8_store::{SqliteStore, StateModel};
 use daemon8_types::Observation;
 
-// ---------------------------------------------------------------------------
-// CLI
-// ---------------------------------------------------------------------------
-
 #[derive(Parser)]
 #[command(name = "daemon8", about = "Runtime observation layer for AI coding agents")]
 struct Cli {
@@ -122,20 +118,12 @@ struct ServeArgs {
     log_level: Option<String>,
 }
 
-
-// ---------------------------------------------------------------------------
-// Entrypoint
-// ---------------------------------------------------------------------------
-
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
 
     let command = cli.command.unwrap_or(Commands::Serve(ServeArgs::default()));
 
-    // For the serve command, load full config so logging config is available.
-    // CLI args override config file values.
-    // For client commands, use stderr-only logging (no file).
     let _log_guard = match &command {
         Commands::Serve(args) => {
             let mut cfg = config::load(cli.config.as_deref()).unwrap_or_default();
@@ -196,10 +184,6 @@ async fn main() -> Result<()> {
         },
     }
 }
-
-// ---------------------------------------------------------------------------
-// Tracing setup
-// ---------------------------------------------------------------------------
 
 /// Guard that must be held for the lifetime of the process to ensure
 /// non-blocking file log writes are flushed on shutdown.
@@ -266,12 +250,7 @@ fn init_tracing(verbose: bool, logging: &config::LoggingConfig) -> LogGuard {
     LogGuard { _file_guard: file_guard }
 }
 
-// ---------------------------------------------------------------------------
-// cmd_serve -- main daemon startup
-// ---------------------------------------------------------------------------
-
 async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
-    // License check -- must pass before anything else starts
     let config_dir = config::config_dir();
     let license_guard = license::LicenseGuard::initialize(&config_dir).await
         .context("license validation failed")?;
@@ -289,7 +268,6 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         cfg.browser.endpoint = endpoint.clone();
     }
 
-    // Storage
     let db_path = config::resolve_db_path(&cfg.storage.path);
     if let Some(parent) = db_path.parent() {
         std::fs::create_dir_all(parent)
@@ -301,23 +279,15 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
             .with_context(|| format!("opening database: {}", db_path.display()))?,
     );
 
-    // Observation channel -- ingest handlers send, writer task receives
     let (obs_tx, obs_rx) = mpsc::unbounded_channel::<Observation>();
-
-    // Broadcast channel for real-time SSE streaming
     let (broadcast_tx, _broadcast_rx) = broadcast::channel::<String>(1000);
-
-    // Cancellation token drives graceful shutdown across all tasks
     let cancel = CancellationToken::new();
     let mut tasks = JoinSet::new();
 
-    // -- License periodic re-validation ----------------------------------------
     license_guard.start_periodic_check(&mut tasks, cancel.clone());
 
-    // -- Store writer task: drains the observation channel into sqlite --------
     spawn_store_writer(&mut tasks, obs_rx, store.clone(), broadcast_tx.clone(), cancel.clone());
 
-    // -- TTL cleanup task: prunes expired observations every 60s -------------
     let retention = config::parse_retention(&cfg.storage.retention)
         .context("invalid retention in config")?;
     let screenshot_retention = if cfg.storage.screenshot_retention == "0" {
@@ -328,12 +298,10 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     };
     spawn_ttl_cleanup(&mut tasks, store.clone(), retention, screenshot_retention, cancel.clone());
 
-    // -- Chrome CDP bridge ---------------------------------------------------
     // Channel for MCP -> chrome commands (connect/disconnect). Even when the
     // MCP crate is a stub, we keep the plumbing ready.
     let (chrome_cmd_tx, chrome_cmd_rx) = mpsc::unbounded_channel::<ChromeCommand>();
 
-    // Spawn the chrome command handler that listens for connect requests
     let browser_binary = if cfg.browser.path.is_empty() { None } else { Some(cfg.browser.path.clone()) };
     let chrome_state_rx = spawn_chrome_command_handler(
         &mut tasks,
@@ -351,7 +319,6 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         None
     };
 
-    // -- ADB device monitor ----------------------------------------------------
     let device_screenshot_fn: Option<daemon8_mcp::DeviceScreenshotFn> = if cfg.adb.enabled {
         let addr: std::net::SocketAddrV4 = cfg
             .adb
@@ -371,7 +338,6 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         None
     };
 
-    // -- UDP listener ---------------------------------------------------------
     if cfg.ingestion.udp.enabled {
         let bind = cfg.ingestion.udp.bind.clone();
         let max_packet = cfg.ingestion.udp.max_packet;
@@ -384,7 +350,6 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         });
     }
 
-    // -- Unix socket listener -------------------------------------------------
     #[cfg(unix)]
     if cfg.ingestion.unix.enabled {
         let path = config::resolve_unix_socket_path(&cfg.ingestion.unix.path);
@@ -397,11 +362,9 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         });
     }
 
-    // Subscription filter for channel push (shared across MCP sessions)
     let (sub_tx, _sub_rx) = tokio::sync::watch::channel::<Option<daemon8_types::Filter>>(None);
     let sub_tx = Arc::new(sub_tx);
 
-    // -- MCP stdio server ----------------------------------------------------
     // Only start MCP stdio when stdin is a real FIFO from an MCP client.
     // A plain "not a TTY" check is insufficient: launchd, nohup, and shell
     // backgrounding all attach /dev/null (a character device) to stdin.
@@ -446,7 +409,6 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         tracing::debug!("MCP stdio requested but stdin is not a pipe -- skipping (use via MCP client)");
     }
 
-    // -- MCP HTTP transport (multi-session) ------------------------------------
     let mcp_store = store.clone();
     let mcp_obs_tx = obs_tx.clone();
     let mcp_chrome_tx = chrome_cmd_tx.clone();
@@ -475,7 +437,6 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
             .with_cancellation_token(mcp_cancel),
     );
 
-    // -- HTTP server ---------------------------------------------------------
     let api_state = daemon8_api::ApiState {
         store: store.clone(),
         stream_tx: broadcast_tx.clone(),
@@ -505,7 +466,6 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         "daemon8 started"
     );
 
-    // Axum with graceful shutdown tied to the cancellation token
     let cancel_for_server = cancel.clone();
     tasks.spawn(async move {
         axum::serve(listener, app)
@@ -514,7 +474,6 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
             .unwrap_or_else(|e| tracing::error!("HTTP server error: {e}"));
     });
 
-    // -- Wait for shutdown signal --------------------------------------------
     tokio::select! {
         _ = tokio::signal::ctrl_c() => {
             tracing::info!("received ctrl-c, shutting down...");
@@ -532,17 +491,12 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     if shutdown_deadline.await.is_err() {
         tracing::warn!("shutdown timed out after 5s, aborting remaining tasks");
         tasks.abort_all();
-        // Drain the aborted tasks
         while tasks.join_next().await.is_some() {}
     }
 
     tracing::info!("daemon8 stopped");
     Ok(())
 }
-
-// ---------------------------------------------------------------------------
-// cmd_logs -- show or tail log files
-// ---------------------------------------------------------------------------
 
 fn cmd_logs(config_path: Option<String>, follow: bool) -> Result<()> {
     let cfg = config::load(config_path.as_deref()).unwrap_or_default();
@@ -552,7 +506,6 @@ fn cmd_logs(config_path: Option<String>, follow: bool) -> Result<()> {
         anyhow::bail!("log directory does not exist: {}", log_dir.display());
     }
 
-    // Find the most recent log file
     let mut logs: Vec<_> = std::fs::read_dir(&log_dir)?
         .filter_map(|e| e.ok())
         .filter(|e| {
@@ -571,7 +524,6 @@ fn cmd_logs(config_path: Option<String>, follow: bool) -> Result<()> {
         Some(path) => {
             println!("{}", path.display());
             if follow {
-                // Hand off to tail -f for live following
                 let status = std::process::Command::new("tail")
                     .args(["-f", "-n", "100"])
                     .arg(&path)
@@ -586,10 +538,6 @@ fn cmd_logs(config_path: Option<String>, follow: bool) -> Result<()> {
     }
     Ok(())
 }
-
-// ---------------------------------------------------------------------------
-// cmd_config -- print resolved configuration
-// ---------------------------------------------------------------------------
 
 fn cmd_config(config_path: Option<String>, json: bool) -> Result<()> {
     let cfg = config::load(config_path.as_deref())
@@ -690,10 +638,6 @@ fn cmd_config_set(config_path: Option<String>, key: &str, value: &str) -> Result
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// cmd_completions -- generate shell completion scripts
-// ---------------------------------------------------------------------------
-
 fn cmd_completions(shell: clap_complete::aot::Shell) -> Result<()> {
     use clap::CommandFactory;
     clap_complete::aot::generate(
@@ -704,10 +648,6 @@ fn cmd_completions(shell: clap_complete::aot::Shell) -> Result<()> {
     );
     Ok(())
 }
-
-// ---------------------------------------------------------------------------
-// Port binding with retry
-// ---------------------------------------------------------------------------
 
 async fn bind_with_retry(addr: &str, port: u16) -> Result<tokio::net::TcpListener> {
     const MAX_ATTEMPTS: u32 = 5;
@@ -752,10 +692,6 @@ fn find_port_holder(port: u16) -> Option<String> {
     let stdout = String::from_utf8_lossy(&output.stdout);
     stdout.lines().next().map(|s| s.trim().to_string())
 }
-
-// ---------------------------------------------------------------------------
-// Spawned tasks
-// ---------------------------------------------------------------------------
 
 /// Drain observations from the channel into the store, broadcasting each
 /// as JSON for SSE consumers.
@@ -1030,10 +966,6 @@ fn spawn_chrome_command_handler(
     state_rx
 }
 
-// ---------------------------------------------------------------------------
-// Channel push -- forward high-severity observations to Claude Code sessions
-// ---------------------------------------------------------------------------
-
 fn spawn_channel_push(
     peer: rmcp::service::Peer<rmcp::RoleServer>,
     mut rx: broadcast::Receiver<String>,
@@ -1105,10 +1037,6 @@ fn spawn_channel_push(
     });
 }
 
-// ---------------------------------------------------------------------------
-// Utility
-// ---------------------------------------------------------------------------
-
 /// Returns true only when stdin is a FIFO (named or anonymous pipe).
 ///
 /// This is the signal we use to decide whether to start MCP stdio. A real
@@ -1130,9 +1058,6 @@ fn stdin_is_real_pipe() -> bool {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Tests -- chrome command handler idempotency
-// ---------------------------------------------------------------------------
 //
 // These tests pin down the regression we hit twice: a Connect command
 // arriving while a previous connect task is in flight should NOT abort the

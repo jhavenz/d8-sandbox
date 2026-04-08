@@ -17,20 +17,12 @@ use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::StreamExt;
 use tracing::warn;
 
-// ---------------------------------------------------------------------------
-// Shared state
-// ---------------------------------------------------------------------------
-
 #[derive(Clone)]
 pub struct ApiState {
     pub store: Arc<dyn StateModel>,
     pub stream_tx: tokio::sync::broadcast::Sender<String>,
     pub chrome_cmd_tx: tokio::sync::mpsc::UnboundedSender<ChromeCommand>,
 }
-
-// ---------------------------------------------------------------------------
-// Router constructor
-// ---------------------------------------------------------------------------
 
 pub fn api_router(state: ApiState) -> Router {
     Router::new()
@@ -42,10 +34,6 @@ pub fn api_router(state: ApiState) -> Router {
         .route("/api/browser/act", post(handle_chrome_act))
         .with_state(state)
 }
-
-// ---------------------------------------------------------------------------
-// Query params
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Deserialize)]
 pub struct ObserveQueryParams {
@@ -72,10 +60,7 @@ pub struct ActRequest {
     pub temporary: Option<bool>,
 }
 
-// ---------------------------------------------------------------------------
-// Origin pattern parsing -- mirrors the logic in daemon8-mcp
-// ---------------------------------------------------------------------------
-
+// Mirrors the equivalent in daemon8-mcp; keep in sync if the pattern syntax changes.
 fn parse_origin_pattern(s: &str) -> OriginPattern {
     match s.split_once(':') {
         Some(("app", "*")) | None if s == "app" => OriginPattern::AnyApplication,
@@ -88,24 +73,15 @@ fn parse_origin_pattern(s: &str) -> OriginPattern {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Error response helper
-// ---------------------------------------------------------------------------
-
 fn error_json(status: StatusCode, message: impl Into<String>) -> Response {
     let body = serde_json::json!({ "error": message.into() });
     (status, Json(body)).into_response()
 }
 
-// ---------------------------------------------------------------------------
-// GET /api/observe
-// ---------------------------------------------------------------------------
-
 async fn handle_observe(
     State(state): State<ApiState>,
     Query(params): Query<ObserveQueryParams>,
 ) -> Response {
-    // Parse comma-separated kind tags, skipping unrecognised values.
     let kinds = params.kinds.map(|raw| {
         raw.split(',')
             .filter_map(|s| {
@@ -121,7 +97,6 @@ async fn handle_observe(
             .collect::<Vec<_>>()
     });
 
-    // Parse severity threshold.
     let severity_min = params.severity_min.and_then(|raw| {
         match raw.trim().parse::<Severity>() {
             Ok(sev) => Some(sev),
@@ -132,7 +107,6 @@ async fn handle_observe(
         }
     });
 
-    // Parse comma-separated origin patterns.
     let origins = params.origins.map(|raw| {
         raw.split(',')
             .map(|s| parse_origin_pattern(s.trim()))
@@ -157,10 +131,6 @@ async fn handle_observe(
     }
 }
 
-// ---------------------------------------------------------------------------
-// GET /api/summary
-// ---------------------------------------------------------------------------
-
 async fn handle_summary(State(state): State<ApiState>) -> Response {
     match state.store.summary() {
         Ok(summary) => (StatusCode::OK, Json(summary)).into_response(),
@@ -170,10 +140,6 @@ async fn handle_summary(State(state): State<ApiState>) -> Response {
         ),
     }
 }
-
-// ---------------------------------------------------------------------------
-// GET /api/connections
-// ---------------------------------------------------------------------------
 
 async fn handle_connections(State(state): State<ApiState>) -> Response {
     match state.store.summary() {
@@ -187,10 +153,6 @@ async fn handle_connections(State(state): State<ApiState>) -> Response {
         ),
     }
 }
-
-// ---------------------------------------------------------------------------
-// POST /api/connect
-// ---------------------------------------------------------------------------
 
 async fn handle_connect(
     State(state): State<ApiState>,
@@ -214,10 +176,6 @@ async fn handle_connect(
     }
 }
 
-// ---------------------------------------------------------------------------
-// GET /api/stream  (SSE)
-// ---------------------------------------------------------------------------
-
 async fn handle_stream(
     State(state): State<ApiState>,
 ) -> Sse<impl futures::Stream<Item = Result<Event, Infallible>>> {
@@ -227,10 +185,6 @@ async fn handle_stream(
         .map(|data| Ok(Event::default().data(data)));
     Sse::new(stream).keep_alive(KeepAlive::default())
 }
-
-// ---------------------------------------------------------------------------
-// POST /api/chrome/act
-// ---------------------------------------------------------------------------
 
 async fn handle_chrome_act(
     State(state): State<ApiState>,
@@ -307,7 +261,6 @@ async fn handle_chrome_act(
                 }
                 Ok(reply) => match reply {
                     Ok(Ok(bytes)) => {
-                        // Save to temp file and return the path
                         let tmp = std::env::temp_dir().join(format!(
                             "daemon8-screenshot-{}.png",
                             std::time::SystemTime::now()

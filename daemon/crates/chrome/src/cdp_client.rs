@@ -12,10 +12,6 @@ use tokio_util::sync::CancellationToken;
 
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(10);
 
-// ---------------------------------------------------------------------------
-// Public types
-// ---------------------------------------------------------------------------
-
 #[derive(Debug, Clone)]
 pub(crate) struct CdpEvent {
     pub method: String,
@@ -29,10 +25,6 @@ pub(crate) struct TargetInfo {
     pub target_type: String,
     pub url: String,
 }
-
-// ---------------------------------------------------------------------------
-// Discovery -- HTTP calls to Chrome's JSON API
-// ---------------------------------------------------------------------------
 
 pub(crate) async fn discover_ws_url(endpoint: &str) -> Result<String> {
     let url = format!("{}/json/version", endpoint.trim_end_matches('/'));
@@ -69,10 +61,6 @@ pub(crate) async fn list_targets(endpoint: &str) -> Result<Vec<TargetInfo>> {
         })
         .collect())
 }
-
-// ---------------------------------------------------------------------------
-// CDP Client
-// ---------------------------------------------------------------------------
 
 type PendingMap = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value>>>>>;
 type WsSink = Arc<Mutex<futures::stream::SplitSink<
@@ -266,10 +254,6 @@ impl CdpClient {
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {

@@ -26,8 +26,6 @@ use tokio_util::sync::CancellationToken;
 pub use connection::{ConnectionState, ConnectionStatus};
 use cdp_client::{CdpClient, CdpEvent};
 
-// -- Public types ------------------------------------------------------------
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TabInfo {
     pub id: String,
@@ -128,8 +126,6 @@ impl BrowserAction {
     }
 }
 
-// -- Internal types ----------------------------------------------------------
-
 struct SessionState {
     target_id: String,
     url: String,
@@ -146,8 +142,6 @@ struct PendingRequest {
     timestamp: f64,
     wall_clock: std::time::Instant,
 }
-
-// -- Public API --------------------------------------------------------------
 
 pub async fn connect_and_monitor(
     endpoint: String,
@@ -235,8 +229,6 @@ async fn wait_or_cancel(duration: Duration, cancel: &CancellationToken) {
         () = cancel.cancelled() => {}
     }
 }
-
-// -- Monitor loop ------------------------------------------------------------
 
 async fn monitor_browser(
     client: Arc<CdpClient>,
@@ -386,8 +378,6 @@ async fn monitor_browser(
     }
 }
 
-// -- Target discovery --------------------------------------------------------
-
 async fn discover_and_attach(
     client: &Arc<CdpClient>,
     endpoint: &str,
@@ -496,8 +486,6 @@ async fn scan_for_new_targets(
         }
     }
 }
-
-// -- CDP event dispatch ------------------------------------------------------
 
 async fn handle_cdp_event(
     event: &CdpEvent,
@@ -839,8 +827,6 @@ fn sweep_pending(pending: &mut HashMap<(String, String), PendingRequest>) {
     pending.retain(|_, v| v.timestamp > cutoff);
 }
 
-// -- Action dispatch ---------------------------------------------------------
-
 async fn execute_action(
     action: BrowserAction,
     client: &Arc<CdpClient>,
@@ -957,8 +943,6 @@ fn resolve_session<'a>(
         .map(|s| s.as_str())
         .ok_or_else(|| anyhow::anyhow!("No browser tabs open. Navigate to a page or the daemon will discover tabs automatically."))
 }
-
-// -- Chromium browser discovery -----------------------------------------------
 
 const CHROMIUM_BROWSERS: &[(&str, &[&str])] = &[
     #[cfg(target_os = "macos")]

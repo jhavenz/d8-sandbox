@@ -128,38 +128,31 @@ export function EventStreamVisualization() {
     tl.set('.efv-db-dot', { opacity: 0 }, 0);
     dotIdx = 0;
 
-    // Cycle events: green = observe, blue = query, amber = command.
-    // t=0.0  My App event → Daemon → DB
     trip(P[0], PD.myapp_d,   GREEN, 4, 0.0,  0.72, tl);
     daemonPulse('.efv-ring-a', 0.72, GREEN, tl);
     trip(P[1], PD.daemon_db, GREEN, 3, 0.72, 0.38, tl);
     dbGlow(1.10, GREEN, tl);  dbDot(1.10, tl);
 
-    // t=0.8  Chrome event → Daemon → DB
     trip(P[2], PD.chrome_d,  GREEN, 4, 0.8,  0.72, tl);
     daemonPulse('.efv-ring-b', 1.52, GREEN, tl);
     trip(P[3], PD.daemon_db, GREEN, 3, 1.52, 0.38, tl);
     dbGlow(1.90, GREEN, tl);  dbDot(1.90, tl);
 
-    // t=1.5  Android event → Daemon → DB
     trip(P[4], PD.android_d, GREEN, 4, 1.5,  0.82, tl);
     daemonPulse('.efv-ring-a', 2.32, GREEN, tl);
     trip(P[5], PD.daemon_db, GREEN, 3, 2.32, 0.38, tl);
     dbGlow(2.70, GREEN, tl);  dbDot(2.70, tl);
 
-    // t=2.5  Claude query → DB → response
     agentPulse('claude', 2.5, tl);
     trip(P[6], PD.claude_db, BLUE,       3.5, 2.5,  0.9,  tl);
     dbGlow(3.40, BLUE, tl);
     trip(P[7], PD.db_claude, LIGHT_BLUE, 3.5, 3.40, 0.82, tl);
 
-    // t=3.0  Fire TV event → Daemon → DB
     trip(P[8], PD.firetv_d,  GREEN, 4, 3.0,  0.92, tl);
     daemonPulse('.efv-ring-b', 3.92, GREEN, tl);
     trip(P[9], PD.daemon_db, GREEN, 3, 3.92, 0.38, tl);
     dbGlow(4.30, GREEN, tl);  dbDot(4.30, tl);
 
-    // t=4.5  Cursor command → Daemon → Chrome  (Chrome fires response event)
     trip(P[10], PD.cursor_d_cmd, AMBER, 3.5, 4.5,  0.65, tl);
     daemonPulse('.efv-ring-amber', 5.15, AMBER, tl);
     trip(P[11], PD.d_chrome,     AMBER, 3.5, 5.15, 0.62, tl);
@@ -169,25 +162,21 @@ export function EventStreamVisualization() {
     trip(P[13], PD.daemon_db,    GREEN, 3,   6.72, 0.38, tl);
     dbGlow(7.10, GREEN, tl);  dbDot(7.10, tl);
 
-    // t=5.5  My App event #2 → Daemon → DB
     trip(P[14], PD.myapp_d,   GREEN, 4, 5.5,  0.72, tl);
     daemonPulse('.efv-ring-b', 6.22, GREEN, tl);
     trip(P[15], PD.daemon_db, GREEN, 3, 6.22, 0.38, tl);
     dbGlow(6.60, GREEN, tl);  dbDot(6.60, tl);
 
-    // t=6.5  Cursor query → DB → response
     agentPulse('cursor', 6.5, tl);
     trip(P[16], PD.cursor_db, BLUE,       3.5, 6.5,  0.9,  tl);
     dbGlow(7.40, BLUE, tl);
     trip(P[17], PD.db_cursor, LIGHT_BLUE, 3.5, 7.40, 0.82, tl);
 
-    // t=7.2  Android event #2 → Daemon → DB
     trip(P[18], PD.android_d, GREEN, 4, 7.2,  0.82, tl);
     daemonPulse('.efv-ring-a', 8.02, GREEN, tl);
     trip(P[19], PD.daemon_db, GREEN, 3, 8.02, 0.38, tl);
     dbGlow(8.40, GREEN, tl);  dbDot(8.40, tl);
 
-    // t=8.5  Claude command → Daemon → My App  (My App fires response event)
     trip(P[20], PD.claude_d_cmd, AMBER, 3.5, 8.5,  0.65, tl);
     daemonPulse('.efv-ring-amber', 9.15, AMBER, tl);
     trip(P[21], PD.d_myapp,      AMBER, 3.5, 9.15, 0.68, tl);
@@ -197,19 +186,16 @@ export function EventStreamVisualization() {
     trip(P[23], PD.daemon_db,    GREEN, 3,   10.82, 0.38, tl);
     dbGlow(11.20, GREEN, tl);  dbDot(11.20, tl);
 
-    // t=9.5  Chrome event #2 → Daemon → DB
     trip(P[24], PD.chrome_d,   GREEN, 4, 9.5,  0.72, tl);
     daemonPulse('.efv-ring-c', 10.22, GREEN, tl);
     trip(P[25], PD.daemon_db, GREEN, 3, 10.22, 0.38, tl);
     dbGlow(10.60, GREEN, tl);  dbDot(10.60, tl);
 
-    // t=10.5  Fire TV event #2 → Daemon → DB
     trip(P[26], PD.firetv_d,  GREEN, 4, 10.5,  0.92, tl);
     daemonPulse('.efv-ring-a', 11.42, GREEN, tl);
     trip(P[27], PD.daemon_db, GREEN, 3, 11.42, 0.38, tl);
     dbGlow(11.80, GREEN, tl);  dbDot(11.80, tl);
 
-    // t=11.5  Claude query #2 → DB → response
     agentPulse('claude', 11.5, tl);
     trip(P[28], PD.claude_db, BLUE,       3.5, 11.5,  0.9,  tl);
     dbGlow(12.40, BLUE, tl);

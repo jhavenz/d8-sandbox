@@ -9,10 +9,6 @@ use daemon8_types::{
 
 use crate::{StateModel, StoreError};
 
-// ---------------------------------------------------------------------------
-// MemoryStore -- in-memory implementation for tests
-// ---------------------------------------------------------------------------
-
 struct Inner {
     observations: Vec<Observation>,
     connections: Vec<ConnectionInfo>,
@@ -199,10 +195,6 @@ impl StateModel for MemoryStore {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 fn build_slice_summary(observations: &[Observation]) -> SliceSummary {
     let mut counts_by_kind: HashMap<String, usize> = HashMap::new();
     let mut counts_by_severity: HashMap<String, usize> = HashMap::new();
@@ -222,10 +214,6 @@ fn build_slice_summary(observations: &[Observation]) -> SliceSummary {
         counts_by_severity,
     }
 }
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {

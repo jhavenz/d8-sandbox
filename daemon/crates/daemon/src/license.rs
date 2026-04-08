@@ -60,10 +60,6 @@ struct LicensePayload {
     server_time: Option<String>,
 }
 
-// ---------------------------------------------------------------------------
-// Quick local license check -- called by every CLI command (no network)
-// ---------------------------------------------------------------------------
-
 #[cfg(feature = "dev")]
 pub fn quick_check() -> Result<()> {
     Ok(())
@@ -95,10 +91,6 @@ pub fn quick_check() -> Result<()> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// LicenseGuard -- owns the license state and periodic check
-// ---------------------------------------------------------------------------
-
 pub struct LicenseGuard {
     state_tx: Arc<watch::Sender<LicenseInfo>>,
     config_dir: PathBuf,
@@ -127,10 +119,6 @@ fn info_from_payload(payload: &LicensePayload) -> LicenseInfo {
         },
     }
 }
-
-// ---------------------------------------------------------------------------
-// Public API
-// ---------------------------------------------------------------------------
 
 #[cfg(feature = "dev")]
 impl LicenseGuard {
@@ -166,7 +154,6 @@ impl LicenseGuard {
                 verify_and_decode(&token, &license_public_key())?
             }
             Err(e) => {
-                // Network failure or server error -- try cached token
                 if let Some(payload) = load_cached_token(&cache_path)? {
                     tracing::warn!("online validation failed ({e}), using cached token");
                     payload
@@ -238,7 +225,6 @@ impl LicenseGuard {
                                     return;
                                 }
 
-                                // Network failure -- check if cached token is still within valid_until window
                                 tracing::warn!("periodic license check failed: {e}");
 
                                 if clock_skew_flag.load(Ordering::Relaxed) {
@@ -266,10 +252,6 @@ impl LicenseGuard {
         });
     }
 }
-
-// ---------------------------------------------------------------------------
-// Key input (interactive + env var + config)
-// ---------------------------------------------------------------------------
 
 #[cfg(not(feature = "dev"))]
 fn obtain_license_key(config_dir: &Path) -> Result<String> {
@@ -306,10 +288,6 @@ fn obtain_license_key(config_dir: &Path) -> Result<String> {
          or run interactively. Purchase at https://daemon8.ai"
     );
 }
-
-// ---------------------------------------------------------------------------
-// Online validation (async)
-// ---------------------------------------------------------------------------
 
 #[cfg(not(feature = "dev"))]
 async fn validate_online(key: &str) -> Result<String> {
@@ -359,10 +337,6 @@ fn is_hard_reject(e: &anyhow::Error) -> bool {
     msg.contains("[402]") || msg.contains("[403]")
 }
 
-// ---------------------------------------------------------------------------
-// Cached token loading
-// ---------------------------------------------------------------------------
-
 #[cfg(not(feature = "dev"))]
 fn load_cached_token(cache_path: &Path) -> Result<Option<LicensePayload>> {
     if !cache_path.exists() {
@@ -373,10 +347,6 @@ fn load_cached_token(cache_path: &Path) -> Result<Option<LicensePayload>> {
     let payload = verify_and_decode(&token, &license_public_key())?;
     Ok(Some(payload))
 }
-
-// ---------------------------------------------------------------------------
-// Token verification
-// ---------------------------------------------------------------------------
 
 fn verify_and_decode(token: &str, public_key_bytes: &[u8; PUBLIC_KEY_LENGTH]) -> Result<LicensePayload> {
     let b64 = base64::engine::general_purpose::STANDARD;
@@ -419,10 +389,6 @@ fn verify_and_decode(token: &str, public_key_bytes: &[u8; PUBLIC_KEY_LENGTH]) ->
     Ok(payload)
 }
 
-// ---------------------------------------------------------------------------
-// Validation checks
-// ---------------------------------------------------------------------------
-
 fn check_machine(payload: &LicensePayload) -> Result<()> {
     let current = machine_id();
     if payload.machine != current {
@@ -450,7 +416,6 @@ fn check_valid_until(payload: &LicensePayload, clock_skew: bool) -> Result<()> {
         }
     }
 
-    // Also check the subscription expiry date
     let today = iso_today();
     if today > payload.expires {
         anyhow::bail!(
@@ -472,10 +437,6 @@ fn detect_clock_skew(payload: &LicensePayload) -> bool {
     let delta = (local_secs - server_secs).abs();
     delta > CLOCK_SKEW_THRESHOLD_SECS
 }
-
-// ---------------------------------------------------------------------------
-// Machine fingerprint
-// ---------------------------------------------------------------------------
 
 fn machine_id() -> String {
     let raw = platform_machine_id();
@@ -509,7 +470,6 @@ fn platform_machine_id() -> String {
         }
     }
 
-    // Fallback: hostname + username
     let host = std::process::Command::new("hostname")
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
@@ -519,10 +479,6 @@ fn platform_machine_id() -> String {
         .unwrap_or_else(|_| "unknown".to_string());
     format!("{host}:{user}")
 }
-
-// ---------------------------------------------------------------------------
-// Date/time helpers
-// ---------------------------------------------------------------------------
 
 fn iso_today() -> String {
     let now = std::time::SystemTime::now()
@@ -588,7 +544,6 @@ fn parse_iso_timestamp_secs(s: &str) -> i64 {
     let m: i64 = date_parts[1].parse().unwrap_or(0);
     let d: i64 = date_parts[2].parse().unwrap_or(0);
 
-    // Convert to epoch days using the inverse of epoch_days_to_ymd (civil_from_days)
     let (adj_y, adj_m) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
     let era = adj_y / 400;
     let yoe = adj_y - era * 400;
@@ -605,19 +560,11 @@ fn parse_iso_timestamp_secs(s: &str) -> i64 {
     epoch_days * 86400 + h * 3600 + min * 60 + sec
 }
 
-// ---------------------------------------------------------------------------
-// hex encoding (avoid adding hex crate just for this)
-// ---------------------------------------------------------------------------
-
 mod hex {
     pub fn encode(bytes: impl AsRef<[u8]>) -> String {
         bytes.as_ref().iter().map(|b| format!("{b:02x}")).collect()
     }
 }
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
@@ -811,10 +758,6 @@ mod tests {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Integration tests -- async tests with a mock license server
-// ---------------------------------------------------------------------------
-
 #[cfg(test)]
 #[cfg(not(feature = "dev"))]
 mod integration_tests {
@@ -826,8 +769,6 @@ mod integration_tests {
     use tokio::net::TcpListener;
     use tokio::task::JoinSet;
     use tokio_util::sync::CancellationToken;
-
-    // -- Mock response types ------------------------------------------------
 
     #[derive(Clone, Debug)]
     #[allow(dead_code)]
@@ -846,8 +787,6 @@ mod integration_tests {
         verifying_key: ed25519_dalek::VerifyingKey,
         responses: Arc<Mutex<VecDeque<MockResponse>>>,
     }
-
-    // -- Helpers -------------------------------------------------------------
 
     fn sign_token(signing_key: &SigningKey, payload: &serde_json::Value) -> String {
         let b64 = base64::engine::general_purpose::STANDARD;
@@ -959,10 +898,6 @@ mod integration_tests {
         }
     }
 
-    // =======================================================================
-    // 1. Happy path -- valid license, online validation succeeds
-    // =======================================================================
-
     #[tokio::test]
     async fn t01_happy_path_valid_license() {
         let (url, state) = start_license_server(vec![
@@ -984,10 +919,6 @@ mod integration_tests {
         assert!(info.days_remaining.unwrap() > 365);
     }
 
-    // =======================================================================
-    // 2. Expired subscription -- server returns 402
-    // =======================================================================
-
     #[tokio::test]
     async fn t02_expired_subscription_402() {
         let (url, state) = start_license_server(vec![
@@ -1004,10 +935,6 @@ mod integration_tests {
         let err = format!("{:#}", result.unwrap_err());
         assert!(err.contains("402"), "error should mention 402: {err}");
     }
-
-    // =======================================================================
-    // 3. Machine mismatch -- server returns valid token for wrong machine
-    // =======================================================================
 
     #[tokio::test]
     async fn t03_machine_mismatch() {
@@ -1054,10 +981,6 @@ mod integration_tests {
         );
     }
 
-    // =======================================================================
-    // 4. Invalid signature -- token signed with wrong key
-    // =======================================================================
-
     #[tokio::test]
     async fn t04_invalid_signature() {
         let wrong_signer = SigningKey::from_bytes(&[99u8; 32]);
@@ -1100,10 +1023,6 @@ mod integration_tests {
         );
     }
 
-    // =======================================================================
-    // 5. Network failure with valid cache -- falls back to cached token
-    // =======================================================================
-
     #[tokio::test]
     async fn t05_network_failure_with_cache() {
         // First: successfully validate to populate the cache
@@ -1134,10 +1053,6 @@ mod integration_tests {
         assert!(info.valid, "cached license should be valid");
     }
 
-    // =======================================================================
-    // 6. Network failure without cache -- hard fail
-    // =======================================================================
-
     #[tokio::test]
     async fn t06_network_failure_no_cache() {
         let verifying_key = SigningKey::from_bytes(&[42u8; 32]).verifying_key();
@@ -1155,10 +1070,6 @@ mod integration_tests {
             "error should mention no cache: {err}"
         );
     }
-
-    // =======================================================================
-    // 7. Clock skew detection -- server_time far in the past causes hard fail
-    // =======================================================================
 
     #[tokio::test]
     async fn t07_clock_skew_detected() {
@@ -1205,10 +1116,6 @@ mod integration_tests {
         );
     }
 
-    // =======================================================================
-    // 8. Expired valid_until window -- cached token past its grace period
-    // =======================================================================
-
     #[tokio::test]
     async fn t08_expired_valid_until() {
         // Populate cache with a token whose valid_until is in the past
@@ -1243,10 +1150,6 @@ mod integration_tests {
             "error should mention cache expiry: {err}"
         );
     }
-
-    // =======================================================================
-    // 9. Periodic check -- successful re-validation updates state
-    // =======================================================================
 
     #[tokio::test]
     async fn t09_periodic_revalidation_updates_state() {
@@ -1290,10 +1193,6 @@ mod integration_tests {
         while tasks.join_next().await.is_some() {}
     }
 
-    // =======================================================================
-    // 10. Periodic check -- 402 rejection kills daemon via cancel token
-    // =======================================================================
-
     #[tokio::test]
     async fn t10_periodic_hard_rejection_cancels() {
         let (url, state) = start_license_server(vec![
@@ -1329,10 +1228,6 @@ mod integration_tests {
 
         while tasks.join_next().await.is_some() {}
     }
-
-    // =======================================================================
-    // 11. Periodic check -- network failure with clock skew cancels
-    // =======================================================================
 
     #[tokio::test]
     async fn t11_periodic_network_fail_with_clock_skew_cancels() {
@@ -1384,10 +1279,6 @@ mod integration_tests {
 
         while tasks.join_next().await.is_some() {}
     }
-
-    // =======================================================================
-    // 12. No license key set -- initialization fails with clear message
-    // =======================================================================
 
     #[tokio::test]
     async fn t12_no_license_key() {

@@ -6,10 +6,6 @@ use rmcp::schemars;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-// ---------------------------------------------------------------------------
-// Severity
-// ---------------------------------------------------------------------------
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Severity {
@@ -60,10 +56,6 @@ impl std::str::FromStr for Severity {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Origin
-// ---------------------------------------------------------------------------
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "type")]
 pub enum Origin {
@@ -80,10 +72,7 @@ pub enum DevicePlatform {
     Vega,
 }
 
-// ---------------------------------------------------------------------------
-// ObservationKindTag -- enum discriminant without payload
-// ---------------------------------------------------------------------------
-
+/// Enum discriminant without payload — use for filtering/matching without carrying variant data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ObservationKindTag {
@@ -133,10 +122,6 @@ impl std::str::FromStr for ObservationKindTag {
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// ObservationKind -- carries the variant-specific payload
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "type")]
@@ -193,10 +178,6 @@ impl ObservationKind {
     }
 }
 
-// ---------------------------------------------------------------------------
-// SourceLocation
-// ---------------------------------------------------------------------------
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SourceLocation {
     pub file: String,
@@ -204,16 +185,9 @@ pub struct SourceLocation {
     pub function: Option<String>,
 }
 
-// ---------------------------------------------------------------------------
-// Checkpoint -- "I've seen everything up to this sequence number"
-// ---------------------------------------------------------------------------
-
+/// Monotonic sequence number. "I've seen everything up to this ID."
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 pub struct Checkpoint(pub u64);
-
-// ---------------------------------------------------------------------------
-// Observation -- the universal currency across all crate boundaries
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Observation {
@@ -253,10 +227,6 @@ impl Observation {
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// Filter -- agent queries state through this
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -325,10 +295,6 @@ impl OriginPattern {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Query results
-// ---------------------------------------------------------------------------
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SliceSummary {
     pub total: usize,
@@ -342,10 +308,6 @@ pub struct StateSlice {
     pub checkpoint: Checkpoint,
     pub summary: SliceSummary,
 }
-
-// ---------------------------------------------------------------------------
-// Runtime summary
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -379,10 +341,6 @@ pub struct RuntimeSummary {
     pub connections: Vec<ConnectionInfo>,
     pub health: HealthStatus,
 }
-
-// ---------------------------------------------------------------------------
-// License state (shared between daemon and MCP crates)
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone)]
 pub struct LicenseInfo {
