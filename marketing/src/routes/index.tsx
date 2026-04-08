@@ -242,12 +242,12 @@ function MultiAgentSection() {
       <ScrollReveal delay={0.1}>
         <div style={{ marginTop: '2.5rem' }}>
           <p className="da-video-hint">
-            <span className="da-video-hint__label">More advanced</span>
-            Watch 3 agents collaborate to build a pong game from scratch &mdash; skip to 2:00 to jump past the build-up.
+            <span className="da-video-hint__label">Zero to Playable</span>
+            Watch 3 agents collaborate to build Pong in the browser from scratch. Note: there&rsquo;s a buildup until the 2:00 mark, which is when the fun begins.
           </p>
           <DemoVideo
-            title="Multi-agent coordination via browser console"
-            description="VIDEO: Focused demo of 2 agents coordinating through the browser console. Split screen: Agent A (Claude) and Agent B (Cursor) terminals, with a browser window visible. Agent A writes a console.log message, Agent B reads it via daemon8 and responds. Show the back-and-forth conversation happening through console messages. Emphasize that this is a new communication primitive. 20-30 seconds. Landscape 16:9."
+            title="Three agents build Pong in the browser"
+            description="VIDEO: Three coding agents collaborate through Daemon8 to build a browser-based Pong game from scratch. The demo shows live coordination across agent sessions, shared observations, and the game taking shape in real time."
             src="/vids/daemon8-pong-demo"
             poster="/poster.svg"
           />

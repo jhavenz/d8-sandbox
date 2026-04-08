@@ -87,18 +87,9 @@ function DashboardPage() {
       <header className="da-dashboard-header">
         <div className="da-dashboard-header__inner">
           <a href="/" className="da-dashboard-header__brand">
-            <Daemon8Icon size={22} />
-            <span className="da-header__wordmark">DAEMON<span>8</span></span>
+            <img src="/wordmark.svg" alt="Daemon8" className="da-header__logo-img" />
           </a>
           <div className="da-dashboard-header__user">
-            {!passwordSet && (
-              <button
-                onClick={() => setShowPasswordModal(true)}
-                className="da-pw-indicator"
-              >
-                Set a password
-              </button>
-            )}
             <span className="da-dashboard-header__email">{session.email}</span>
             <button onClick={handleSignOut} className="da-dashboard-header__signout">
               Sign Out
@@ -131,9 +122,19 @@ function DashboardPage() {
           <div>
             <div className="da-section__label">License Management</div>
             <h1 className="da-section__heading" style={{ marginBottom: '0.25rem' }}>Your Licenses</h1>
-            <p className="da-hex-card__body">Manage device bindings and download the latest release.</p>
+            <p className="da-hex-card__body" style={{ marginBottom: 0 }}>Manage device bindings and download the latest release.</p>
           </div>
-          <AddLicenseButton apiBase={apiBase} emailVerified={session.email_verified} />
+          <div className="da-dashboard-top__actions" style={{ display: 'flex', gap: '1rem', alignItems: 'center', marginBottom: '0.5rem' }}>
+            {!passwordSet && (
+              <button
+                onClick={() => setShowPasswordModal(true)}
+                className="da-pw-indicator"
+              >
+                Set a password
+              </button>
+            )}
+            <AddLicenseButton apiBase={apiBase} emailVerified={session.email_verified} />
+          </div>
         </div>
 
         <div className="da-dashboard-stats">
@@ -338,7 +339,7 @@ function LicenseCard({ license, now, expiringCutoffMs, apiBase, emailVerified }:
             onClick={handleCheckout}
             disabled={checkingOut}
             className="da-btn da-btn--primary"
-            style={{ fontSize: '0.8125rem' }}
+            style={{ fontSize: '0.75rem', minHeight: '32px', padding: '0 1rem', marginBottom: '0.5rem' }}
           >
             {checkingOut ? 'Redirecting...' : 'Upgrade'}
           </button>
@@ -347,7 +348,12 @@ function LicenseCard({ license, now, expiringCutoffMs, apiBase, emailVerified }:
         {checkoutError && <div className="da-auth-error">{checkoutError}</div>}
 
         {!isTrial && license.stripe_subscription_id && (
-          <button onClick={handleManageSubscription} disabled={managing} className="da-btn da-btn--ghost" style={{ fontSize: '0.8125rem' }}>
+          <button
+            onClick={handleManageSubscription}
+            disabled={managing}
+            className="da-btn da-btn--ghost"
+            style={{ fontSize: '0.75rem', minHeight: '32px', padding: '0 1rem' }}
+          >
             {managing ? 'Redirecting...' : 'Manage Subscription'}
           </button>
         )}

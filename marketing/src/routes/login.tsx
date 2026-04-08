@@ -55,8 +55,7 @@ function LoginPage() {
     <div className="da-auth-shell">
       <div className="da-auth-wrap">
         <a href="/" className="da-auth-logo">
-          <Daemon8Icon size={40} />
-          <span className="da-auth-logo__wordmark">DAEMON<span>8</span></span>
+          <img src="/wordmark-login.png" alt="Daemon8" className="da-auth-logo__img" />
         </a>
 
         <div className="da-hex-card da-auth-card">

@@ -37,13 +37,6 @@ export const Route = createRootRoute({
       { rel: 'stylesheet', href: themeCss },
       { rel: 'stylesheet', href: daemon8Css },
     ],
-    scripts: [
-      {
-        src: 'https://cdn.usefathom.com/script.js',
-        'data-site': 'SRTWCJTE',
-        defer: true,
-      },
-    ],
   }),
   shellComponent: RootShell,
 })

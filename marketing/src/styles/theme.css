@@ -9,12 +9,12 @@
   --surface-2: #111828;
 
   --da-bg: #0D1117;
-  --da-blue: #58A6FF;
-  --da-blue-deep: #3B82CC;
-  --da-blue-glow: rgba(88, 166, 255, 0.08);
-  --da-green: #7EE787;
-  --da-green-deep: #56B85E;
-  --da-green-glow: rgba(126, 231, 135, 0.08);
+  --da-blue: #2f81f7;
+  --da-blue-deep: #1f6feb;
+  --da-blue-glow: transparent;
+  --da-green: #3fb950;
+  --da-green-deep: #238636;
+  --da-green-glow: transparent;
   --da-text: #E6EDF3;
   --da-muted: #8B949E;
 }
