@@ -1,12 +1,24 @@
 #!/usr/bin/env bash
 # Daemon8 backend dev launcher.
 #
-# Materializes a real .env from .env.template (which holds op:// references)
-# using `op inject`, then runs the normal Laravel dev process. This avoids the
-# `op run` masked-env path, which breaks `php artisan serve` worker env
-# inheritance. The generated .env is gitignored.
+# Materializes a real .env from .env.template in two steps:
+#   1. envsubst expands ${ENV_SUFFIX} so the op:// paths point at the
+#      right 1Password items for this environment (Dev or Prod).
+#      Only ENV_SUFFIX is substituted; other ${VAR} references (like
+#      ${APP_URL}) pass through untouched so Laravel's own dotenv
+#      parser handles them at boot time.
+#   2. op inject resolves the op:// references into plaintext secrets.
+#
+# The `op run` masked-env path was rejected earlier: it breaks
+# `php artisan serve` worker env inheritance. The generated .env is
+# gitignored.
 
 set -euo pipefail
+
+# ENV_SUFFIX defaults to "Dev" for local development. The production
+# deploy script sets this to "Prod" before invoking op inject.
+ENV_SUFFIX="${ENV_SUFFIX:-Dev}"
+export ENV_SUFFIX
 
 RED='\033[0;31m'
 YELLOW='\033[0;33m'
@@ -55,10 +67,23 @@ if [ ! -f "$CERT_PATH" ]; then
   exit 1
 fi
 
-# 5. Materialize .env from .env.template with secrets resolved via op inject.
-#    This writes plaintext secrets to disk, but .env is gitignored.
-ok "Resolving secrets from 1Password into .env..."
-op inject -i "$TEMPLATE" -o "$ENV_FILE" --force
+# 5. Verify envsubst is available (part of GNU gettext; brew install gettext if missing)
+if ! command -v envsubst >/dev/null 2>&1; then
+  err "envsubst is not installed."
+  err "Install with: brew install gettext && brew link --force gettext"
+  exit 1
+fi
+
+# 6. Materialize .env from .env.template:
+#    Step 1: envsubst expands ${ENV_SUFFIX} only, leaving ${APP_URL}
+#            and other Laravel-consumed vars untouched.
+#    Step 2: op inject resolves op:// references into plaintext secrets.
+#    The intermediate file is cleaned up on exit.
+ok "Resolving ENV_SUFFIX=${ENV_SUFFIX} and injecting secrets from 1Password..."
+TMP_TEMPLATE="$(mktemp -t daemon8-env.XXXXXX)"
+trap 'rm -f "$TMP_TEMPLATE"' EXIT
+envsubst '$ENV_SUFFIX' < "$TEMPLATE" > "$TMP_TEMPLATE"
+op inject -i "$TMP_TEMPLATE" -o "$ENV_FILE" --force
 
 ok "Prerequisites verified. Launching backend..."
 cd "$BACKEND_DIR"
