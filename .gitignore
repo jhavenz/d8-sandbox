@@ -24,6 +24,7 @@ __pycache__/
 !/daemon/**
 !/sdks/**
 !/marketing/**
+!/backend/**
 !/LICENSE
 
 # Re-ignore markdown everywhere (overrides directory negations above)
@@ -31,6 +32,7 @@ __pycache__/
 
 # Explicitly allowed markdown files
 !/CLAUDE.md
+!/backend/CLAUDE.md
 !/daemon/README.md
 !/daemon/DEPLOY.md
 !/sdks/dotnet/README.md
