@@ -1,6 +1,7 @@
 {
   "name": "@daemon8/marketing",
   "private": true,
+  "license": "Proprietary",
   "type": "module",
   "imports": {
     "#/*": "./src/*"
