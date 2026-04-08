@@ -15,7 +15,6 @@ use tokio_util::sync::CancellationToken;
 use daemon8_types::LicenseInfo;
 
 const CLOCK_SKEW_THRESHOLD_SECS: i64 = 300; // 5 minutes
-#[allow(dead_code)]
 const EXPECTED_KEY_V: u32 = 1;
 
 pub(crate) fn license_server_url() -> String {
@@ -408,6 +407,15 @@ fn verify_and_decode(token: &str, public_key_bytes: &[u8; PUBLIC_KEY_LENGTH]) ->
     let payload: LicensePayload =
         serde_json::from_slice(&payload_bytes).context("parsing license payload")?;
 
+    if payload.key_v != EXPECTED_KEY_V {
+        anyhow::bail!(
+            "License protocol mismatch (key V{} vs expected V{}). \
+             Please update your Daemon8 binary: https://daemon8.ai/dashboard",
+            payload.key_v,
+            EXPECTED_KEY_V
+        );
+    }
+
     Ok(payload)
 }
 
@@ -677,6 +685,18 @@ mod tests {
         let wrong_key = SigningKey::from_bytes(&[99u8; 32]);
         let result = verify_and_decode(&token, &wrong_key.verifying_key().to_bytes());
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_version_mismatch() {
+        let (signing, verifying) = test_keypair();
+        let mut payload = valid_payload();
+        payload["key_v"] = serde_json::json!(0u32);
+        let token = sign_payload(&signing, &payload);
+        let result = verify_and_decode(&token, &verifying.to_bytes());
+        assert!(result.is_err());
+        let msg = result.unwrap_err().to_string();
+        assert!(msg.contains("protocol mismatch"), "unexpected error: {msg}");
     }
 
     #[test]
