@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isSafeVerifyPath } from './api'
 
-// SSRF defense: the verify-email flow reads `verify_path` from the
-// query string and fetches it server-side. Anything that isn't a
-// strict relative path to the verify-email endpoint must be rejected
-// before the fetch so the SSR process can't be coerced into hitting
-// arbitrary hosts (e.g. AWS/DO metadata services).
 describe('isSafeVerifyPath', () => {
   describe('accepts legitimate verify-email paths', () => {
     it('accepts the standard signed path', () => {

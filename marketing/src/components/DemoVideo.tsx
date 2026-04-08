@@ -3,11 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 interface DemoVideoProps {
   title: string;
   description: string;
-  /**
-   * Base path WITHOUT extension, e.g. `/vids/daemon8-basic-bug-demo`.
-   * Two files must exist at this base: `${src}.webm` and `${src}.mp4`.
-   * Generate them via `marketing/scripts/transcode-vids.sh`.
-   */
+  // Base path without extension. Both `${src}.webm` and `${src}.mp4` must exist.
   src?: string;
   poster?: string;
   aspectRatio?: string;
@@ -29,11 +25,6 @@ export function DemoVideo({
   width = 960,
   height = 540,
 }: DemoVideoProps) {
-  // Lazy-load the <video> element: don't render it (and thus don't let
-  // the browser fetch any metadata / poster / ranges) until the frame
-  // scrolls within ~200px of the viewport. Huge win vs. preload="none"
-  // because even metadata-only fetches round-trip for multiple MB with
-  // some CDNs.
   const frameRef = useRef<HTMLDivElement>(null);
   const [shouldLoad, setShouldLoad] = useState(false);
 
@@ -42,8 +33,6 @@ export function DemoVideo({
     const el = frameRef.current;
     if (!el) return;
 
-    // Short-circuit: if the element is already in (or near) the
-    // viewport on mount, load immediately and skip the observer.
     const rect = el.getBoundingClientRect();
     const alreadyInView =
       rect.top < window.innerHeight + 200 && rect.bottom > -200;
@@ -110,9 +99,7 @@ export function DemoVideo({
             disablePictureInPicture
             style={{ width: '100%', height: '100%', display: 'block' }}
           >
-            {/* WebM first for Chromium + Firefox (smaller files). */}
             <source src={`${src}.webm`} type="video/webm" />
-            {/* MP4 H.264 baseline fallback for Safari / iOS. */}
             <source src={`${src}.mp4`} type="video/mp4" />
           </video>
         ) : poster ? (

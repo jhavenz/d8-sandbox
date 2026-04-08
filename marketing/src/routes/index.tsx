@@ -106,10 +106,19 @@ function Hero({ isMac }: { isMac: boolean }) {
             <em className="da-hero__kicker">Agents need Daemon8.</em>
           </p>
           <p className="da-hero__sub">
-            A centralized stream from anywhere on your machine that any number
-            of agents can observe and respond to. Each response feeds back
-            into the stream &mdash; a recursive force multiplier with
-            compounding returns.
+            Daemon8 is a language- and framework-agnostic stream your
+            agents send to, observe, act on, or connect to directly. A
+            foundational layer of live context they&rsquo;ve been blind to
+            &mdash; until now.
+          </p>
+          <p className="da-hero__sub">
+            Debug a line of code and know exactly where the output landed.
+            See the browser&rsquo;s console or network errors with one MCP
+            call, react with another. Every terminal session &mdash;
+            regardless of provider &mdash; coordinates with every other.
+            Claude Code&rsquo;s channels hint at where this is going: live
+            message passing between agents. Daemon8 sits at the center of
+            it all.
           </p>
           <p className="da-hero__sub da-hero__sub--punchy">
             A Rust-powered, local-first, provider-agnostic, MCP server offering a foundational paradigm shift in how you approach agentic programming.

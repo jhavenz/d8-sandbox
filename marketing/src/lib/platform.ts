@@ -2,12 +2,7 @@ import { createContext, useContext } from 'react'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 
-/**
- * Server-side user-agent sniff for macOS. Runs in the root route loader
- * so every page has `isMac` available at SSR time. Bots (Googlebot,
- * Bingbot, etc.) are treated as Mac so they see the primary CTA and
- * download page, not the "Join Mailing List" fallback.
- */
+// Bots are treated as Mac so crawlers see the primary CTA, not the waitlist fallback.
 export const detectMac = createServerFn({ method: 'GET' }).handler(async () => {
   const request = getRequest()
   const ua = request?.headers.get('user-agent') ?? ''

@@ -95,16 +95,11 @@ class AuthController extends Controller
             return redirect(config('daemon8.site_url').'/login?error=email_required');
         }
 
-        // All three branches run inside a DB transaction so partial-failure
-        // states (user without provider, user without trial license, etc.)
-        // never persist. `$wasCreated` is flagged out of the transaction so
-        // we can dispatch the Registered event and call Auth::login AFTER
-        // the commit -- we never want the event listener's I/O (welcome
-        // email, analytics) running while we hold row locks.
+        // Post-commit side effects (Registered event, Auth::login) run after the
+        // transaction so listener I/O doesn't hold row locks.
         $wasCreated = false;
 
         $user = DB::transaction(function () use ($provider, $socialUser, $licenseService, &$wasCreated) {
-            // 1. Provider already linked -- just refresh profile fields.
             $existing = UserProvider::where('provider', $provider)
                 ->where('provider_id', $socialUser->getId())
                 ->lockForUpdate()
@@ -124,15 +119,12 @@ class AuthController extends Controller
                 return $user;
             }
 
-            // 2. User exists by email -- link the new provider.
             $user = User::where('email', $socialUser->getEmail())
                 ->lockForUpdate()
                 ->first();
 
             if ($user) {
-                // createOrFirst catches UniqueConstraintViolationException
-                // internally, so a racing parallel request for the same
-                // (provider, provider_id) pair doesn't 500 the loser.
+                // createOrFirst catches the race on (provider, provider_id).
                 UserProvider::createOrFirst(
                     ['provider' => $provider, 'provider_id' => $socialUser->getId()],
                     ['user_id' => $user->id],
@@ -150,14 +142,8 @@ class AuthController extends Controller
                 return $user;
             }
 
-            // 3. Brand new user -- create user, provider, and trial license
-            //    atomically. If ANY write fails, all three roll back.
-            //
-            // The inner DB::transaction opens a SAVEPOINT on Postgres so a
-            // unique-email race can be caught without poisoning the outer
-            // transaction. Without the savepoint, Postgres marks the whole
-            // transaction as "aborted" on the unique violation and every
-            // subsequent query fails with "current transaction is aborted".
+            // Inner transaction = SAVEPOINT on Postgres so a unique-email race
+            // can be caught without poisoning the outer transaction.
             try {
                 $user = DB::transaction(function () use ($socialUser) {
                     return User::create([
@@ -169,9 +155,7 @@ class AuthController extends Controller
                 });
                 $wasCreated = true;
             } catch (UniqueConstraintViolationException) {
-                // Savepoint rolled back; outer transaction is still valid.
-                // Recover onto the winning row under a lock so we don't
-                // re-race the parallel callback.
+                // Recover onto the winning row under a lock.
                 $user = User::where('email', $socialUser->getEmail())
                     ->lockForUpdate()
                     ->firstOrFail();
@@ -192,10 +176,7 @@ class AuthController extends Controller
             return $user;
         });
 
-        // Post-commit side effects: event dispatch for new users, then
-        // authenticate. Session::regenerate() is the load-bearing defense
-        // against OAuth session fixation -- every successful login path
-        // must call it.
+        // Session::regenerate() below is the OAuth session fixation defense.
         if ($wasCreated) {
             event(new Registered($user));
         }

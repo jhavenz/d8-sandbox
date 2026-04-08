@@ -12,19 +12,13 @@ use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
-    public function register(): void
-    {
-        //
-    }
+    public function register(): void {}
 
     public function boot(): void
     {
-        // Rate limiter for /api/validate, the daemon-facing license refresh.
-        // Legitimate daemons call this ~3x/day. Two layered limits:
-        //   - per-IP: 60/minute (broad abuse cap)
-        //   - per-key: 6/hour (primary defense -- caps damage from a single
-        //     compromised key regardless of attacker IP rotation)
-        // A request must pass BOTH limits; either tripping returns 429.
+        // Layered rate limit on /api/validate: per-IP 60/min (broad cap)
+        // AND per-key 6/hr (caps damage from a single compromised key
+        // regardless of attacker IP rotation).
         RateLimiter::for('daemon-validate', function (Request $request) {
             $key = $request->input('key');
             $limits = [
@@ -41,11 +35,9 @@ class AppServiceProvider extends ServiceProvider
         VerifyEmail::createUrlUsing(function (object $notifiable) {
             $siteUrl = config('daemon8.site_url');
 
-            // Generate a full signed Laravel API URL, then extract ONLY the
-            // path + query to send to the frontend. The frontend prepends its
-            // own LARAVEL_API_URL config before fetching, so the user-facing
-            // query param cannot be used to redirect the SSR fetch to an
-            // arbitrary host (SSRF defense).
+            // SSRF defense: pass only the path+query to the frontend so a
+            // crafted verify_path param can't redirect the SSR fetch to an
+            // arbitrary host.
             $signedApiUrl = URL::temporarySignedRoute(
                 'verification.verify',
                 now()->addMinutes(60),

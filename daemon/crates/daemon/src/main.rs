@@ -402,9 +402,13 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     let sub_tx = Arc::new(sub_tx);
 
     // -- MCP stdio server ----------------------------------------------------
-    // Only start MCP stdio when stdin is actually piped from an MCP client.
-    // Running it on a TTY blocks shutdown because stdin never gets EOF.
-    let stdin_is_pipe = !atty_check();
+    // Only start MCP stdio when stdin is a real FIFO from an MCP client.
+    // A plain "not a TTY" check is insufficient: launchd, nohup, and shell
+    // backgrounding all attach /dev/null (a character device) to stdin.
+    // rmcp 1.3 happily initializes on /dev/null, then waiting() returns at
+    // EOF and the daemon cancels itself. FIFO detection is the one signal
+    // that distinguishes a real client pipe from /dev/null on every launcher.
+    let stdin_is_pipe = stdin_is_real_pipe();
     if stdin_is_pipe {
         use rmcp::ServiceExt;
 
@@ -439,7 +443,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
             }
         });
     } else if cfg.mcp.stdio {
-        tracing::debug!("MCP stdio requested but stdin is a TTY -- skipping (use via MCP client)");
+        tracing::debug!("MCP stdio requested but stdin is not a pipe -- skipping (use via MCP client)");
     }
 
     // -- MCP HTTP transport (multi-session) ------------------------------------
@@ -860,6 +864,95 @@ fn cleanup_screenshots(retention: Duration) {
     }
 }
 
+/// Decision the chrome command handler makes when receiving a Connect command.
+///
+/// Centralizes the idempotency logic so it can be unit tested without spinning up
+/// a real Chrome process. The handler calls `decide_connect_action` and then
+/// performs the corresponding side effects -- there is no duplicated logic.
+#[derive(Debug, PartialEq, Eq)]
+enum ConnectDecision {
+    /// No live task; spawn a fresh connector.
+    Spawn,
+    /// Live task exists for a different endpoint; abort it and spawn a new one.
+    AbortAndSpawn,
+    /// Already connecting/connected to the requested endpoint -- do nothing.
+    Ignore,
+}
+
+fn decide_connect_action(
+    task_alive: bool,
+    state: daemon8_chrome::ConnectionState,
+    same_endpoint: bool,
+) -> ConnectDecision {
+    use daemon8_chrome::ConnectionState;
+
+    if !task_alive {
+        return ConnectDecision::Spawn;
+    }
+    match state {
+        ConnectionState::Connecting | ConnectionState::Reconnecting => ConnectDecision::Ignore,
+        ConnectionState::Connected if same_endpoint => ConnectDecision::Ignore,
+        _ => ConnectDecision::AbortAndSpawn,
+    }
+}
+
+/// State the chrome command handler maintains across Connect commands.
+///
+/// Extracted so the connect-arm logic can be exercised by unit tests without
+/// requiring a real Chrome process. Production and tests both call
+/// `handle_connect`, which is the only place that decides whether to abort
+/// a previous task and which is the only place that mutates `current_endpoint`.
+struct ChromeHandlerState {
+    chrome_handle: Option<tokio::task::JoinHandle<()>>,
+    current_endpoint: Option<String>,
+}
+
+impl ChromeHandlerState {
+    fn new() -> Self {
+        Self {
+            chrome_handle: None,
+            current_endpoint: None,
+        }
+    }
+
+    /// Apply the idempotency decision for a Connect command and, if a new task
+    /// should be spawned, invoke `spawn` to produce its `JoinHandle`. Returns
+    /// `true` when a new task was spawned.
+    fn handle_connect<F>(
+        &mut self,
+        endpoint: &str,
+        state: daemon8_chrome::ConnectionState,
+        spawn: F,
+    ) -> bool
+    where
+        F: FnOnce() -> tokio::task::JoinHandle<()>,
+    {
+        let task_alive = self
+            .chrome_handle
+            .as_ref()
+            .is_some_and(|h| !h.is_finished());
+        let same_endpoint = self.current_endpoint.as_deref() == Some(endpoint);
+
+        match decide_connect_action(task_alive, state, same_endpoint) {
+            ConnectDecision::Ignore => false,
+            ConnectDecision::AbortAndSpawn => {
+                if let Some(handle) = self.chrome_handle.take() {
+                    handle.abort();
+                }
+                self.current_endpoint = Some(endpoint.to_string());
+                self.chrome_handle = Some(spawn());
+                true
+            }
+            ConnectDecision::Spawn => {
+                self.chrome_handle = None;
+                self.current_endpoint = Some(endpoint.to_string());
+                self.chrome_handle = Some(spawn());
+                true
+            }
+        }
+    }
+}
+
 /// Listen for ChromeCommand messages and spawn connect_and_monitor accordingly.
 /// Returns a watch::Receiver so MCP and other consumers can observe connection state.
 fn spawn_chrome_command_handler(
@@ -872,7 +965,7 @@ fn spawn_chrome_command_handler(
     let (status, state_rx) = daemon8_chrome::ConnectionStatus::new();
 
     tasks.spawn(async move {
-        let mut chrome_handle: Option<tokio::task::JoinHandle<()>> = None;
+        let mut handler = ChromeHandlerState::new();
         let mut action_tx: Option<mpsc::UnboundedSender<daemon8_chrome::BrowserAction>> = None;
 
         loop {
@@ -880,24 +973,35 @@ fn spawn_chrome_command_handler(
                 cmd = rx.recv() => {
                     match cmd {
                         Some(ChromeCommand::Connect { endpoint }) => {
-                            if let Some(handle) = chrome_handle.take() {
-                                handle.abort();
-                            }
-
                             let tx = obs_tx.clone();
                             let token = cancel.clone();
                             let (atx, action_rx) = mpsc::unbounded_channel();
-                            action_tx = Some(atx);
-
                             let task_status = status.clone();
                             let bp = browser_path.clone();
-                            chrome_handle = Some(tokio::spawn(async move {
-                                if let Err(e) = daemon8_chrome::connect_and_monitor(
-                                    endpoint, tx, action_rx, token, task_status, bp,
-                                ).await {
-                                    tracing::error!("chrome monitor exited with error: {e}");
-                                }
-                            }));
+                            let endpoint_for_task = endpoint.clone();
+
+                            let spawned = handler.handle_connect(&endpoint, status.current(), || {
+                                tokio::spawn(async move {
+                                    if let Err(e) = daemon8_chrome::connect_and_monitor(
+                                        endpoint_for_task, tx, action_rx, token, task_status, bp,
+                                    ).await {
+                                        tracing::error!("chrome monitor exited with error: {e}");
+                                    }
+                                })
+                            });
+
+                            if spawned {
+                                action_tx = Some(atx);
+                            } else {
+                                tracing::debug!(
+                                    endpoint = %endpoint,
+                                    state = ?status.current(),
+                                    "Connect ignored: handler already managing this endpoint"
+                                );
+                                // atx is dropped here; the unused action_rx was
+                                // already captured by the (unused) spawn closure.
+                                drop(atx);
+                            }
                         }
                         Some(ChromeCommand::Action(browser_action)) => {
                             if let Some(ref atx) = action_tx {
@@ -917,7 +1021,7 @@ fn spawn_chrome_command_handler(
             }
         }
 
-        if let Some(handle) = chrome_handle.take() {
+        if let Some(handle) = handler.chrome_handle.take() {
             handle.abort();
         }
         tracing::debug!("chrome command handler stopped");
@@ -1005,8 +1109,328 @@ fn spawn_channel_push(
 // Utility
 // ---------------------------------------------------------------------------
 
-/// Check if stdin is a TTY (returns true if it IS a tty, false if piped).
-fn atty_check() -> bool {
-    use std::io::IsTerminal;
-    std::io::stdin().is_terminal()
+/// Returns true only when stdin is a FIFO (named or anonymous pipe).
+///
+/// This is the signal we use to decide whether to start MCP stdio. A real
+/// MCP client connects stdin as an anonymous pipe; launchd, nohup, and
+/// `&`-backgrounded shells attach /dev/null (a character device) instead.
+/// Checking S_IFMT against S_IFIFO cleanly separates the two regardless of
+/// how the daemon was launched.
+fn stdin_is_real_pipe() -> bool {
+    use std::os::fd::AsRawFd;
+    let fd = std::io::stdin().as_raw_fd();
+    // SAFETY: fstat on a valid fd (stdin is always open) with a zeroed
+    // stat buffer is sound. We only read st_mode from the result on success.
+    unsafe {
+        let mut st: libc::stat = std::mem::zeroed();
+        if libc::fstat(fd, &mut st) != 0 {
+            return false;
+        }
+        (st.st_mode & libc::S_IFMT) == libc::S_IFIFO
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Tests -- chrome command handler idempotency
+// ---------------------------------------------------------------------------
+//
+// These tests pin down the regression we hit twice: a Connect command
+// arriving while a previous connect task is in flight should NOT abort the
+// running task and start a new one. The handler must be idempotent on the
+// (endpoint, state) tuple. We test the real production state machine
+// (`ChromeHandlerState::handle_connect`) by passing controllable spawn
+// closures, so the test exercises the same code path that runs in production.
+
+#[cfg(test)]
+mod chrome_handler_tests {
+    use super::*;
+    use daemon8_chrome::ConnectionState;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio_util::sync::CancellationToken;
+
+    /// Spawn a tokio task that lives until `token` is cancelled. The returned
+    /// `JoinHandle` reports `is_finished() == true` only after cancellation.
+    fn spawn_controlled(token: CancellationToken) -> tokio::task::JoinHandle<()> {
+        tokio::spawn(async move {
+            token.cancelled().await;
+        })
+    }
+
+    /// Build a spawn closure that increments `counter` and returns a
+    /// JoinHandle controllable via the closed-over CancellationToken.
+    fn counting_spawner(
+        counter: Arc<AtomicUsize>,
+        token: CancellationToken,
+    ) -> impl FnOnce() -> tokio::task::JoinHandle<()> {
+        move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+            spawn_controlled(token)
+        }
+    }
+
+    #[tokio::test]
+    async fn connect_while_disconnected_spawns_task() {
+        let mut state = ChromeHandlerState::new();
+        let count = Arc::new(AtomicUsize::new(0));
+        let token = CancellationToken::new();
+
+        let spawned = state.handle_connect(
+            "ws://localhost:9222/devtools/browser/abc",
+            ConnectionState::Disconnected,
+            counting_spawner(count.clone(), token.clone()),
+        );
+
+        assert!(spawned, "Connect from Disconnected should spawn");
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            state.current_endpoint.as_deref(),
+            Some("ws://localhost:9222/devtools/browser/abc")
+        );
+        assert!(state.chrome_handle.is_some());
+
+        token.cancel();
+    }
+
+    #[tokio::test]
+    async fn connect_same_endpoint_while_connected_is_noop() {
+        let mut state = ChromeHandlerState::new();
+        let count = Arc::new(AtomicUsize::new(0));
+        let token = CancellationToken::new();
+        let endpoint = "ws://localhost:9222/devtools/browser/xyz";
+
+        // First connect to seed state.
+        state.handle_connect(
+            endpoint,
+            ConnectionState::Disconnected,
+            counting_spawner(count.clone(), token.clone()),
+        );
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+        let original_handle_id = state.chrome_handle.as_ref().map(|h| h.id());
+
+        // Second connect to the same endpoint while Connected -- must not
+        // spawn, must not abort the existing handle.
+        let spawned = state.handle_connect(
+            endpoint,
+            ConnectionState::Connected,
+            counting_spawner(count.clone(), CancellationToken::new()),
+        );
+
+        assert!(!spawned, "duplicate Connect must be ignored");
+        assert_eq!(count.load(Ordering::SeqCst), 1, "no new spawn");
+        assert_eq!(
+            state.chrome_handle.as_ref().map(|h| h.id()),
+            original_handle_id,
+            "existing handle must be preserved"
+        );
+        assert_eq!(state.current_endpoint.as_deref(), Some(endpoint));
+        assert!(
+            !state
+                .chrome_handle
+                .as_ref()
+                .expect("handle present")
+                .is_finished(),
+            "existing task must still be running"
+        );
+
+        token.cancel();
+    }
+
+    #[tokio::test]
+    async fn connect_different_endpoint_while_connected_aborts_and_respawns() {
+        let mut state = ChromeHandlerState::new();
+        let count = Arc::new(AtomicUsize::new(0));
+        let first_token = CancellationToken::new();
+
+        state.handle_connect(
+            "ws://localhost:9222/devtools/browser/aaa",
+            ConnectionState::Disconnected,
+            counting_spawner(count.clone(), first_token.clone()),
+        );
+        let first_handle_id = state.chrome_handle.as_ref().map(|h| h.id());
+
+        let second_token = CancellationToken::new();
+        let spawned = state.handle_connect(
+            "ws://localhost:9223/devtools/browser/bbb",
+            ConnectionState::Connected,
+            counting_spawner(count.clone(), second_token.clone()),
+        );
+
+        assert!(spawned, "different endpoint must respawn");
+        assert_eq!(count.load(Ordering::SeqCst), 2);
+        assert_ne!(
+            state.chrome_handle.as_ref().map(|h| h.id()),
+            first_handle_id,
+            "must hold the new handle"
+        );
+        assert_eq!(
+            state.current_endpoint.as_deref(),
+            Some("ws://localhost:9223/devtools/browser/bbb")
+        );
+
+        // Give the runtime a chance to observe the abort. We don't assert
+        // first_token.is_cancelled() because handle.abort() does not flip the
+        // CancellationToken -- it drops the task at the next await point.
+        // The handle-id swap above is the load-bearing assertion.
+        tokio::task::yield_now().await;
+        let _ = first_token; // explicitly unused
+
+        second_token.cancel();
+    }
+
+    #[tokio::test]
+    async fn connect_while_connecting_is_noop() {
+        let mut state = ChromeHandlerState::new();
+        let count = Arc::new(AtomicUsize::new(0));
+        let token = CancellationToken::new();
+        let endpoint = "ws://localhost:9222/devtools/browser/connecting";
+
+        state.handle_connect(
+            endpoint,
+            ConnectionState::Disconnected,
+            counting_spawner(count.clone(), token.clone()),
+        );
+        let original_handle_id = state.chrome_handle.as_ref().map(|h| h.id());
+
+        // Even with a DIFFERENT endpoint, Connecting state means a connect is
+        // in flight; the handler must wait, not start a parallel attempt.
+        let spawned = state.handle_connect(
+            "ws://localhost:9999/devtools/browser/different",
+            ConnectionState::Connecting,
+            counting_spawner(count.clone(), CancellationToken::new()),
+        );
+
+        assert!(!spawned, "Connect during Connecting must be ignored");
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            state.chrome_handle.as_ref().map(|h| h.id()),
+            original_handle_id
+        );
+        // Endpoint must NOT be updated, since we ignored the request.
+        assert_eq!(state.current_endpoint.as_deref(), Some(endpoint));
+
+        token.cancel();
+    }
+
+    #[tokio::test]
+    async fn connect_while_reconnecting_is_noop() {
+        let mut state = ChromeHandlerState::new();
+        let count = Arc::new(AtomicUsize::new(0));
+        let token = CancellationToken::new();
+        let endpoint = "ws://localhost:9222/devtools/browser/reconnecting";
+
+        state.handle_connect(
+            endpoint,
+            ConnectionState::Disconnected,
+            counting_spawner(count.clone(), token.clone()),
+        );
+        let original_handle_id = state.chrome_handle.as_ref().map(|h| h.id());
+
+        let spawned = state.handle_connect(
+            endpoint,
+            ConnectionState::Reconnecting,
+            counting_spawner(count.clone(), CancellationToken::new()),
+        );
+
+        assert!(!spawned, "Connect during Reconnecting must be ignored");
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            state.chrome_handle.as_ref().map(|h| h.id()),
+            original_handle_id
+        );
+
+        token.cancel();
+    }
+
+    #[tokio::test]
+    async fn connect_after_task_finished_respawns_cleanly() {
+        let mut state = ChromeHandlerState::new();
+        let count = Arc::new(AtomicUsize::new(0));
+        let first_token = CancellationToken::new();
+        let endpoint = "ws://localhost:9222/devtools/browser/finished";
+
+        state.handle_connect(
+            endpoint,
+            ConnectionState::Disconnected,
+            counting_spawner(count.clone(), first_token.clone()),
+        );
+
+        // Cancel the first task and wait for it to actually finish.
+        first_token.cancel();
+        if let Some(h) = state.chrome_handle.as_ref() {
+            // Spin until is_finished() flips. The task body just awaits the
+            // token, so this resolves on the next scheduler tick.
+            for _ in 0..100 {
+                if h.is_finished() {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+            assert!(h.is_finished(), "first task must have completed");
+        }
+
+        // Now Connect again. State will be Disconnected (the watch stays
+        // wherever it was; in production the connector updates it). Even if
+        // state were Connected, task_alive == false flips the decision to
+        // Spawn.
+        let second_token = CancellationToken::new();
+        let spawned = state.handle_connect(
+            endpoint,
+            ConnectionState::Connected, // would normally block, but task is finished
+            counting_spawner(count.clone(), second_token.clone()),
+        );
+
+        assert!(spawned, "finished task must allow respawn");
+        assert_eq!(count.load(Ordering::SeqCst), 2);
+        assert!(
+            !state
+                .chrome_handle
+                .as_ref()
+                .expect("handle present")
+                .is_finished(),
+            "new task must be running"
+        );
+        assert_eq!(state.current_endpoint.as_deref(), Some(endpoint));
+
+        second_token.cancel();
+    }
+
+    #[test]
+    fn decide_connect_action_truth_table() {
+        // No live task -> always Spawn.
+        assert_eq!(
+            decide_connect_action(false, ConnectionState::Disconnected, false),
+            ConnectDecision::Spawn
+        );
+        assert_eq!(
+            decide_connect_action(false, ConnectionState::Connected, true),
+            ConnectDecision::Spawn
+        );
+
+        // Live task + Connecting/Reconnecting -> always Ignore.
+        assert_eq!(
+            decide_connect_action(true, ConnectionState::Connecting, false),
+            ConnectDecision::Ignore
+        );
+        assert_eq!(
+            decide_connect_action(true, ConnectionState::Reconnecting, true),
+            ConnectDecision::Ignore
+        );
+
+        // Live task + Connected: same endpoint Ignore, different endpoint AbortAndSpawn.
+        assert_eq!(
+            decide_connect_action(true, ConnectionState::Connected, true),
+            ConnectDecision::Ignore
+        );
+        assert_eq!(
+            decide_connect_action(true, ConnectionState::Connected, false),
+            ConnectDecision::AbortAndSpawn
+        );
+
+        // Live task + Disconnected (rare; task running but state went stale).
+        assert_eq!(
+            decide_connect_action(true, ConnectionState::Disconnected, false),
+            ConnectDecision::AbortAndSpawn
+        );
+    }
 }

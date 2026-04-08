@@ -131,9 +131,6 @@ export const Route = createFileRoute('/install/$key')({
     handlers: {
       GET: async ({ params }) => {
         const { key } = params
-        // Format-only validation. A bogus key embedded in the install
-        // script will fail at daemon validate-time, so there's no need
-        // to round-trip to the backend just to catch typos here.
         if (!key || !key.startsWith('k_') || key.length > 30) {
           return new Response('invalid key', { status: 400, headers: { 'Content-Type': 'text/plain' } })
         }

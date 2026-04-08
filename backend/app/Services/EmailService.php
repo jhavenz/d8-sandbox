@@ -7,16 +7,8 @@ use App\Jobs\SendPurchaseConfirmationEmail;
 use App\Jobs\SendWaitlistConfirmationEmail;
 use Resend\Client;
 
-/**
- * Facade for the three transactional emails sent by the backend.
- *
- * The public `sendX()` methods dispatch queued jobs so callers never
- * block on Resend's HTTP latency. The `doSendX()` methods are called by
- * the job workers and perform the actual Resend API calls. doSend
- * methods intentionally re-raise exceptions so Laravel's retry
- * machinery ($tries + $backoff on each Job class) engages on transient
- * failures. Silently catching here would make retries meaningless.
- */
+// sendX() dispatches a queued job; doSendX() runs in the worker and re-raises
+// on failure so Laravel's retry machinery (tries + backoff on the Job class) engages.
 class EmailService
 {
     private Client $resend;
@@ -25,8 +17,6 @@ class EmailService
     {
         $this->resend = \Resend::client(config('services.resend.api_key'));
     }
-
-    // ---- Public dispatch surface (used by controllers + webhook handlers)
 
     public function sendPurchaseConfirmation(string $email): void
     {
@@ -42,9 +32,6 @@ class EmailService
     {
         SendWaitlistConfirmationEmail::dispatch($email, $confirmUrl);
     }
-
-    // ---- Worker-side methods (called from job handlers). Exceptions
-    //      propagate so that retry backoff applies on transient failures.
 
     public function doSendPurchaseConfirmation(string $email): void
     {

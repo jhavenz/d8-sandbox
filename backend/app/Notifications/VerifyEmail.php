@@ -6,14 +6,8 @@ use Illuminate\Auth\Notifications\VerifyEmail as FrameworkVerifyEmail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 
-/**
- * Queued version of Laravel's built-in VerifyEmail notification.
- *
- * The `createUrlUsing` and `toMailUsing` static callbacks registered in
- * AppServiceProvider::boot() still fire for this subclass via late
- * static binding, so the SSRF-safe verify_path link format and the
- * branded blade template both work unchanged.
- */
+// Queued subclass; the createUrlUsing/toMailUsing callbacks in
+// AppServiceProvider still fire via late static binding.
 class VerifyEmail extends FrameworkVerifyEmail implements ShouldQueue
 {
     use Queueable;

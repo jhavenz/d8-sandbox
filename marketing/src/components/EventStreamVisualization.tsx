@@ -1,11 +1,9 @@
 import { useRef } from 'react';
 import { gsap, useGSAP } from '#/lib/gsap';
 
-/* ─── Layout ─────────────────────────────────────────────── */
-
 const W = 900, H = 500;
-const DCX = 450, DCY = 220;          // daemon center
-const DB_CX = 450, DB_CY = 382;      // db cylinder center
+const DCX = 450, DCY = 220;
+const DB_CX = 450, DB_CY = 382;
 
 const SOURCES = [
   { id: 'myapp',   x: 85,  y: 90,  label: 'MY APP'  },
@@ -24,8 +22,6 @@ const BLUE       = '#58A6FF';
 const LIGHT_BLUE = '#a5d8ff';
 const AMBER      = '#F59E0B';
 
-/* ─── Hex helper ─────────────────────────────────────────── */
-
 function hexPts(cx: number, cy: number, r: number): string {
   const pts: string[] = [];
   for (let i = 0; i < 6; i++) {
@@ -35,44 +31,28 @@ function hexPts(cx: number, cy: number, r: number): string {
   return pts.join(' ');
 }
 
-// Daemon hex (pointy-top, r=50, center 450,220):
-//   top (450,170), top-right (493,195), bottom-right (493,245),
-//   bottom (450,270), bottom-left (407,245), top-left (407,195)
-
-/* ─── Path data ──────────────────────────────────────────── */
-// Every path string represents one particle route.
-// Endpoints are snapped to hex edges, db ellipse edges, agent circle edges.
-
 const PD = {
-  // Source → Daemon (arrive at left hex edge ~407,195–245)
   myapp_d:    'M 85,90  C 240,90  360,190 407,200',
   chrome_d:   'M 85,190 C 240,190 360,210 407,215',
   android_d:  'M 85,290 C 240,290 360,228 407,228',
   firetv_d:   'M 85,390 C 240,390 360,244 407,242',
 
-  // Daemon → DB (straight down: bottom of hex to top of cylinder)
   daemon_db:  'M 450,270 L 450,355',
 
-  // Agent → DB (query arc, arrive at db right edge ~494,362–390)
   claude_db:  'M 820,165 C 720,250 620,370 494,372',
   cursor_db:  'M 820,295 C 720,350 620,405 494,390',
 
-  // DB → Agent (response, depart from db right edge)
   db_claude:  'M 494,360 C 620,325 720,200 820,155',
   db_cursor:  'M 494,378 C 620,420 720,315 820,285',
 
-  // Agent → Daemon (command, arrive at right hex edge ~493,195–245)
   claude_d_cmd: 'M 820,155 C 730,145 580,185 493,200',
   cursor_d_cmd: 'M 820,295 C 730,275 580,240 493,238',
 
-  // Daemon → Source (command execute, depart from left hex edge)
   d_myapp:   'M 407,200 C 360,190 240,90  85,90',
   d_chrome:  'M 407,215 C 360,210 240,190 85,190',
   d_android: 'M 407,228 C 360,228 240,290 85,290',
   d_firetv:  'M 407,242 C 360,244 240,390 85,390',
 } as const;
-
-/* ─── Component ──────────────────────────────────────────── */
 
 export function EventStreamVisualization() {
   const ref = useRef<SVGSVGElement>(null);
@@ -80,16 +60,10 @@ export function EventStreamVisualization() {
   useGSAP(() => {
     const svg = ref.current!;
 
-    // Particle pool — 30 pre-created circles, each assigned one trip per loop.
     const P = gsap.utils.toArray<SVGCircleElement>('.efv-p', svg);
-
-    // Accumulation dots — 6 inside DB body.
     const dots = gsap.utils.toArray<SVGCircleElement>('.efv-db-dot', svg);
     let dotIdx = 0;
 
-    /* ── helpers ── */
-
-    // Animate particle p along pathD, with opacity in/out.
     function trip(
       p: SVGCircleElement,
       pathD: string,
@@ -105,7 +79,6 @@ export function EventStreamVisualization() {
       tl.to(p, { opacity: 0, duration: 0.1, ease: 'none' }, at + dur - 0.1);
     }
 
-    // Expand-and-fade pulse ring on the daemon hex.
     function daemonPulse(
       cls: string,
       at: number,
@@ -119,7 +92,6 @@ export function EventStreamVisualization() {
       );
     }
 
-    // Radial flash on a source node after a command hits it.
     function srcFlash(id: string, at: number, tl: gsap.core.Timeline) {
       const s = SOURCES.find(s => s.id === id)!;
       tl.fromTo(`.efv-src-flash-${id}`,
@@ -129,7 +101,6 @@ export function EventStreamVisualization() {
       );
     }
 
-    // Radial pulse on an agent node when it initiates a query.
     function agentPulse(id: string, at: number, tl: gsap.core.Timeline) {
       const a = AGENTS.find(a => a.id === id)!;
       tl.fromTo(`.efv-agent-ring-${id}`,
@@ -139,7 +110,6 @@ export function EventStreamVisualization() {
       );
     }
 
-    // DB glow flash on write (green) or read (blue).
     function dbGlow(at: number, color: string, tl: gsap.core.Timeline) {
       tl.fromTo('.efv-db-glow',
         { opacity: 0.55, attr: { fill: color } },
@@ -148,22 +118,17 @@ export function EventStreamVisualization() {
       );
     }
 
-    // Pop in the next accumulation dot inside the DB.
     function dbDot(at: number, tl: gsap.core.Timeline) {
       const d = dots[dotIdx++ % dots.length];
       tl.set(d, { opacity: 0 }, at);
       tl.to(d, { opacity: 0.65, duration: 0.25, ease: 'power1.out' }, at);
     }
 
-    /* ── master loop timeline ── */
     const tl = gsap.timeline({ repeat: -1, repeatDelay: 0.4 });
-
-    // Reset all dots at the top of every loop.
     tl.set('.efv-db-dot', { opacity: 0 }, 0);
     dotIdx = 0;
 
-    // ── Cycle events (green = observe, blue = query, amber = command) ──
-    //
+    // Cycle events: green = observe, blue = query, amber = command.
     // t=0.0  My App event → Daemon → DB
     trip(P[0], PD.myapp_d,   GREEN, 4, 0.0,  0.72, tl);
     daemonPulse('.efv-ring-a', 0.72, GREEN, tl);
@@ -250,10 +215,8 @@ export function EventStreamVisualization() {
     dbGlow(12.40, BLUE, tl);
     trip(P[29], PD.db_claude, LIGHT_BLUE, 3.5, 12.40, 0.82, tl);
 
-    // Fix loop duration.
     tl.set({}, {}, 13.8);
 
-    // ── Daemon hex border drift (separate, infinite standalone) ──
     gsap.to('.efv-daemon-hex', {
       strokeDashoffset: '-=10',
       duration: 2.5,
@@ -262,8 +225,6 @@ export function EventStreamVisualization() {
     });
 
   }, { scope: ref });
-
-  /* ─── SVG ─────────────────────────────────────────────── */
 
   const HEX_PTS  = hexPts(DCX, DCY, 50);
   const RING_PTS = hexPts(DCX, DCY, 50);

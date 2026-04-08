@@ -31,9 +31,7 @@ class ValidateController extends Controller
             return $this->jsonResponse(400, ['error' => 'invalid request']);
         }
 
-        // Transaction + lockForUpdate makes the "first call binds the machine"
-        // branch race-safe: two concurrent first-binders can't both pass the
-        // machine_id === null check because the row is held until commit.
+        // lockForUpdate makes "first call binds the machine" race-safe.
         try {
             $result = DB::transaction(function () use ($key, $machine) {
                 $license = License::whereKey($key)->lockForUpdate()->first();

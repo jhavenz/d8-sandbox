@@ -14,7 +14,7 @@ class SendPurchaseConfirmationEmail implements ShouldQueue
 
     public int $tries = 3;
 
-    /** @var int[] Exponential backoff between retries, seconds. */
+    /** @var int[] */
     public array $backoff = [30, 120, 300];
 
     public function __construct(public readonly string $email) {}

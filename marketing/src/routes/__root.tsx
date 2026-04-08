@@ -8,9 +8,6 @@ import themeCss from '../styles/theme.css?url'
 import daemon8Css from '../styles/daemon8.css?url'
 
 export const Route = createRootRoute({
-  // Run the UA sniff once per request at the root so every page gets
-  // `isMac` deterministically at SSR time. StickyHeader and route-level
-  // pages both read it via PlatformContext.
   loader: async () => {
     const isMac = await detectMac()
     return { isMac }

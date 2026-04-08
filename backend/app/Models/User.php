@@ -49,11 +49,6 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->password_set_at !== null;
     }
 
-    /**
-     * Send the email verification notification via the queue.
-     * Overrides MustVerifyEmail's default (sync) notify call so that
-     * OAuth signup / resend flows don't block on Resend's HTTP latency.
-     */
     public function sendEmailVerificationNotification(): void
     {
         $this->notify(new VerifyEmail);

@@ -9,14 +9,7 @@ use Illuminate\Support\Facades\DB;
 class ReassignmentService
 {
     /**
-     * Per-license rolling-window state for the dashboard.
-     *
-     * @return array{
-     *     used: int,
-     *     limit: int,
-     *     window_days: int,
-     *     next_available_at: string|null
-     * }
+     * @return array{used:int,limit:int,window_days:int,next_available_at:string|null}
      */
     public function status(License $license): array
     {
@@ -31,8 +24,6 @@ class ReassignmentService
 
         $used = $recent->count();
 
-        // next_available_at is when the OLDEST in-window reassignment falls
-        // off, freeing a slot. null if there are no in-window reassignments.
         $nextAvailableAt = null;
         if ($used >= $limit && $recent->isNotEmpty()) {
             $nextAvailableAt = $recent->first()->reassigned_at
@@ -49,22 +40,11 @@ class ReassignmentService
         ];
     }
 
-    /**
-     * Atomically record a reassignment and clear the license's machine
-     * binding. Throws ReassignmentLimitException if the rolling-window
-     * limit is already reached. Runs inside a transaction so the count
-     * check and the insert happen under the same row lock -- two concurrent
-     * deactivate requests can't both squeak past the limit.
-     *
-     * @return array the post-reassignment status payload
-     *
-     * @throws ReassignmentLimitException
-     */
+    // Count check and insert run under the same row lock so concurrent
+    // deactivate requests can't both squeak past the limit.
     public function recordAndDeactivate(License $license): array
     {
         return DB::transaction(function () use ($license) {
-            // Re-fetch with a row lock so concurrent deactivate requests
-            // serialize on this license.
             $locked = License::whereKey($license->id)->lockForUpdate()->firstOrFail();
 
             $status = $this->status($locked);
