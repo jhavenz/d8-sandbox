@@ -51,9 +51,12 @@ pub fn cmd_install() -> Result<()> {
 
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
-        anyhow::bail!(
-            "Service installation not supported on this platform. Run 'daemon8 serve' manually."
+        eprintln!("  Windows autostart: place a shortcut to 'daemon8 serve' in:");
+        eprintln!(
+            r"    %APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"
         );
+        eprintln!("  Or use Task Scheduler (run at logon, without elevation).");
+        return Ok(());
     }
 
     println!();
@@ -76,7 +79,8 @@ pub fn cmd_uninstall() -> Result<()> {
 
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
-        anyhow::bail!("Service removal not supported on this platform.");
+        eprintln!("  Remove daemon8 from your Startup folder or Task Scheduler.");
+        return Ok(());
     }
 
     println!();

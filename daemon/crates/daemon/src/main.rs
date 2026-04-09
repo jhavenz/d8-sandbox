@@ -555,12 +555,22 @@ fn cmd_logs(config_path: Option<String>, follow: bool) -> Result<()> {
         Some(path) => {
             println!("{}", path.display());
             if follow {
-                let status = std::process::Command::new("tail")
-                    .args(["-f", "-n", "100"])
-                    .arg(&path)
-                    .status()
-                    .context("failed to run tail")?;
-                std::process::exit(status.code().unwrap_or(1));
+                #[cfg(unix)]
+                {
+                    let status = std::process::Command::new("tail")
+                        .args(["-f", "-n", "100"])
+                        .arg(&path)
+                        .status()
+                        .context("failed to run tail")?;
+                    std::process::exit(status.code().unwrap_or(1));
+                }
+                #[cfg(windows)]
+                {
+                    println!(
+                        "Follow with PowerShell: Get-Content \"{}\" -Tail 100 -Wait",
+                        path.display()
+                    );
+                }
             }
         }
         None => {
@@ -1098,6 +1108,7 @@ fn spawn_channel_push(
 /// `&`-backgrounded shells attach /dev/null (a character device) instead.
 /// Checking S_IFMT against S_IFIFO cleanly separates the two regardless of
 /// how the daemon was launched.
+#[cfg(unix)]
 fn stdin_is_real_pipe() -> bool {
     use std::os::fd::AsRawFd;
     let fd = std::io::stdin().as_raw_fd();
@@ -1110,6 +1121,17 @@ fn stdin_is_real_pipe() -> bool {
         }
         (st.st_mode & libc::S_IFMT) == libc::S_IFIFO
     }
+}
+
+#[cfg(windows)]
+fn stdin_is_real_pipe() -> bool {
+    use std::os::windows::io::AsRawHandle;
+    // GetFileType returns FILE_TYPE_PIPE (3) for anonymous pipes.
+    extern "system" {
+        fn GetFileType(hFile: *mut std::ffi::c_void) -> u32;
+    }
+    let handle = std::io::stdin().as_raw_handle();
+    unsafe { GetFileType(handle as *mut _) == 3 }
 }
 
 //

@@ -506,6 +506,30 @@ fn platform_machine_id() -> String {
         }
     }
 
+    #[cfg(windows)]
+    {
+        // MachineGuid is a stable, per-install identifier from the Windows registry.
+        if let Ok(output) = std::process::Command::new("reg")
+            .args([
+                "query",
+                r"HKLM\SOFTWARE\Microsoft\Cryptography",
+                "/v",
+                "MachineGuid",
+            ])
+            .output()
+        {
+            if let Ok(text) = String::from_utf8(output.stdout) {
+                if let Some(guid) = text
+                    .lines()
+                    .find(|l| l.contains("MachineGuid"))
+                    .and_then(|l| l.split_whitespace().last())
+                {
+                    return guid.to_string();
+                }
+            }
+        }
+    }
+
     let host = std::process::Command::new("hostname")
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
