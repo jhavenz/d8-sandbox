@@ -123,6 +123,7 @@ function HeroStream() {
       if (!wrap || !canvas || !ctx) return;
       width = wrap.clientWidth;
       height = wrap.clientHeight;
+      if (width === 0 || height === 0) return;
       const currentDpr = Math.min(window.devicePixelRatio || 1, 2);
 
       canvas.width = Math.floor(width * currentDpr);
@@ -134,7 +135,7 @@ function HeroStream() {
       if (window.innerWidth <= 768) {
         cx = width * 0.5;
         cy = height * 0.5;
-        a = Math.min(width * 0.38, height * 0.8);
+        a = Math.min(width * 0.34, height * 0.8);
       } else {
         cx = width * 0.75;
         cy = height * 0.5;
@@ -162,6 +163,7 @@ function HeroStream() {
     let pulse = 0;
 
     const tick = (_time: number, deltaTime: number) => {
+      if (a === 0) return;
       const dt = Math.min(deltaTime / 16.667, 3);
       pulse += 0.018 * dt;
 
@@ -246,7 +248,7 @@ function Hero() {
         <div className="da-hero__content-inner">
           <ScrollReveal delay={0.05}>
             <div className="da-hero__logo">
-              <Daemon8Icon size={64} />
+              <img src="/wordmark-dark.png" alt="Daemon8" className="da-hero__wordmark" />
             </div>
           </ScrollReveal>
 
@@ -283,11 +285,10 @@ function Hero() {
 
       {/* --- MOBILE HERO CONTENT --- */}
       <div className="da-hero__content da-only-mobile">
-        <HeroStream />
         <div className="da-hero__content-inner">
           <ScrollReveal delay={0.05}>
             <div className="da-hero__logo">
-              <Daemon8Icon size={64} />
+              <img src="/wordmark-dark.png" alt="Daemon8" className="da-hero__wordmark-mobile" />
             </div>
           </ScrollReveal>
 
@@ -317,6 +318,7 @@ function Hero() {
             <p className="da-hero__cta-tagline"><em>The time to build is now.</em></p>
           </ScrollReveal>
         </div>
+        <HeroStream />
       </div>
 
       <ScrollReveal delay={0.2} className="da-hero__video-col">

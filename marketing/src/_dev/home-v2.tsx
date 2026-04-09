@@ -7,7 +7,6 @@ import { ScrollReveal } from '#/components/ScrollReveal';
 import { EventStreamVisualization } from '#/components/EventStreamVisualization';
 import { gsap } from '#/lib/gsap';
 import { seo } from '#/lib/seo';
-import { usePlatform } from '#/lib/platform';
 import { jsonLd, webApplicationSchema, faqPageSchema } from '#/lib/structured-data';
 import '#/styles/hero-stream.css';
 
@@ -32,10 +31,9 @@ export const Route = createFileRoute('/home-v2')({
 });
 
 function Daemon8Page() {
-  const { isMac } = usePlatform();
   return (
     <>
-      <Hero isMac={isMac} />
+      <Hero />
       <HexDivider />
       <ObserveRespondSection />
       <HexDivider />
@@ -45,7 +43,7 @@ function Daemon8Page() {
       <HexDivider />
       <FAQSection />
       <HexDivider />
-      <PricingSection isMac={isMac} />
+      <PricingSection />
       <GradientDivider />
       <Footer />
     </>
@@ -229,7 +227,7 @@ function HeroStream() {
   );
 }
 
-function Hero({ isMac }: { isMac: boolean }) {
+function Hero() {
   return (
     <section className="da-hero">
       <div className="da-hero__content">
@@ -272,21 +270,9 @@ function Hero({ isMac }: { isMac: boolean }) {
 
           <ScrollReveal delay={0.32}>
             <div className="da-hero__actions">
-              {isMac ? (
-                <a href="/login" className="da-btn da-btn--primary">
-                  Get Started
-                </a>
-              ) : (
-                <div className="da-hero__cta-wrap">
-                  <a href="/waitlist" className="da-btn da-btn--primary">
-                    Join the Mailing List
-                  </a>
-                  <p className="da-hero__platform-hint">
-                    macOS only at launch. We&rsquo;ll notify you when your
-                    platform is supported.
-                  </p>
-                </div>
-              )}
+              <a href="/login" className="da-btn da-btn--primary">
+                Get Started
+              </a>
             </div>
             <p className="da-hero__cta-tagline"><em>The time to build is now.</em></p>
           </ScrollReveal>
@@ -492,7 +478,7 @@ const FEATURES = [
   'Updates for 1 year',
 ];
 
-function PricingSection({ isMac }: { isMac: boolean }) {
+function PricingSection() {
   return (
     <section id="pricing" className="da-section">
       <ScrollReveal>
@@ -515,20 +501,9 @@ function PricingSection({ isMac }: { isMac: boolean }) {
                 <li key={f}>{f}</li>
               ))}
             </ul>
-            {isMac ? (
-              <a href="/login" className="da-price-card__cta">
-                Try It Out
-              </a>
-            ) : (
-              <div className="da-price-card__cta-wrap">
-                <a href="/waitlist" className="da-price-card__cta">
-                  Join the Mailing List
-                </a>
-                <p className="da-price-card__platform-hint">
-                  macOS only at launch. Linux coming soon.
-                </p>
-              </div>
-            )}
+            <a href="/login" className="da-price-card__cta">
+              Try It Out
+            </a>
           </div>
         </div>
       </ScrollReveal>

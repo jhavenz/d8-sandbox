@@ -70,9 +70,15 @@
 
 @media (max-width: 768px) {
   .da-hero-lemni {
-    display: block;
-    bottom: -1rem;
-    opacity: 0.6;
+    position: relative;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    width: 100%;
+    height: 200px;
+    margin-top: -0.5rem;
+    margin-bottom: 3rem;
+    opacity: 0.7;
   }
 
   .da-hero__content-inner {
