@@ -139,10 +139,10 @@ async fn setup_license(config_path: &Path, pre_supplied: Option<String>) -> Resu
         let key: String = cliclack::input("License key")
             .placeholder("k_...")
             .validate(|input: &String| {
-                if input.starts_with("k_") && input.len() > 5 {
+                if input.starts_with("k_") && input.len() >= 26 && input.len() <= 30 {
                     Ok(())
                 } else {
-                    Err("License key must start with k_ (get yours at https://daemon8.ai)")
+                    Err("License key must start with k_ and be 26-30 characters (get yours at https://daemon8.ai)")
                 }
             })
             .interact()?;
@@ -605,19 +605,23 @@ async fn run_health_check() {
     let spinner = cliclack::spinner();
     spinner.start("Verifying daemon is running...");
 
-    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-
-    match reqwest::get("http://127.0.0.1:9077/health").await {
-        Ok(resp) if resp.status().is_success() => {
+    for attempt in 1..=8u8 {
+        tokio::time::sleep(std::time::Duration::from_millis(750)).await;
+        if let Ok(resp) = reqwest::get("http://127.0.0.1:9077/health").await
+            && resp.status().is_success()
+        {
             spinner.stop("Daemon8 is running on port 9077");
+            return;
         }
-        _ => {
-            spinner.stop("Daemon8 is not running yet");
-            let _ = cliclack::log::warning(
-                "The system service may need a moment to start. Run 'daemon8 status' to check.",
-            );
+        if attempt < 8 {
+            spinner.start(format!("Waiting for daemon to start ({attempt}/8)..."));
         }
     }
+
+    spinner.stop("Daemon8 is not running yet");
+    let _ = cliclack::log::warning(
+        "The system service may need a moment to start. Run 'daemon8 status' to check.",
+    );
 }
 
 // ---------------------------------------------------------------------------

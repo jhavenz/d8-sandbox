@@ -42,7 +42,7 @@ export const Route = createFileRoute('/install-win/$key')({
     handlers: {
       GET: async ({ params }) => {
         const { key } = params
-        if (!key || !key.startsWith('k_') || key.length > 30) {
+        if (!key || !key.startsWith('k_') || key.length < 26 || key.length > 30) {
           return new Response('invalid key', { status: 400, headers: { 'Content-Type': 'text/plain' } })
         }
 
