@@ -41,7 +41,7 @@ pub async fn cmd_setup(license_key: Option<String>) -> Result<()> {
     // Step 5: Health check
     run_health_check().await;
 
-    // Legal block first, brand copy second.
+    // Legal block
     eprintln!();
     eprintln!("  Daemon8 is software by Havy.tech LLC.");
     eprintln!("  Terms:    https://daemon8.ai/terms");
@@ -51,10 +51,37 @@ pub async fn cmd_setup(license_key: Option<String>) -> Result<()> {
     }
     eprintln!();
 
-    cliclack::outro("Daemon8 is running. Your AI agents can see.")?;
+    // License / account info -- fetch with a short timeout, degrade gracefully.
+    let key = read_license_key(&config_path);
+    if let Some(ref k) = key {
+        if let Some(summary) = fetch_account_summary(k).await {
+            if summary.is_trial {
+                if let Some(days) = summary.trial_days_remaining {
+                    eprintln!("  Trial:         {days} days remaining");
+                }
+            }
+            if summary.license_count > 1 {
+                eprintln!(
+                    "  License:       {} of {} total",
+                    summary.license_index, summary.license_count
+                );
+            }
+            eprintln!(
+                "  Reassignments: {} remaining this month",
+                summary.reassignments_remaining
+            );
+            eprintln!("  Dashboard:     https://daemon8.ai/dashboard");
+            eprintln!();
+        }
+    }
+
+    cliclack::outro("Daemon8 is successfully installed! The time to build is now!!")?;
 
     eprintln!();
-    eprintln!("  Manage your license:  https://daemon8.ai/dashboard");
+    eprintln!("  Quick commands:");
+    eprintln!("    daemon8 status                        check if daemon is running");
+    eprintln!("    daemon8 license status                view license details");
+    eprintln!("    daemon8 config set browser.path \"...\" change default browser");
     eprintln!();
 
     Ok(())
@@ -216,6 +243,41 @@ async fn validate_key(key: &str) -> Result<String> {
     }
 }
 
+struct AccountSummary {
+    trial_days_remaining: Option<i64>,
+    license_count: u32,
+    license_index: u32,
+    reassignments_remaining: u32,
+    is_trial: bool,
+}
+
+async fn fetch_account_summary(key: &str) -> Option<AccountSummary> {
+    let base = crate::license::license_server_url()
+        .replace("/api/validate", "")
+        .replace("/validate", "");
+    let machine = crate::license::machine_id_public();
+    let url = format!("{base}/api/account-summary?key={key}&machine={machine}");
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(3))
+        .build()
+        .ok()?;
+
+    let resp = client.get(&url).send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+
+    let v: serde_json::Value = resp.json().await.ok()?;
+    Some(AccountSummary {
+        trial_days_remaining: v["trial_days_remaining"].as_i64(),
+        license_count: v["license_count"].as_u64().unwrap_or(1) as u32,
+        license_index: v["license_index"].as_u64().unwrap_or(1) as u32,
+        reassignments_remaining: v["reassignments_remaining"].as_u64().unwrap_or(0) as u32,
+        is_trial: v["is_trial"].as_bool().unwrap_or(false),
+    })
+}
+
 // ---------------------------------------------------------------------------
 // Step 2: Browser
 // ---------------------------------------------------------------------------
@@ -253,6 +315,9 @@ fn setup_browser(config_path: &Path) -> Result<()> {
         )?;
         return Ok(());
     }
+
+    let names: Vec<&str> = browsers.iter().map(|(n, _)| n.as_str()).collect();
+    cliclack::log::info(format!("Found on this machine: {}", names.join(", ")))?;
 
     let mut items: Vec<(String, String, String)> = browsers
         .iter()
