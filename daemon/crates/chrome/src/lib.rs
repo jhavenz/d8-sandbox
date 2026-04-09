@@ -83,6 +83,55 @@ impl std::fmt::Debug for BrowserAction {
                 .field("tab_id", tab_id)
                 .field("selector", selector)
                 .finish_non_exhaustive(),
+            Self::SetViewport {
+                tab_id, width, height, ..
+            } => f
+                .debug_struct("SetViewport")
+                .field("tab_id", tab_id)
+                .field("width", width)
+                .field("height", height)
+                .finish_non_exhaustive(),
+            Self::ClearViewport { tab_id, .. } => f
+                .debug_struct("ClearViewport")
+                .field("tab_id", tab_id)
+                .finish_non_exhaustive(),
+            Self::SetNetworkConditions { tab_id, preset, .. } => f
+                .debug_struct("SetNetworkConditions")
+                .field("tab_id", tab_id)
+                .field("preset", preset)
+                .finish_non_exhaustive(),
+            Self::Navigate { tab_id, url, .. } => f
+                .debug_struct("Navigate")
+                .field("tab_id", tab_id)
+                .field("url", url)
+                .finish_non_exhaustive(),
+            Self::StorageClear {
+                tab_id,
+                storage_types,
+                ..
+            } => f
+                .debug_struct("StorageClear")
+                .field("tab_id", tab_id)
+                .field("storage_types", storage_types)
+                .finish_non_exhaustive(),
+            Self::StorageInspect { tab_id, .. } => f
+                .debug_struct("StorageInspect")
+                .field("tab_id", tab_id)
+                .finish_non_exhaustive(),
+            Self::StorageSet {
+                tab_id, store_type, key, ..
+            } => f
+                .debug_struct("StorageSet")
+                .field("tab_id", tab_id)
+                .field("store_type", store_type)
+                .field("key", key)
+                .finish_non_exhaustive(),
+            Self::ElementAtPoint { tab_id, x, y, .. } => f
+                .debug_struct("ElementAtPoint")
+                .field("tab_id", tab_id)
+                .field("x", x)
+                .field("y", y)
+                .finish_non_exhaustive(),
         }
     }
 }
@@ -120,6 +169,51 @@ pub enum BrowserAction {
         selector: Option<String>,
         reply: tokio::sync::oneshot::Sender<Result<String>>,
     },
+    SetViewport {
+        tab_id: Option<String>,
+        width: u32,
+        height: u32,
+        device_scale_factor: f64,
+        mobile: bool,
+        user_agent: Option<String>,
+        reply: tokio::sync::oneshot::Sender<Result<()>>,
+    },
+    ClearViewport {
+        tab_id: Option<String>,
+        reply: tokio::sync::oneshot::Sender<Result<()>>,
+    },
+    SetNetworkConditions {
+        tab_id: Option<String>,
+        preset: String,
+        reply: tokio::sync::oneshot::Sender<Result<()>>,
+    },
+    Navigate {
+        tab_id: Option<String>,
+        url: String,
+        reply: tokio::sync::oneshot::Sender<Result<String>>,
+    },
+    StorageClear {
+        tab_id: Option<String>,
+        storage_types: String,
+        reply: tokio::sync::oneshot::Sender<Result<()>>,
+    },
+    StorageInspect {
+        tab_id: Option<String>,
+        reply: tokio::sync::oneshot::Sender<Result<serde_json::Value>>,
+    },
+    StorageSet {
+        tab_id: Option<String>,
+        store_type: String,
+        key: String,
+        value: String,
+        reply: tokio::sync::oneshot::Sender<Result<()>>,
+    },
+    ElementAtPoint {
+        tab_id: Option<String>,
+        x: f64,
+        y: f64,
+        reply: tokio::sync::oneshot::Sender<Result<serde_json::Value>>,
+    },
 }
 
 impl BrowserAction {
@@ -145,6 +239,30 @@ impl BrowserAction {
                 let _ = reply.send(Err(anyhow::anyhow!("{msg}")));
             }
             Self::GetDom { reply, .. } => {
+                let _ = reply.send(Err(anyhow::anyhow!("{msg}")));
+            }
+            Self::SetViewport { reply, .. } => {
+                let _ = reply.send(Err(anyhow::anyhow!("{msg}")));
+            }
+            Self::ClearViewport { reply, .. } => {
+                let _ = reply.send(Err(anyhow::anyhow!("{msg}")));
+            }
+            Self::SetNetworkConditions { reply, .. } => {
+                let _ = reply.send(Err(anyhow::anyhow!("{msg}")));
+            }
+            Self::Navigate { reply, .. } => {
+                let _ = reply.send(Err(anyhow::anyhow!("{msg}")));
+            }
+            Self::StorageClear { reply, .. } => {
+                let _ = reply.send(Err(anyhow::anyhow!("{msg}")));
+            }
+            Self::StorageInspect { reply, .. } => {
+                let _ = reply.send(Err(anyhow::anyhow!("{msg}")));
+            }
+            Self::StorageSet { reply, .. } => {
+                let _ = reply.send(Err(anyhow::anyhow!("{msg}")));
+            }
+            Self::ElementAtPoint { reply, .. } => {
                 let _ = reply.send(Err(anyhow::anyhow!("{msg}")));
             }
         }
@@ -968,6 +1086,103 @@ async fn execute_action(
         } => {
             let result = match resolve_session(sessions, tab_id.as_deref()) {
                 Ok(sid) => actions::get_dom(client, sid, selector.as_deref()).await,
+                Err(e) => Err(e),
+            };
+            let _ = reply.send(result);
+        }
+
+        BrowserAction::SetViewport {
+            tab_id,
+            width,
+            height,
+            device_scale_factor,
+            mobile,
+            user_agent,
+            reply,
+        } => {
+            let result = match resolve_session(sessions, tab_id.as_deref()) {
+                Ok(sid) => {
+                    actions::set_viewport(
+                        client,
+                        sid,
+                        width,
+                        height,
+                        device_scale_factor,
+                        mobile,
+                        user_agent.as_deref(),
+                    )
+                    .await
+                }
+                Err(e) => Err(e),
+            };
+            let _ = reply.send(result);
+        }
+
+        BrowserAction::ClearViewport { tab_id, reply } => {
+            let result = match resolve_session(sessions, tab_id.as_deref()) {
+                Ok(sid) => actions::clear_viewport(client, sid).await,
+                Err(e) => Err(e),
+            };
+            let _ = reply.send(result);
+        }
+
+        BrowserAction::SetNetworkConditions {
+            tab_id,
+            preset,
+            reply,
+        } => {
+            let result = match resolve_session(sessions, tab_id.as_deref()) {
+                Ok(sid) => actions::set_network_conditions(client, sid, &preset).await,
+                Err(e) => Err(e),
+            };
+            let _ = reply.send(result);
+        }
+
+        BrowserAction::Navigate { tab_id, url, reply } => {
+            let result = match resolve_session(sessions, tab_id.as_deref()) {
+                Ok(sid) => actions::navigate(client, sid, &url).await,
+                Err(e) => Err(e),
+            };
+            let _ = reply.send(result);
+        }
+
+        BrowserAction::StorageClear {
+            tab_id,
+            storage_types,
+            reply,
+        } => {
+            let result = match resolve_session(sessions, tab_id.as_deref()) {
+                Ok(sid) => actions::storage_clear(client, sid, &storage_types).await,
+                Err(e) => Err(e),
+            };
+            let _ = reply.send(result);
+        }
+
+        BrowserAction::StorageInspect { tab_id, reply } => {
+            let result = match resolve_session(sessions, tab_id.as_deref()) {
+                Ok(sid) => actions::storage_inspect(client, sid).await,
+                Err(e) => Err(e),
+            };
+            let _ = reply.send(result);
+        }
+
+        BrowserAction::StorageSet {
+            tab_id,
+            store_type,
+            key,
+            value,
+            reply,
+        } => {
+            let result = match resolve_session(sessions, tab_id.as_deref()) {
+                Ok(sid) => actions::storage_set(client, sid, &store_type, &key, &value).await,
+                Err(e) => Err(e),
+            };
+            let _ = reply.send(result);
+        }
+
+        BrowserAction::ElementAtPoint { tab_id, x, y, reply } => {
+            let result = match resolve_session(sessions, tab_id.as_deref()) {
+                Ok(sid) => actions::element_at_point(client, sid, x, y).await,
                 Err(e) => Err(e),
             };
             let _ = reply.send(result);

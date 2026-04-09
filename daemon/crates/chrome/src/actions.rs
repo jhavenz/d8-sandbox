@@ -336,6 +336,296 @@ pub(crate) async fn get_targets(client: &Arc<CdpClient>) -> Result<Vec<Value>> {
 }
 
 // ---------------------------------------------------------------------------
+// Viewport / emulation
+// ---------------------------------------------------------------------------
+
+pub(crate) async fn set_viewport(
+    client: &Arc<CdpClient>,
+    session_id: &str,
+    width: u32,
+    height: u32,
+    device_scale_factor: f64,
+    mobile: bool,
+    user_agent: Option<&str>,
+) -> Result<()> {
+    client
+        .send_command(
+            "Emulation.setDeviceMetricsOverride",
+            json!({
+                "width": width,
+                "height": height,
+                "deviceScaleFactor": device_scale_factor,
+                "mobile": mobile,
+            }),
+            Some(session_id),
+        )
+        .await
+        .context("failed to set device metrics")?;
+
+    if let Some(ua) = user_agent {
+        client
+            .send_command(
+                "Network.setUserAgentOverride",
+                json!({ "userAgent": ua }),
+                Some(session_id),
+            )
+            .await
+            .context("failed to set user agent")?;
+    }
+    Ok(())
+}
+
+pub(crate) async fn clear_viewport(client: &Arc<CdpClient>, session_id: &str) -> Result<()> {
+    client
+        .send_command(
+            "Emulation.clearDeviceMetricsOverride",
+            json!({}),
+            Some(session_id),
+        )
+        .await
+        .context("failed to clear device metrics")?;
+    client
+        .send_command(
+            "Network.setUserAgentOverride",
+            json!({ "userAgent": "" }),
+            Some(session_id),
+        )
+        .await
+        .context("failed to reset user agent")?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Network conditions
+// ---------------------------------------------------------------------------
+
+pub(crate) async fn set_network_conditions(
+    client: &Arc<CdpClient>,
+    session_id: &str,
+    preset: &str,
+) -> Result<()> {
+    let params = match preset {
+        "offline" => json!({
+            "offline": true,
+            "downloadThroughput": 0,
+            "uploadThroughput": 0,
+            "latency": 0,
+        }),
+        "slow-3g" => json!({
+            "offline": false,
+            "downloadThroughput": 97_500,
+            "uploadThroughput": 41_250,
+            "latency": 400,
+        }),
+        "fast-3g" => json!({
+            "offline": false,
+            "downloadThroughput": 204_800,
+            "uploadThroughput": 93_750,
+            "latency": 150,
+        }),
+        _ => json!({
+            "offline": false,
+            "downloadThroughput": -1,
+            "uploadThroughput": -1,
+            "latency": 0,
+        }),
+    };
+    client
+        .send_command("Network.emulateNetworkConditions", params, Some(session_id))
+        .await
+        .context("failed to set network conditions")?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Navigation
+// ---------------------------------------------------------------------------
+
+pub(crate) async fn navigate(
+    client: &Arc<CdpClient>,
+    session_id: &str,
+    url: &str,
+) -> Result<String> {
+    client
+        .send_command("Page.navigate", json!({ "url": url }), Some(session_id))
+        .await
+        .context("failed to navigate")?;
+
+    // Poll readyState until complete or 30s timeout.
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        match eval_js(client, session_id, "document.readyState").await {
+            Ok(state) if state == "complete" => break,
+            _ => {}
+        }
+        if tokio::time::Instant::now() >= deadline {
+            break;
+        }
+    }
+
+    Ok(get_tab_title(client, session_id).await)
+}
+
+// ---------------------------------------------------------------------------
+// Storage
+// ---------------------------------------------------------------------------
+
+pub(crate) async fn storage_clear(
+    client: &Arc<CdpClient>,
+    session_id: &str,
+    storage_types: &str,
+) -> Result<()> {
+    let origin = eval_js(client, session_id, "window.location.origin")
+        .await
+        .unwrap_or_default();
+
+    if origin.is_empty() || origin == "null" {
+        anyhow::bail!("no page loaded — navigate to a page first");
+    }
+
+    client
+        .send_command(
+            "Storage.clearDataForOrigin",
+            json!({ "origin": origin, "storageTypes": storage_types }),
+            Some(session_id),
+        )
+        .await
+        .context("failed to clear storage")?;
+    Ok(())
+}
+
+pub(crate) async fn storage_inspect(
+    client: &Arc<CdpClient>,
+    session_id: &str,
+) -> Result<serde_json::Value> {
+    let ls = eval_js(
+        client,
+        session_id,
+        "JSON.stringify(Object.fromEntries(Object.entries(localStorage)))",
+    )
+    .await
+    .unwrap_or_else(|_| "{}".to_string());
+
+    let ss = eval_js(
+        client,
+        session_id,
+        "JSON.stringify(Object.fromEntries(Object.entries(sessionStorage)))",
+    )
+    .await
+    .unwrap_or_else(|_| "{}".to_string());
+
+    let cookies = client
+        .send_command("Network.getCookies", json!({}), Some(session_id))
+        .await
+        .ok()
+        .and_then(|r| r["cookies"].as_array().cloned())
+        .unwrap_or_default();
+
+    let local: serde_json::Value = serde_json::from_str(&ls).unwrap_or(json!({}));
+    let session: serde_json::Value = serde_json::from_str(&ss).unwrap_or(json!({}));
+
+    Ok(json!({
+        "local_storage": local,
+        "session_storage": session,
+        "cookies": cookies,
+    }))
+}
+
+pub(crate) async fn storage_set(
+    client: &Arc<CdpClient>,
+    session_id: &str,
+    store_type: &str,
+    key: &str,
+    value: &str,
+) -> Result<()> {
+    match store_type {
+        "localstorage" | "localStorage" => {
+            let k = key.replace('\'', "\\'");
+            let v = value.replace('\'', "\\'");
+            eval_js(client, session_id, &format!("localStorage.setItem('{k}', '{v}')")).await?;
+        }
+        "sessionstorage" | "sessionStorage" => {
+            let k = key.replace('\'', "\\'");
+            let v = value.replace('\'', "\\'");
+            eval_js(client, session_id, &format!("sessionStorage.setItem('{k}', '{v}')")).await?;
+        }
+        "cookie" => {
+            client
+                .send_command(
+                    "Network.setCookie",
+                    json!({ "name": key, "value": value, "url": "http://localhost" }),
+                    Some(session_id),
+                )
+                .await
+                .context("failed to set cookie")?;
+        }
+        other => anyhow::bail!(
+            "unknown store_type '{other}': use 'localstorage', 'sessionstorage', or 'cookie'"
+        ),
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Element at point
+// ---------------------------------------------------------------------------
+
+pub(crate) async fn element_at_point(
+    client: &Arc<CdpClient>,
+    session_id: &str,
+    x: f64,
+    y: f64,
+) -> Result<serde_json::Value> {
+    let result = client
+        .send_command(
+            "DOM.getNodeForLocation",
+            json!({
+                "x": x as i64,
+                "y": y as i64,
+                "includeUserAgentShadowDOM": false,
+            }),
+            Some(session_id),
+        )
+        .await
+        .context("failed to get node at location")?;
+
+    let backend_node_id = result["backendNodeId"].as_i64().unwrap_or(0);
+
+    let desc = client
+        .send_command(
+            "DOM.describeNode",
+            json!({ "backendNodeId": backend_node_id }),
+            Some(session_id),
+        )
+        .await
+        .unwrap_or(json!({}));
+
+    let node = &desc["node"];
+    let tag = node["localName"].as_str().unwrap_or("unknown").to_uppercase();
+
+    // Attributes are flattened pairs: [name0, val0, name1, val1, ...]
+    let mut attrs = serde_json::Map::new();
+    if let Some(arr) = node["attributes"].as_array() {
+        for pair in arr.chunks(2) {
+            if let (Some(k), Some(v)) = (pair.first(), pair.get(1))
+                && let (Some(ks), Some(vs)) = (k.as_str(), v.as_str())
+            {
+                attrs.insert(ks.to_string(), serde_json::Value::String(vs.to_string()));
+            }
+        }
+    }
+
+    Ok(json!({
+        "x": x,
+        "y": y,
+        "tag": tag,
+        "backend_node_id": backend_node_id,
+        "attributes": attrs,
+    }))
+}
+
+// ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
 

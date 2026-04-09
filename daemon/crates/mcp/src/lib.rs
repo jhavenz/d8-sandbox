@@ -73,7 +73,7 @@ pub struct ConnectParams {
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ActParams {
     #[schemars(
-        description = "Action: eval_js, screenshot, inject_css, revert_css, list_tabs, get_perf_metrics, get_dom"
+        description = "Action: eval_js, screenshot, inject_css, revert_css, list_tabs, get_perf_metrics, get_dom, set_viewport, clear_viewport, network_conditions, navigate, storage_clear, storage_inspect, storage_set, element_at_point"
     )]
     pub action: String,
     #[schemars(description = "Target tab ID (omit for first/default tab)")]
@@ -94,6 +94,32 @@ pub struct ActParams {
         description = "Device platform hint: 'android' or 'vega'. Used with device_serial to select the right capture method. Defaults to 'android'."
     )]
     pub device_platform: Option<String>,
+    #[schemars(description = "Viewport width in CSS pixels (for set_viewport). iPhone 15=390, Pixel 8=412, iPad=820, desktop=1280")]
+    pub viewport_width: Option<u32>,
+    #[schemars(description = "Viewport height in CSS pixels (for set_viewport). iPhone 15=844, Pixel 8=915, iPad=1180, desktop=800")]
+    pub viewport_height: Option<u32>,
+    #[schemars(description = "Device pixel ratio / scale factor (for set_viewport). iPhone 15=3.0, Pixel 8=2.625, iPad=2.0, desktop=1.0")]
+    pub viewport_scale: Option<f64>,
+    #[schemars(description = "Enable mobile emulation with touch events (for set_viewport). true for mobile devices, false for desktop")]
+    pub viewport_mobile: Option<bool>,
+    #[schemars(description = "User-agent string override (for set_viewport, optional)")]
+    pub viewport_ua: Option<String>,
+    #[schemars(description = "Network preset (for network_conditions): 'offline', 'slow-3g' (400ms/780Kbps), 'fast-3g' (150ms/1.6Mbps), 'restore'")]
+    pub network_preset: Option<String>,
+    #[schemars(description = "Storage type (for storage_set): 'localstorage', 'sessionstorage', 'cookie'")]
+    pub store_type: Option<String>,
+    #[schemars(description = "Storage key to read or write (for storage_set)")]
+    pub storage_key: Option<String>,
+    #[schemars(description = "Storage value to write (for storage_set)")]
+    pub storage_value: Option<String>,
+    #[schemars(description = "Comma-separated storage types to clear (for storage_clear): 'cookies', 'local_storage', 'session_storage', 'indexeddb', 'cache_storage', 'service_workers', 'all'. Default: 'all'")]
+    pub storage_types: Option<String>,
+    #[schemars(description = "X coordinate in CSS pixels (for element_at_point)")]
+    pub x: Option<f64>,
+    #[schemars(description = "Y coordinate in CSS pixels (for element_at_point)")]
+    pub y: Option<f64>,
+    #[schemars(description = "URL to navigate to (for navigate)")]
+    pub url: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -422,7 +448,7 @@ impl DaemonMcp {
 
     #[tool(
         name = "debug_act",
-        description = "Perform browser or device actions.\n\n- eval_js: Run JavaScript in a browser tab. Use to read DOM state, check variables, trigger actions, or validate fixes. Returns {result: string}. Example: expression='document.querySelector(\".error\")?.textContent'\n- screenshot: Capture a PNG. Returns {screenshot: path, size_bytes: N}. Use after making visual changes to verify. Optional 'selector' for element-level capture.\n- inject_css: Add styles to a page. Use to prototype visual fixes or highlight elements. Returns {injected: true, element_id: string}.\n- revert_css: Remove all injected CSS. Returns {reverted_count: N}.\n- list_tabs: Show all monitored tabs. Returns {tabs: [{id, url, title}]}. Use to find the right tab_id for targeted actions.\n- get_perf_metrics: Read performance counters. Use to diagnose slow pages.\n- get_dom: Get HTML of page or element. Use to inspect rendered markup when eval_js is overkill.\n\nUse tab_id to target a specific tab (get IDs from list_tabs). Omit for the default tab."
+        description = "Perform browser or device actions.\n\n- eval_js: Run JavaScript in a browser tab. Use to read DOM state, check variables, trigger actions, or validate fixes. Returns {result: string}. Example: expression='document.querySelector(\".error\")?.textContent'\n- screenshot: Capture a PNG. Returns {screenshot: path, size_bytes: N}. Use after making visual changes to verify. Optional 'selector' for element-level capture.\n- inject_css: Add styles to a page. Use to prototype visual fixes or highlight elements. Returns {injected: true, element_id: string}.\n- revert_css: Remove all injected CSS. Returns {reverted_count: N}.\n- list_tabs: Show all monitored tabs. Returns {tabs: [{id, url, title}]}. Use to find the right tab_id for targeted actions.\n- get_perf_metrics: Read performance counters. Use to diagnose slow pages.\n- get_dom: Get HTML of page or element. Use to inspect rendered markup when eval_js is overkill.\n- set_viewport: Mobile emulation. Presets: iPhone 15 (viewport_width=390 viewport_height=844 viewport_scale=3.0 viewport_mobile=true), Pixel 8 (412x915 scale=2.625), iPad (820x1180 scale=2.0), desktop (1280x800 scale=1.0 mobile=false).\n- clear_viewport: Restore desktop viewport.\n- network_conditions: Simulate network. network_preset: 'offline', 'slow-3g', 'fast-3g', 'restore'. Always restore after testing.\n- navigate: Go to URL, waits for full load. Requires 'url'. Use instead of eval_js window.location.\n- storage_clear: Clear storage for current origin. storage_types: 'all' or comma-separated: 'cookies,local_storage,session_storage,indexeddb,cache_storage,service_workers'.\n- storage_inspect: Read all localStorage, sessionStorage, and cookies. No extra params.\n- storage_set: Write storage. store_type: 'localstorage'/'sessionstorage'/'cookie'. Requires storage_key + storage_value.\n- element_at_point: What's on top at (x,y)? Requires x and y. Use when clicks aren't landing.\n\nUse tab_id to target a specific tab (get IDs from list_tabs). Omit for the default tab."
     )]
     async fn debug_act(&self, Parameters(params): Parameters<ActParams>) -> String {
         if let Some(err) = self.check_license() {
@@ -588,6 +614,179 @@ impl DaemonMcp {
                 BrowserAction::GetDom {
                     tab_id: params.tab_id,
                     selector: params.selector,
+                    reply: tx,
+                }
+            }
+            "set_viewport" => {
+                let width = params.viewport_width.unwrap_or(390);
+                let height = params.viewport_height.unwrap_or(844);
+                let scale = params.viewport_scale.unwrap_or(2.0);
+                let mobile = params.viewport_mobile.unwrap_or(true);
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let reply_tx = reply_tx;
+                tokio::spawn(async move {
+                    let result = rx
+                        .await
+                        .map_err(|_| anyhow::anyhow!("browser task died"))
+                        .and_then(|r| r)
+                        .map(|()| serde_json::json!({
+                            "viewport_set": true,
+                            "width": width,
+                            "height": height,
+                            "scale": scale,
+                            "mobile": mobile,
+                        }));
+                    let _ = reply_tx.send(result);
+                });
+                BrowserAction::SetViewport {
+                    tab_id: params.tab_id,
+                    width,
+                    height,
+                    device_scale_factor: scale,
+                    mobile,
+                    user_agent: params.viewport_ua,
+                    reply: tx,
+                }
+            }
+            "clear_viewport" => {
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let reply_tx = reply_tx;
+                tokio::spawn(async move {
+                    let result = rx
+                        .await
+                        .map_err(|_| anyhow::anyhow!("browser task died"))
+                        .and_then(|r| r)
+                        .map(|()| serde_json::json!({ "viewport_cleared": true }));
+                    let _ = reply_tx.send(result);
+                });
+                BrowserAction::ClearViewport {
+                    tab_id: params.tab_id,
+                    reply: tx,
+                }
+            }
+            "network_conditions" => {
+                let preset = params.network_preset.unwrap_or_else(|| "restore".to_string());
+                let preset_out = preset.clone();
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let reply_tx = reply_tx;
+                tokio::spawn(async move {
+                    let result = rx
+                        .await
+                        .map_err(|_| anyhow::anyhow!("browser task died"))
+                        .and_then(|r| r)
+                        .map(|()| serde_json::json!({ "network_conditions": preset_out }));
+                    let _ = reply_tx.send(result);
+                });
+                BrowserAction::SetNetworkConditions {
+                    tab_id: params.tab_id,
+                    preset,
+                    reply: tx,
+                }
+            }
+            "navigate" => {
+                let url = match params.url {
+                    Some(u) => u,
+                    None => return error_json("navigate requires 'url' parameter"),
+                };
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let reply_tx = reply_tx;
+                tokio::spawn(async move {
+                    let result = rx
+                        .await
+                        .map_err(|_| anyhow::anyhow!("browser task died"))
+                        .and_then(|r| r)
+                        .map(|title| serde_json::json!({ "navigated": true, "title": title }));
+                    let _ = reply_tx.send(result);
+                });
+                BrowserAction::Navigate {
+                    tab_id: params.tab_id,
+                    url,
+                    reply: tx,
+                }
+            }
+            "storage_clear" => {
+                let types = params.storage_types.unwrap_or_else(|| "all".to_string());
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let reply_tx = reply_tx;
+                tokio::spawn(async move {
+                    let result = rx
+                        .await
+                        .map_err(|_| anyhow::anyhow!("browser task died"))
+                        .and_then(|r| r)
+                        .map(|()| serde_json::json!({ "cleared": true }));
+                    let _ = reply_tx.send(result);
+                });
+                BrowserAction::StorageClear {
+                    tab_id: params.tab_id,
+                    storage_types: types,
+                    reply: tx,
+                }
+            }
+            "storage_inspect" => {
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let reply_tx = reply_tx;
+                tokio::spawn(async move {
+                    let result = rx
+                        .await
+                        .map_err(|_| anyhow::anyhow!("browser task died"))
+                        .and_then(|r| r);
+                    let _ = reply_tx.send(result);
+                });
+                BrowserAction::StorageInspect {
+                    tab_id: params.tab_id,
+                    reply: tx,
+                }
+            }
+            "storage_set" => {
+                let store_type = match params.store_type {
+                    Some(t) => t,
+                    None => return error_json("storage_set requires 'store_type' parameter"),
+                };
+                let key = match params.storage_key {
+                    Some(k) => k,
+                    None => return error_json("storage_set requires 'storage_key' parameter"),
+                };
+                let value = params.storage_value.unwrap_or_default();
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let reply_tx = reply_tx;
+                tokio::spawn(async move {
+                    let result = rx
+                        .await
+                        .map_err(|_| anyhow::anyhow!("browser task died"))
+                        .and_then(|r| r)
+                        .map(|()| serde_json::json!({ "set": true }));
+                    let _ = reply_tx.send(result);
+                });
+                BrowserAction::StorageSet {
+                    tab_id: params.tab_id,
+                    store_type,
+                    key,
+                    value,
+                    reply: tx,
+                }
+            }
+            "element_at_point" => {
+                let x = match params.x {
+                    Some(v) => v,
+                    None => return error_json("element_at_point requires 'x' parameter"),
+                };
+                let y = match params.y {
+                    Some(v) => v,
+                    None => return error_json("element_at_point requires 'y' parameter"),
+                };
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let reply_tx = reply_tx;
+                tokio::spawn(async move {
+                    let result = rx
+                        .await
+                        .map_err(|_| anyhow::anyhow!("browser task died"))
+                        .and_then(|r| r);
+                    let _ = reply_tx.send(result);
+                });
+                BrowserAction::ElementAtPoint {
+                    tab_id: params.tab_id,
+                    x,
+                    y,
                     reply: tx,
                 }
             }
