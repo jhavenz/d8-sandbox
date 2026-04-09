@@ -653,4 +653,76 @@ mod tests {
         let escaped = sel.replace('\\', "\\\\").replace('\'', "\\'");
         assert!(escaped.contains("\\'test\\'"));
     }
+
+    // -------------------------------------------------------------------------
+    // Integration tests — require Chrome with --remote-debugging-port=9222
+    // Run with: cargo test -p daemon8-chrome -- --ignored --nocapture
+    // -------------------------------------------------------------------------
+
+    async fn connect_to_chrome() -> Result<(Arc<CdpClient>, String)> {
+        let ws_url = crate::cdp_client::discover_ws_url("http://localhost:9222").await?;
+        let client = Arc::new(CdpClient::connect(&ws_url).await?);
+        let pump = client.clone();
+        let (event_tx, _event_rx) = tokio::sync::mpsc::channel(64);
+        let cancel = tokio_util::sync::CancellationToken::new();
+        tokio::spawn(async move { pump.run(event_tx, cancel).await });
+
+        let targets = get_targets(&client).await?;
+        let page = targets
+            .into_iter()
+            .find(|t| t["type"] == "page")
+            .ok_or_else(|| anyhow::anyhow!("no page target found"))?;
+
+        let target_id = page["targetId"].as_str().unwrap_or("");
+        let session_id = attach_target(&client, target_id).await?;
+        enable_domains(&client, &session_id).await;
+        Ok((client, session_id))
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Chrome with --remote-debugging-port=9222"]
+    async fn integration_set_and_clear_viewport() {
+        let (client, sid) = connect_to_chrome().await.expect("chrome connect");
+        set_viewport(&client, &sid, 390, 844, 3.0, true, Some("iPhone")).await.expect("set_viewport");
+        clear_viewport(&client, &sid).await.expect("clear_viewport");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Chrome with --remote-debugging-port=9222"]
+    async fn integration_network_conditions() {
+        let (client, sid) = connect_to_chrome().await.expect("chrome connect");
+        set_network_conditions(&client, &sid, "slow-3g").await.expect("slow-3g");
+        set_network_conditions(&client, &sid, "restore").await.expect("restore");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Chrome with --remote-debugging-port=9222"]
+    async fn integration_navigate() {
+        let (client, sid) = connect_to_chrome().await.expect("chrome connect");
+        let title = navigate(&client, &sid, "https://example.com").await.expect("navigate");
+        assert!(!title.is_empty(), "expected a page title");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Chrome with --remote-debugging-port=9222"]
+    async fn integration_storage_roundtrip() {
+        let (client, sid) = connect_to_chrome().await.expect("chrome connect");
+        navigate(&client, &sid, "https://example.com").await.expect("navigate");
+        storage_set(&client, &sid, "localstorage", "d8_test_key", "hello").await.expect("storage_set");
+        let data = storage_inspect(&client, &sid).await.expect("storage_inspect");
+        let val = data["local_storage"]["d8_test_key"].as_str().unwrap_or("");
+        assert_eq!(val, "hello", "localStorage roundtrip failed");
+        storage_clear(&client, &sid, "local_storage").await.expect("storage_clear");
+        let after = storage_inspect(&client, &sid).await.expect("storage_inspect after");
+        assert!(after["local_storage"]["d8_test_key"].is_null(), "key should be gone");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Chrome with --remote-debugging-port=9222"]
+    async fn integration_element_at_point() {
+        let (client, sid) = connect_to_chrome().await.expect("chrome connect");
+        navigate(&client, &sid, "https://example.com").await.expect("navigate");
+        let el = element_at_point(&client, &sid, 100.0, 100.0).await.expect("element_at_point");
+        assert!(el.get("tag").is_some(), "expected tag field");
+    }
 }
