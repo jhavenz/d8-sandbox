@@ -70,12 +70,69 @@ pub struct ConnectParams {
     pub endpoint: String,
 }
 
+#[derive(Debug, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum DebugAction {
+    EvalJs,
+    Screenshot,
+    InjectCss,
+    RevertCss,
+    ListTabs,
+    GetPerfMetrics,
+    GetDom,
+    SetViewport,
+    ClearViewport,
+    NetworkConditions,
+    Navigate,
+    StorageClear,
+    StorageInspect,
+    StorageSet,
+    ElementAtPoint,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NetworkPreset {
+    Offline,
+    #[serde(rename = "slow-3g")]
+    Slow3g,
+    #[serde(rename = "fast-3g")]
+    Fast3g,
+    Restore,
+}
+
+impl NetworkPreset {
+    fn as_str(&self) -> &'static str {
+        match self {
+            Self::Offline => "offline",
+            Self::Slow3g => "slow-3g",
+            Self::Fast3g => "fast-3g",
+            Self::Restore => "restore",
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StoreType {
+    Localstorage,
+    Sessionstorage,
+    Cookie,
+}
+
+impl StoreType {
+    fn as_str(&self) -> &'static str {
+        match self {
+            Self::Localstorage => "localstorage",
+            Self::Sessionstorage => "sessionstorage",
+            Self::Cookie => "cookie",
+        }
+    }
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ActParams {
-    #[schemars(
-        description = "Action: eval_js, screenshot, inject_css, revert_css, list_tabs, get_perf_metrics, get_dom, set_viewport, clear_viewport, network_conditions, navigate, storage_clear, storage_inspect, storage_set, element_at_point"
-    )]
-    pub action: String,
+    pub action: DebugAction,
     #[schemars(description = "Target tab ID (omit for first/default tab)")]
     pub tab_id: Option<String>,
     #[schemars(description = "JavaScript expression to evaluate (for eval_js)")]
@@ -104,10 +161,10 @@ pub struct ActParams {
     pub viewport_mobile: Option<bool>,
     #[schemars(description = "User-agent string override (for set_viewport, optional)")]
     pub viewport_ua: Option<String>,
-    #[schemars(description = "Network preset (for network_conditions): 'offline', 'slow-3g' (400ms/780Kbps), 'fast-3g' (150ms/1.6Mbps), 'restore'")]
-    pub network_preset: Option<String>,
-    #[schemars(description = "Storage type (for storage_set): 'localstorage', 'sessionstorage', 'cookie'")]
-    pub store_type: Option<String>,
+    #[schemars(description = "Network preset for network_conditions. offline=no connectivity, slow-3g=400ms/780Kbps, fast-3g=150ms/1.6Mbps, restore=remove throttling")]
+    pub network_preset: Option<NetworkPreset>,
+    #[schemars(description = "Storage type for storage_set")]
+    pub store_type: Option<StoreType>,
     #[schemars(description = "Storage key to read or write (for storage_set)")]
     pub storage_key: Option<String>,
     #[schemars(description = "Storage value to write (for storage_set)")]
@@ -457,7 +514,7 @@ impl DaemonMcp {
         use daemon8_chrome::BrowserAction;
 
         // Device screenshot: bypass Chrome entirely
-        if params.action == "screenshot" && params.device_serial.is_some() {
+        if params.action == DebugAction::Screenshot && params.device_serial.is_some() {
             return self.handle_device_screenshot(&params).await;
         }
 
@@ -473,8 +530,8 @@ impl DaemonMcp {
 
         // Build the BrowserAction and a mapper that converts the typed reply
         // into a uniform serde_json::Value result for the wrapper oneshot.
-        let action: BrowserAction = match params.action.as_str() {
-            "eval_js" => {
+        let action: BrowserAction = match params.action {
+            DebugAction::EvalJs => {
                 let expression = match params.expression {
                     Some(expr) => expr,
                     None => return error_json("eval_js requires 'expression' parameter"),
@@ -495,7 +552,7 @@ impl DaemonMcp {
                     reply: tx,
                 }
             }
-            "screenshot" => {
+            DebugAction::Screenshot => {
                 let (tx, rx) = tokio::sync::oneshot::channel();
                 let reply_tx = reply_tx;
                 let selector = params.selector.clone();
@@ -522,7 +579,7 @@ impl DaemonMcp {
                     reply: tx,
                 }
             }
-            "inject_css" => {
+            DebugAction::InjectCss => {
                 let css = match params.css {
                     Some(css) => css,
                     None => return error_json("inject_css requires 'css' parameter"),
@@ -551,7 +608,7 @@ impl DaemonMcp {
                     reply: tx,
                 }
             }
-            "revert_css" => {
+            DebugAction::RevertCss => {
                 let (tx, rx) = tokio::sync::oneshot::channel();
                 let reply_tx = reply_tx;
                 tokio::spawn(async move {
@@ -567,7 +624,7 @@ impl DaemonMcp {
                     reply: tx,
                 }
             }
-            "list_tabs" => {
+            DebugAction::ListTabs => {
                 let (tx, rx) = tokio::sync::oneshot::channel();
                 let reply_tx = reply_tx;
                 tokio::spawn(async move {
@@ -580,7 +637,7 @@ impl DaemonMcp {
                 });
                 BrowserAction::ListTabs { reply: tx }
             }
-            "get_perf_metrics" => {
+            DebugAction::GetPerfMetrics => {
                 let (tx, rx) = tokio::sync::oneshot::channel();
                 let reply_tx = reply_tx;
                 tokio::spawn(async move {
@@ -600,7 +657,7 @@ impl DaemonMcp {
                     reply: tx,
                 }
             }
-            "get_dom" => {
+            DebugAction::GetDom => {
                 let (tx, rx) = tokio::sync::oneshot::channel();
                 let reply_tx = reply_tx;
                 tokio::spawn(async move {
@@ -617,7 +674,7 @@ impl DaemonMcp {
                     reply: tx,
                 }
             }
-            "set_viewport" => {
+            DebugAction::SetViewport => {
                 let width = params.viewport_width.unwrap_or(390);
                 let height = params.viewport_height.unwrap_or(844);
                 let scale = params.viewport_scale.unwrap_or(2.0);
@@ -648,7 +705,7 @@ impl DaemonMcp {
                     reply: tx,
                 }
             }
-            "clear_viewport" => {
+            DebugAction::ClearViewport => {
                 let (tx, rx) = tokio::sync::oneshot::channel();
                 let reply_tx = reply_tx;
                 tokio::spawn(async move {
@@ -664,9 +721,9 @@ impl DaemonMcp {
                     reply: tx,
                 }
             }
-            "network_conditions" => {
-                let preset = params.network_preset.unwrap_or_else(|| "restore".to_string());
-                let preset_out = preset.clone();
+            DebugAction::NetworkConditions => {
+                let preset = params.network_preset.unwrap_or(NetworkPreset::Restore);
+                let preset_str = preset.as_str();
                 let (tx, rx) = tokio::sync::oneshot::channel();
                 let reply_tx = reply_tx;
                 tokio::spawn(async move {
@@ -674,16 +731,16 @@ impl DaemonMcp {
                         .await
                         .map_err(|_| anyhow::anyhow!("browser task died"))
                         .and_then(|r| r)
-                        .map(|()| serde_json::json!({ "network_conditions": preset_out }));
+                        .map(|()| serde_json::json!({ "network_conditions": preset_str }));
                     let _ = reply_tx.send(result);
                 });
                 BrowserAction::SetNetworkConditions {
                     tab_id: params.tab_id,
-                    preset,
+                    preset: preset.as_str().to_string(),
                     reply: tx,
                 }
             }
-            "navigate" => {
+            DebugAction::Navigate => {
                 let url = match params.url {
                     Some(u) => u,
                     None => return error_json("navigate requires 'url' parameter"),
@@ -704,7 +761,7 @@ impl DaemonMcp {
                     reply: tx,
                 }
             }
-            "storage_clear" => {
+            DebugAction::StorageClear => {
                 let types = params.storage_types.unwrap_or_else(|| "all".to_string());
                 let (tx, rx) = tokio::sync::oneshot::channel();
                 let reply_tx = reply_tx;
@@ -722,7 +779,7 @@ impl DaemonMcp {
                     reply: tx,
                 }
             }
-            "storage_inspect" => {
+            DebugAction::StorageInspect => {
                 let (tx, rx) = tokio::sync::oneshot::channel();
                 let reply_tx = reply_tx;
                 tokio::spawn(async move {
@@ -737,9 +794,9 @@ impl DaemonMcp {
                     reply: tx,
                 }
             }
-            "storage_set" => {
+            DebugAction::StorageSet => {
                 let store_type = match params.store_type {
-                    Some(t) => t,
+                    Some(t) => t.as_str().to_string(),
                     None => return error_json("storage_set requires 'store_type' parameter"),
                 };
                 let key = match params.storage_key {
@@ -765,7 +822,7 @@ impl DaemonMcp {
                     reply: tx,
                 }
             }
-            "element_at_point" => {
+            DebugAction::ElementAtPoint => {
                 let x = match params.x {
                     Some(v) => v,
                     None => return error_json("element_at_point requires 'x' parameter"),
@@ -790,7 +847,6 @@ impl DaemonMcp {
                     reply: tx,
                 }
             }
-            other => return error_json(&format!("unknown action: {other}")),
         };
 
         // Send the action through the chrome command channel
