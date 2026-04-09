@@ -76,7 +76,7 @@ function HeroStream() {
     if (!ctx) return;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const COUNT = window.innerWidth <= 768 ? 20 : 40;
+    const COUNT = window.innerWidth <= 768 ? 12 : 24;
     const BASE_SPEED = 0.009;
 
     let width = 0;
@@ -122,16 +122,26 @@ function HeroStream() {
     }
 
     function resize() {
-      width = wrap!.clientWidth;
-      height = wrap!.clientHeight;
-      canvas!.width = Math.floor(width * dpr);
-      canvas!.height = Math.floor(height * dpr);
-      canvas!.style.width = `${width}px`;
-      canvas!.style.height = `${height}px`;
-      ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
-      cx = width * 0.70;
-      cy = height * 0.45;
-      a = Math.min(width * 0.18, height * 0.4);
+      if (!wrap || !canvas || !ctx) return;
+      width = wrap.clientWidth;
+      height = wrap.clientHeight;
+      const currentDpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      canvas.width = Math.floor(width * currentDpr);
+      canvas.height = Math.floor(height * currentDpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
+
+      if (width <= 640) {
+        cx = width * 0.5;
+        cy = height * 0.5;
+        a = Math.min(width * 0.38, height * 0.8);
+      } else {
+        cx = width * 0.75;
+        cy = height * 0.5;
+        a = Math.min(width * 0.22, height * 0.45);
+      }
       recomputePath();
     }
 
@@ -232,10 +242,9 @@ function HeroStream() {
 function Hero({ isMac }: { isMac: boolean }) {
   return (
     <section className="da-hero">
-      <div className="da-hero__content">
-        {/* Animation sits absolute behind all text content */}
+      {/* --- DESKTOP HERO CONTENT --- */}
+      <div className="da-hero__content da-only-desktop">
         <HeroStream />
-
         <div className="da-hero__content-inner">
           <ScrollReveal delay={0.05}>
             <div className="da-hero__logo">
@@ -252,26 +261,22 @@ function Hero({ isMac }: { isMac: boolean }) {
           <ScrollReveal delay={0.22}>
             <p className="da-hero__sub">
               Your agents are blind to what their code does while it runs.
-              Daemon8 closes the loop &mdash; observe everything your app
-              emits, then respond: run JavaScript, capture screenshots,
-              inject CSS. Every agent, every provider, one continuous stream.
+              Daemon8 closes the loop &mdash; observe everything any of your
+              applications send it, then respond with any agent: run
+              JavaScript, capture screenshots, or message other observing
+              agents &mdash; even message them directly. Like mycelium
+              connects the wood wide web, Daemon8 creates a local agentic
+              web via MCP and a local endpoint for any app to contribute to.
+              Provider-agnostic, local-first, and built in Rust. We&rsquo;re
+              just scratching the surface.
             </p>
-
-            <ul className="da-hero__proof">
-              <li>Console output &mdash; log, warn, error, info, debug</li>
-              <li>Network requests &mdash; method, URL, status, timing</li>
-              <li>JS exceptions with full stack traces</li>
-              <li>Application output via HTTP &mdash; any language</li>
-              <li>Execute JS, inject CSS, take screenshots</li>
-              <li>Every agent, across providers, shares the same stream</li>
-            </ul>
           </ScrollReveal>
 
           <ScrollReveal delay={0.32}>
             <div className="da-hero__actions">
               {isMac ? (
                 <a href="/login" className="da-btn da-btn--primary">
-                  Try it out
+                  Get Started
                 </a>
               ) : (
                 <div className="da-hero__cta-wrap">
@@ -285,12 +290,65 @@ function Hero({ isMac }: { isMac: boolean }) {
                 </div>
               )}
             </div>
-            <p className="da-hero__cta-tagline">Powered by Rust.</p>
+            <p className="da-hero__cta-tagline"><em>The time to build is now.</em></p>
           </ScrollReveal>
         </div>
       </div>
 
-      <ScrollReveal delay={0.2}>
+      {/* --- MOBILE HERO CONTENT --- */}
+      <div className="da-hero__content da-only-mobile">
+        <HeroStream />
+        <div className="da-hero__content-inner">
+          <ScrollReveal delay={0.05}>
+            <div className="da-hero__logo">
+              <Daemon8Icon size={64} />
+            </div>
+          </ScrollReveal>
+
+          <ScrollReveal delay={0.1}>
+            <h1 className="da-hero__headline">
+              HQ, For Agents.
+            </h1>
+          </ScrollReveal>
+
+          <ScrollReveal delay={0.22}>
+            <p className="da-hero__sub">
+              Your agents are blind to what their code does while it runs.
+              Daemon8 closes the loop &mdash; observe everything any of your
+              applications send it, then respond with any agent: run
+              JavaScript, capture screenshots, or message other observing
+              agents &mdash; even message them directly.
+            </p>
+          </ScrollReveal>
+
+          <ScrollReveal delay={0.32}>
+            <div className="da-hero__actions">
+              {isMac ? (
+                <a href="/login" className="da-btn da-btn--primary">
+                  Get Started
+                </a>
+              ) : (
+                <div className="da-hero__cta-wrap">
+                  <a href="/waitlist" className="da-btn da-btn--primary">
+                    Join the Mailing List
+                  </a>
+                </div>
+              )}
+            </div>
+            {/* Tagline moved directly under the button/wrap for mobile */}
+            <p className="da-hero__cta-tagline"><em>The time to build is now.</em></p>
+            
+            {!isMac && (
+              <p className="da-hero__platform-hint">
+                macOS only at launch. We&rsquo;ll notify you when your
+                platform is supported.
+              </p>
+            )}
+          </ScrollReveal>
+        </div>
+      </div>
+
+      <ScrollReveal delay={0.2} className="da-hero__video-col">
         <div className="da-hero__video">
           <p className="da-video-hint">
             <span className="da-video-hint__label">Recursive Power</span>
@@ -514,7 +572,7 @@ function PricingSection({ isMac }: { isMac: boolean }) {
             </ul>
             {isMac ? (
               <a href="/login" className="da-price-card__cta">
-                Try It Out
+                Get Started
               </a>
             ) : (
               <div className="da-price-card__cta-wrap">

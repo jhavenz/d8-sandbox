@@ -229,16 +229,35 @@
   }
 }
 
+/* --- Utilities --- */
+
+.da-only-desktop {
+  display: flex;
+}
+
+.da-only-mobile {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .da-only-desktop {
+    display: none !important;
+  }
+  .da-only-mobile {
+    display: flex !important;
+  }
+}
+
 /* --- Hero --- */
 
 .da-hero {
   display: grid;
   grid-template-columns: 1fr 1.4fr;
-  align-items: center;
+  align-items: start;
   gap: 4rem;
   max-width: 1200px;
   margin-inline: auto;
-  padding: 7rem 1.5rem 5rem;
+  padding: 10rem 1.5rem 6rem;
   position: relative;
 }
 
@@ -247,6 +266,11 @@
   flex-direction: column;
   align-items: flex-start;
   text-align: left;
+}
+
+.da-hero__video-col {
+  align-self: start;
+  margin-top: 3.8125rem;
 }
 
 .da-hero__video {
@@ -290,7 +314,8 @@
 }
 
 .da-hero__logo {
-  margin-bottom: 1.5rem;
+  margin-top: 0;
+  margin-bottom: 0.25rem;
 }
 
 .da-hero__slogan {
@@ -308,6 +333,7 @@
   font-size: clamp(1.75rem, 3.5vw, 2.5rem);
   line-height: 1.2;
   color: var(--da-text);
+  margin-top: 0;
   margin-bottom: 0.5rem;
   max-width: 720px;
 }
@@ -341,7 +367,7 @@
   color: var(--da-muted);
   line-height: 1.7;
   max-width: 520px;
-  margin-bottom: 1rem;
+  margin-bottom: 2.5rem;
 }
 
 .da-hero__kicker {
@@ -442,8 +468,8 @@
   .da-hero {
     grid-template-columns: 1fr;
     min-height: auto;
-    padding: 3rem 2rem 2rem;
-    gap: 2rem;
+    padding: 7rem 1.5rem 4rem;
+    gap: 1.5rem;
     text-align: center;
   }
 
@@ -453,12 +479,12 @@
   }
 
   .da-hero__logo {
-    margin-bottom: 1rem;
+    margin-bottom: 2rem;
   }
 
   .da-hero__headline {
-    font-size: 1.5rem;
-    margin-bottom: 0.375rem;
+    font-size: 1.875rem;
+    margin-bottom: 0.75rem;
   }
 
   .da-hero__tagline {
@@ -484,9 +510,24 @@
   }
 
   .da-hero__actions {
-    margin-bottom: 1.5rem;
+    margin-bottom: 0.5rem;
     flex-direction: column;
     align-items: center;
+  }
+
+  .da-hero__cta-tagline {
+    margin-bottom: 1.5rem;
+    text-align: center;
+  }
+
+  .da-hero__cta-wrap {
+    align-items: center;
+  }
+
+  .da-hero__platform-hint {
+    text-align: center;
+    margin-top: 0.75rem;
+    max-width: 240px;
   }
 
   .da-hero__actions .da-btn {
@@ -498,6 +539,11 @@
   .da-video-hint {
     font-size: 0.625rem;
     margin-bottom: 0.5rem;
+    text-align: center;
+  }
+
+  .da-hero__video-col {
+    margin-top: 0;
   }
 
   .da-hero__video {
@@ -3726,5 +3772,8 @@
 
   .da-faq {
     text-align: left;
+  }
+}
+lign: left;
   }
 }

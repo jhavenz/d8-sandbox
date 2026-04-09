@@ -252,9 +252,14 @@ function Hero({ isMac }: { isMac: boolean }) {
           <ScrollReveal delay={0.22}>
             <p className="da-hero__sub">
               Your agents are blind to what their code does while it runs.
-              Daemon8 closes the loop &mdash; observe everything your app
-              emits, then respond: run JavaScript, capture screenshots,
-              inject CSS. Every agent, every provider, one continuous stream.
+              Daemon8 closes the loop &mdash; observe everything any of your
+              applications send it, then respond with any agent: run
+              JavaScript, capture screenshots, or message other observing
+              agents &mdash; even message them directly. Like mycelium
+              connects the wood wide web, Daemon8 creates a local agentic
+              web via MCP and a local endpoint for any app to contribute to.
+              Provider-agnostic, local-first, and built in Rust. We&rsquo;re
+              just scratching the surface.
             </p>
 
             <ul className="da-hero__proof">
@@ -269,7 +274,7 @@ function Hero({ isMac }: { isMac: boolean }) {
             <div className="da-hero__actions">
               {isMac ? (
                 <a href="/login" className="da-btn da-btn--primary">
-                  Try it out
+                  Get Started
                 </a>
               ) : (
                 <div className="da-hero__cta-wrap">
@@ -283,7 +288,7 @@ function Hero({ isMac }: { isMac: boolean }) {
                 </div>
               )}
             </div>
-            <p className="da-hero__cta-tagline">Powered by Rust.</p>
+            <p className="da-hero__cta-tagline"><em>The time to build is now.</em></p>
           </ScrollReveal>
         </div>
       </div>
