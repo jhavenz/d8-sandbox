@@ -95,8 +95,18 @@ While this is a monorepo, each subdirectory has its own `.github/workflows/` pre
 - Rust edition 2024
 - Commit messages: one-liner only
 
-## Skills
+## Expert Agents (use proactively — do not do this work inline)
 
-- `/1st-principles-software-architect-and-rust-engineer` for architectural decisions
-- `/dioxus-multi-binary-server-client-expert` for future dashboard work
-- `/dioxus-ai-browser-frontend` for future agent visualization
+Specialized agents exist for a reason. Use them instead of reasoning from scratch.
+
+| Task | Agent |
+|------|-------|
+| Any non-trivial implementation plan | `Plan` subagent |
+| Codebase exploration, file/symbol search | `Explore` subagent |
+| Rust architecture, systems design, CDP/MCP work | `daemon8-runtime-engineer` agent |
+| CDP research, web fetching, multi-step investigation | `general-purpose` agent |
+| Rust architecture + first-principles design | `/1st-principles-software-architect-and-rust-engineer` skill |
+| Future dashboard (Dioxus) | `/dioxus-multi-binary-server-client-expert` skill |
+| Future agent visualization | `/dioxus-ai-browser-frontend` skill |
+
+**Rule**: If a task matches an agent's description, use it. Do not approximate the expertise inline.
