@@ -560,7 +560,10 @@ fn setup_service() -> Result<()> {
         return Ok(());
     }
 
-    let should_install: bool = cliclack::confirm("Install as system service?")
+    cliclack::log::info(
+        "Recommended: starts automatically at login and restarts on crash.",
+    )?;
+    let should_install: bool = cliclack::confirm("Install Daemon8 as a system service?")
         .initial_value(true)
         .interact()?;
 
