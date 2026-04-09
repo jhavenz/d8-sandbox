@@ -451,6 +451,9 @@
 @media (max-width: 768px) {
   .da-hero {
     grid-template-columns: 1fr;
+    grid-template-areas: 
+      "content"
+      "video";
     min-height: auto;
     padding: 7rem 1.5rem 4rem;
     gap: 1.5rem;
