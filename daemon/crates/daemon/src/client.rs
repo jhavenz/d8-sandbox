@@ -104,6 +104,30 @@ pub enum ChromeSubcommand {
         #[command(flatten)]
         client: ClientArgs,
     },
+    /// Mobile emulation
+    SetViewport {
+        #[arg(long, default_value = "390")]
+        width: u32,
+        #[arg(long, default_value = "844")]
+        height: u32,
+        #[arg(long, default_value = "3.0")]
+        scale: f64,
+        #[arg(long, default_value = "true")]
+        mobile: bool,
+        #[arg(long)]
+        ua: Option<String>,
+        #[arg(long)]
+        tab: Option<String>,
+        #[command(flatten)]
+        client: ClientArgs,
+    },
+    /// Restore desktop viewport
+    ClearViewport {
+        #[arg(long)]
+        tab: Option<String>,
+        #[command(flatten)]
+        client: ClientArgs,
+    },
 }
 
 fn base_url(port: u16) -> String {
@@ -393,6 +417,18 @@ pub async fn cmd_chrome(sub: ChromeSubcommand) -> Result<()> {
             tab,
             client,
         } => cmd_chrome_dom(selector, tab, client).await,
+        ChromeSubcommand::SetViewport {
+            width,
+            height,
+            scale,
+            mobile,
+            ua,
+            tab,
+            client,
+        } => cmd_chrome_set_viewport(width, height, scale, mobile, ua, tab, client).await,
+        ChromeSubcommand::ClearViewport { tab, client } => {
+            cmd_chrome_clear_viewport(tab, client).await
+        }
     }
 }
 
@@ -674,6 +710,84 @@ async fn cmd_chrome_dom(
         println!("{display}");
     } else {
         println!("No HTML returned.");
+    }
+
+    Ok(())
+}
+
+async fn cmd_chrome_set_viewport(
+    width: u32,
+    height: u32,
+    scale: f64,
+    mobile: bool,
+    ua: Option<String>,
+    tab: Option<String>,
+    client_args: ClientArgs,
+) -> Result<()> {
+    let url = format!("{}/api/browser/act", base_url(client_args.port));
+    let body = serde_json::json!({
+        "action": "set_viewport",
+        "tab_id": tab,
+        "viewport_width": width,
+        "viewport_height": height,
+        "viewport_scale": scale,
+        "viewport_mobile": mobile,
+        "viewport_ua": ua,
+    });
+
+    let client = reqwest::Client::new();
+    let resp = client
+        .post(&url)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| handle_reqwest_error(e, client_args.port))?;
+    let resp = check_response(resp).await?;
+
+    let result: serde_json::Value = resp.json().await.context("failed to parse response")?;
+
+    if client_args.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&result).unwrap_or_default()
+        );
+    } else {
+        println!(
+            "Viewport set to {}x{} (scale={})",
+            result.get("width").and_then(|v| v.as_u64()).unwrap_or(0),
+            result.get("height").and_then(|v| v.as_u64()).unwrap_or(0),
+            result.get("scale").and_then(|v| v.as_f64()).unwrap_or(0.0)
+        );
+    }
+
+    Ok(())
+}
+
+async fn cmd_chrome_clear_viewport(tab: Option<String>, client_args: ClientArgs) -> Result<()> {
+    let url = format!("{}/api/browser/act", base_url(client_args.port));
+    let body = serde_json::json!({
+        "action": "clear_viewport",
+        "tab_id": tab,
+    });
+
+    let client = reqwest::Client::new();
+    let resp = client
+        .post(&url)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| handle_reqwest_error(e, client_args.port))?;
+    let resp = check_response(resp).await?;
+
+    let result: serde_json::Value = resp.json().await.context("failed to parse response")?;
+
+    if client_args.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&result).unwrap_or_default()
+        );
+    } else {
+        println!("Viewport cleared");
     }
 
     Ok(())

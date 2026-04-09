@@ -1,0 +1,108 @@
+{
+  "targets": [
+    {
+      "name": "Official MCP Registry",
+      "type": "ci-automated",
+      "url": "https://registry.modelcontextprotocol.io",
+      "status": "pending",
+      "submitted_at": null,
+      "notes": "Automated via mcp-registry.yml on v* tags. PulseMCP ingests from registry weekly — no separate PulseMCP submission needed."
+    },
+    {
+      "name": "punkpeye/awesome-mcp-servers",
+      "type": "github-pr",
+      "repo": "punkpeye/awesome-mcp-servers",
+      "category": "Development Tools",
+      "status": "pending",
+      "pr_url": null,
+      "submitted_at": null,
+      "merged_at": null,
+      "notes": "Bot fast-track: script appends 🤖🤖🤖 to PR title. Alphabetical insertion within category."
+    },
+    {
+      "name": "appcypher/awesome-mcp-servers",
+      "type": "github-pr",
+      "repo": "appcypher/awesome-mcp-servers",
+      "category": "Development Tools",
+      "status": "pending",
+      "pr_url": null,
+      "submitted_at": null,
+      "merged_at": null,
+      "notes": "Add entry at bottom of category (not alphabetical — their convention)."
+    },
+    {
+      "name": "mcp.so",
+      "type": "github-comment",
+      "repo": "chatmcp/mcp-directory",
+      "issue": 1,
+      "status": "pending",
+      "comment_url": null,
+      "submitted_at": null,
+      "notes": "Post GitHub repo URL as comment on issue #1. Maintainer manually approves."
+    },
+    {
+      "name": "mcpservers.org",
+      "type": "manual-form",
+      "url": "https://mcpservers.org/submit",
+      "status": "pending",
+      "submitted_at": null,
+      "notes": "wong2's list redirects here instead of accepting PRs."
+    },
+    {
+      "name": "DevHunt",
+      "type": "manual-form",
+      "url": "https://devhunt.org",
+      "status": "pending",
+      "submitted_at": null,
+      "notes": "GitHub OAuth required. DR62 dofollow backlink. Free."
+    },
+    {
+      "name": "SaaSHub",
+      "type": "manual-form",
+      "url": "https://saashub.com/submit",
+      "status": "pending",
+      "submitted_at": null,
+      "notes": "One submission unlocks push to 108 directories from their dashboard. Do this early."
+    },
+    {
+      "name": "There's An AI For That",
+      "type": "manual-paid",
+      "url": "https://theresanaiforthat.com",
+      "status": "pending",
+      "submitted_at": null,
+      "notes": "2M+ monthly visitors. Paid listing. Check their monthly free X thread for a chance at free listing."
+    },
+    {
+      "name": "Futurepedia",
+      "type": "manual-form",
+      "url": "https://futurepedia.io",
+      "status": "pending",
+      "submitted_at": null,
+      "notes": "2M+ monthly visitors. Free submission."
+    },
+    {
+      "name": "Toolify.ai",
+      "type": "manual-form",
+      "url": "https://toolify.ai",
+      "status": "pending",
+      "submitted_at": null,
+      "notes": null
+    },
+    {
+      "name": "AlternativeTo",
+      "type": "manual-form",
+      "url": "https://alternativeto.net",
+      "status": "pending",
+      "submitted_at": null,
+      "notes": "List competitors: browser-use, Playwright MCP, Chrome DevTools MCP, Browserbase."
+    },
+    {
+      "name": "Product Hunt",
+      "type": "manual-campaign",
+      "url": "https://producthunt.com/posts/new",
+      "status": "pending",
+      "submitted_at": null,
+      "notes": "Self-hunting officially supported. Launch 12:01 AM PT Tue or Wed. Need 50+ supporters ready at launch. Comment quality > upvote count in 2026 algorithm."
+    }
+  ]
+}

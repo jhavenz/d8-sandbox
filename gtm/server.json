@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "ai.daemon8/daemon8",
+  "title": "Daemon8",
+  "description": "Real-time browser context streaming for AI coding agents. Gives LLMs live visibility into running apps and browsers via Chrome DevTools Protocol — console output, network traffic, DOM snapshots, screenshots — through a native MCP server that requires zero code changes to your existing stack.",
+  "repository": {
+    "url": "https://github.com/havy-tech/daemon8",
+    "source": "github"
+  },
+  "version": "0.0.0",
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://daemon8.ai/releases/v0.0.0/daemon8-mcp-server-aarch64-apple-darwin.tar.gz",
+      "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "runtimeHint": "daemon8",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

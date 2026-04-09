@@ -58,6 +58,19 @@ pub struct ActRequest {
     pub selector: Option<String>,
     pub css: Option<String>,
     pub temporary: Option<bool>,
+    pub viewport_width: Option<u32>,
+    pub viewport_height: Option<u32>,
+    pub viewport_scale: Option<f64>,
+    pub viewport_mobile: Option<bool>,
+    pub viewport_ua: Option<String>,
+    pub network_preset: Option<String>,
+    pub url: Option<String>,
+    pub storage_types: Option<String>,
+    pub store_type: Option<String>,
+    pub storage_key: Option<String>,
+    pub storage_value: Option<String>,
+    pub x: Option<f64>,
+    pub y: Option<f64>,
 }
 
 // Mirrors the equivalent in daemon8-mcp; keep in sync if the pattern syntax changes.
@@ -400,6 +413,213 @@ async fn handle_chrome_act(State(state): State<ApiState>, Json(req): Json<ActReq
                     Ok(Ok(html)) => {
                         (StatusCode::OK, Json(serde_json::json!({ "html": html }))).into_response()
                     }
+                    Ok(Err(e)) => error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+                    Err(_) => error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed"),
+                },
+            }
+        }
+        "set_viewport" => {
+            let width = req.viewport_width.unwrap_or(390);
+            let height = req.viewport_height.unwrap_or(844);
+            let scale = req.viewport_scale.unwrap_or(2.0);
+            let mobile = req.viewport_mobile.unwrap_or(true);
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            let action = BrowserAction::SetViewport {
+                tab_id: req.tab_id,
+                width,
+                height,
+                device_scale_factor: scale,
+                mobile,
+                user_agent: req.viewport_ua,
+                reply: tx,
+            };
+            if let Err(e) = state.chrome_cmd_tx.send(ChromeCommand::Action(action)) {
+                return error_json(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("send failed: {e}"),
+                );
+            }
+            match tokio::time::timeout(Duration::from_secs(30), rx).await {
+                Err(_) => error_json(StatusCode::GATEWAY_TIMEOUT, "timed out"),
+                Ok(reply) => match reply {
+                    Ok(Ok(())) => (
+                        StatusCode::OK,
+                        Json(serde_json::json!({
+                            "viewport_set": true,
+                            "width": width,
+                            "height": height,
+                            "scale": scale,
+                            "mobile": mobile,
+                        })),
+                    )
+                        .into_response(),
+                    Ok(Err(e)) => error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+                    Err(_) => error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed"),
+                },
+            }
+        }
+        "clear_viewport" => {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            let action = BrowserAction::ClearViewport {
+                tab_id: req.tab_id,
+                reply: tx,
+            };
+            if let Err(e) = state.chrome_cmd_tx.send(ChromeCommand::Action(action)) {
+                return error_json(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("send failed: {e}"),
+                );
+            }
+            match tokio::time::timeout(Duration::from_secs(30), rx).await {
+                Err(_) => error_json(StatusCode::GATEWAY_TIMEOUT, "timed out"),
+                Ok(reply) => match reply {
+                    Ok(Ok(())) => (
+                        StatusCode::OK,
+                        Json(serde_json::json!({ "viewport_cleared": true })),
+                    )
+                        .into_response(),
+                    Ok(Err(e)) => error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+                    Err(_) => error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed"),
+                },
+            }
+        }
+        "navigate" => {
+            let url = match req.url {
+                Some(url) => url,
+                None => return error_json(StatusCode::BAD_REQUEST, "missing 'url' field"),
+            };
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            let action = BrowserAction::Navigate {
+                tab_id: req.tab_id,
+                url,
+                reply: tx,
+            };
+            if let Err(e) = state.chrome_cmd_tx.send(ChromeCommand::Action(action)) {
+                return error_json(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("send failed: {e}"),
+                );
+            }
+            match tokio::time::timeout(Duration::from_secs(30), rx).await {
+                Err(_) => error_json(StatusCode::GATEWAY_TIMEOUT, "timed out"),
+                Ok(reply) => match reply {
+                    Ok(Ok(final_url)) => (
+                        StatusCode::OK,
+                        Json(serde_json::json!({ "navigated": true, "url": final_url })),
+                    )
+                        .into_response(),
+                    Ok(Err(e)) => error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+                    Err(_) => error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed"),
+                },
+            }
+        }
+        "network_conditions" => {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            let action = BrowserAction::SetNetworkConditions {
+                tab_id: req.tab_id,
+                preset: req.network_preset.unwrap_or_else(|| "restore".to_string()),
+                reply: tx,
+            };
+            if let Err(e) = state.chrome_cmd_tx.send(ChromeCommand::Action(action)) {
+                return error_json(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("send failed: {e}"),
+                );
+            }
+            match tokio::time::timeout(Duration::from_secs(30), rx).await {
+                Err(_) => error_json(StatusCode::GATEWAY_TIMEOUT, "timed out"),
+                Ok(reply) => match reply {
+                    Ok(Ok(())) => (StatusCode::OK, Json(serde_json::json!({ "status": "ok" }))).into_response(),
+                    Ok(Err(e)) => error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+                    Err(_) => error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed"),
+                },
+            }
+        }
+        "storage_clear" => {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            let action = BrowserAction::StorageClear {
+                tab_id: req.tab_id,
+                storage_types: req.storage_types.unwrap_or_else(|| "all".to_string()),
+                reply: tx,
+            };
+            if let Err(e) = state.chrome_cmd_tx.send(ChromeCommand::Action(action)) {
+                return error_json(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("send failed: {e}"),
+                );
+            }
+            match tokio::time::timeout(Duration::from_secs(30), rx).await {
+                Err(_) => error_json(StatusCode::GATEWAY_TIMEOUT, "timed out"),
+                Ok(reply) => match reply {
+                    Ok(Ok(())) => (StatusCode::OK, Json(serde_json::json!({ "cleared": true }))).into_response(),
+                    Ok(Err(e)) => error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+                    Err(_) => error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed"),
+                },
+            }
+        }
+        "storage_inspect" => {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            let action = BrowserAction::StorageInspect {
+                tab_id: req.tab_id,
+                reply: tx,
+            };
+            if let Err(e) = state.chrome_cmd_tx.send(ChromeCommand::Action(action)) {
+                return error_json(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("send failed: {e}"),
+                );
+            }
+            match tokio::time::timeout(Duration::from_secs(30), rx).await {
+                Err(_) => error_json(StatusCode::GATEWAY_TIMEOUT, "timed out"),
+                Ok(reply) => match reply {
+                    Ok(Ok(data)) => (StatusCode::OK, Json(data)).into_response(),
+                    Ok(Err(e)) => error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+                    Err(_) => error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed"),
+                },
+            }
+        }
+        "storage_set" => {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            let action = BrowserAction::StorageSet {
+                tab_id: req.tab_id,
+                store_type: req.store_type.unwrap_or_else(|| "localstorage".to_string()),
+                key: req.storage_key.unwrap_or_default(),
+                value: req.storage_value.unwrap_or_default(),
+                reply: tx,
+            };
+            if let Err(e) = state.chrome_cmd_tx.send(ChromeCommand::Action(action)) {
+                return error_json(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("send failed: {e}"),
+                );
+            }
+            match tokio::time::timeout(Duration::from_secs(30), rx).await {
+                Err(_) => error_json(StatusCode::GATEWAY_TIMEOUT, "timed out"),
+                Ok(reply) => match reply {
+                    Ok(Ok(())) => (StatusCode::OK, Json(serde_json::json!({ "set": true }))).into_response(),
+                    Ok(Err(e)) => error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+                    Err(_) => error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed"),
+                },
+            }
+        }
+        "element_at_point" => {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            let action = BrowserAction::ElementAtPoint {
+                tab_id: req.tab_id,
+                x: req.x.unwrap_or(0.0),
+                y: req.y.unwrap_or(0.0),
+                reply: tx,
+            };
+            if let Err(e) = state.chrome_cmd_tx.send(ChromeCommand::Action(action)) {
+                return error_json(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("send failed: {e}"),
+                );
+            }
+            match tokio::time::timeout(Duration::from_secs(30), rx).await {
+                Err(_) => error_json(StatusCode::GATEWAY_TIMEOUT, "timed out"),
+                Ok(reply) => match reply {
+                    Ok(Ok(data)) => (StatusCode::OK, Json(data)).into_response(),
                     Ok(Err(e)) => error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
                     Err(_) => error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed"),
                 },
