@@ -349,7 +349,13 @@ fn detect_ai_tools() -> Vec<(&'static str, PathBuf, bool)> {
         if home_dir_exists(detect_dir) {
             let already = config_path.exists()
                 && std::fs::read_to_string(&config_path)
-                    .map(|c| c.contains("daemon8"))
+                    .ok()
+                    .and_then(|c| serde_json::from_str::<serde_json::Value>(&c).ok())
+                    .and_then(|v| {
+                        v.get("mcpServers")?
+                            .as_object()
+                            .map(|m| m.contains_key("daemon8"))
+                    })
                     .unwrap_or(false);
             tools.push((*name, config_path.clone(), already));
         }
@@ -363,18 +369,58 @@ fn write_mcp_config(tool_name: &str, config_path: &Path) -> Result<()> {
         std::fs::create_dir_all(parent)?;
     }
 
+    // Claude Code's restricted PATH won't resolve bare "daemon8"; use the absolute path.
+    let binary_path =
+        std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("daemon8"));
+
     let daemon8_entry = serde_json::json!({
         "type": "http",
         "url": "http://localhost:9077/mcp"
     });
 
     let channel_entry = serde_json::json!({
-        "command": "daemon8",
+        "command": binary_path.to_string_lossy(),
         "args": ["channel"]
     });
 
     let include_channel = tool_name == "Claude Code";
 
+    // For Claude Code, prefer the official CLI interface which safely patches the JSON.
+    if tool_name == "Claude Code" {
+        let http_ok = std::process::Command::new("claude")
+            .args([
+                "mcp",
+                "add",
+                "--transport",
+                "http",
+                "daemon8",
+                "http://localhost:9077/mcp",
+            ])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+
+        if http_ok {
+            // Also add the stdio channel sidecar.
+            let _ = std::process::Command::new("claude")
+                .args([
+                    "mcp",
+                    "add",
+                    "--transport",
+                    "stdio",
+                    "daemon8-channel",
+                    binary_path.to_str().unwrap_or("daemon8"),
+                    "--",
+                    "channel",
+                ])
+                .status();
+            return Ok(());
+        }
+        // Fall through to manual JSON patch if CLI not available.
+    }
+
+    // Manual JSON patch: surgical edit of mcpServers only, atomic rename to avoid
+    // corrupting the file if the write is interrupted.
     if config_path.exists() {
         let contents = std::fs::read_to_string(config_path)?;
         let mut json: serde_json::Value =
@@ -393,7 +439,9 @@ fn write_mcp_config(tool_name: &str, config_path: &Path) -> Result<()> {
             }
         }
 
-        std::fs::write(config_path, serde_json::to_string_pretty(&json)?)?;
+        let tmp = config_path.with_extension("tmp");
+        std::fs::write(&tmp, serde_json::to_string_pretty(&json)?)?;
+        std::fs::rename(&tmp, config_path)?;
     } else {
         let mut servers = serde_json::json!({ "daemon8": daemon8_entry });
         if include_channel {
