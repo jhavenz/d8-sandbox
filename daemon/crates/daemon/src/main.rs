@@ -712,7 +712,7 @@ async fn bind_with_retry(addr: &str, port: u16) -> Result<tokio::net::TcpListene
     for attempt in 1..=MAX_ATTEMPTS {
         match tokio::net::TcpListener::bind(addr).await {
             Ok(listener) => return Ok(listener),
-            Err(e) if attempt < MAX_ATTEMPTS => {
+            Err(_e) if attempt < MAX_ATTEMPTS => {
                 let holder = find_port_holder(port);
                 tracing::warn!(
                     attempt,
@@ -1127,7 +1127,7 @@ fn stdin_is_real_pipe() -> bool {
 fn stdin_is_real_pipe() -> bool {
     use std::os::windows::io::AsRawHandle;
     // GetFileType returns FILE_TYPE_PIPE (3) for anonymous pipes.
-    extern "system" {
+    unsafe extern "system" {
         fn GetFileType(hFile: *mut std::ffi::c_void) -> u32;
     }
     let handle = std::io::stdin().as_raw_handle();

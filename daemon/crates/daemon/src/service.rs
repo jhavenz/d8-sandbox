@@ -1,5 +1,6 @@
 use anyhow::{Context, Result};
 use std::path::PathBuf;
+#[cfg(target_os = "macos")]
 use std::process::Output;
 
 const LABEL: &str = "dev.daemon8.daemon";
@@ -28,24 +29,35 @@ pub fn cmd_install() -> Result<()> {
     let binary = binary_path()?;
     let binary_str = binary.display().to_string();
 
-    let cfg = crate::config::load(None).unwrap_or_default();
-    let chrome_endpoint = if !cfg.browser.path.is_empty() || cfg.browser.auto_connect {
-        Some(cfg.browser.endpoint.clone())
-    } else {
-        None
-    };
-
     println!("Installing daemon8 service...");
     println!("  Binary: {binary_str}");
 
     #[cfg(target_os = "macos")]
     {
+        let cfg = crate::config::load(None).unwrap_or_default();
+        let chrome_endpoint = if !cfg.browser.path.is_empty() || cfg.browser.auto_connect {
+            Some(cfg.browser.endpoint.clone())
+        } else {
+            None
+        };
         install_launchd(&binary_str, chrome_endpoint.as_deref())?;
     }
 
     #[cfg(target_os = "linux")]
     {
+        let cfg = crate::config::load(None).unwrap_or_default();
+        let chrome_endpoint = if !cfg.browser.path.is_empty() || cfg.browser.auto_connect {
+            Some(cfg.browser.endpoint.clone())
+        } else {
+            None
+        };
         install_systemd(&binary_str, chrome_endpoint.as_deref())?;
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        println!();
+        println!("Daemon8 is now running. MCP clients connect to http://localhost:9077/mcp");
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
@@ -53,11 +65,8 @@ pub fn cmd_install() -> Result<()> {
         eprintln!("  Windows autostart: place a shortcut to 'daemon8 serve' in:");
         eprintln!(r"    %APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup");
         eprintln!("  Or use Task Scheduler (run at logon, without elevation).");
-        return Ok(());
     }
 
-    println!();
-    println!("Daemon8 is now running. MCP clients connect to http://localhost:9077/mcp");
     Ok(())
 }
 
@@ -65,23 +74,20 @@ pub fn cmd_uninstall() -> Result<()> {
     println!("Removing daemon8 service...");
 
     #[cfg(target_os = "macos")]
-    {
-        uninstall_launchd()?;
-    }
+    uninstall_launchd()?;
 
     #[cfg(target_os = "linux")]
+    uninstall_systemd()?;
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
-        uninstall_systemd()?;
+        println!();
+        println!("Daemon8 service removed. Run 'daemon8 serve' to start manually.");
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    {
-        eprintln!("  Remove daemon8 from your Startup folder or Task Scheduler.");
-        return Ok(());
-    }
+    eprintln!("  Remove daemon8 from your Startup folder or Task Scheduler.");
 
-    println!();
-    println!("Daemon8 service removed. Run 'daemon8 serve' to start manually.");
     Ok(())
 }
 
