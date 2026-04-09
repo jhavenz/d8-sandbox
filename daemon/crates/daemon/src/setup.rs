@@ -94,8 +94,11 @@ pub async fn cmd_setup(license_key: Option<String>) -> Result<()> {
 async fn setup_license(config_path: &Path, pre_supplied: Option<String>) -> Result<()> {
     // Installer passes key via --license-key; env var is a secondary fallback.
     // Either source skips the interactive prompt and writes directly.
-    let pre_supplied = pre_supplied
-        .or_else(|| std::env::var("DAEMON8_LICENSE_KEY").ok().filter(|k| !k.is_empty()));
+    let pre_supplied = pre_supplied.or_else(|| {
+        std::env::var("DAEMON8_LICENSE_KEY")
+            .ok()
+            .filter(|k| !k.is_empty())
+    });
 
     if let Some(key) = pre_supplied {
         write_license_key(config_path, &key)?;
@@ -233,12 +236,10 @@ async fn validate_key(key: &str) -> Result<String> {
         401 => anyhow::bail!(
             "license key not recognized -- check your key at https://daemon8.ai/dashboard"
         ),
-        402 => anyhow::bail!(
-            "subscription expired -- renew at https://daemon8.ai/dashboard"
-        ),
-        403 => anyhow::bail!(
-            "license bound to another machine -- deactivate it from your dashboard"
-        ),
+        402 => anyhow::bail!("subscription expired -- renew at https://daemon8.ai/dashboard"),
+        403 => {
+            anyhow::bail!("license bound to another machine -- deactivate it from your dashboard")
+        }
         status => anyhow::bail!("server returned HTTP {status}"),
     }
 }
@@ -531,18 +532,16 @@ fn setup_service() -> Result<()> {
     if service_installed() {
         let addr: std::net::SocketAddr = "127.0.0.1:9077".parse().unwrap();
         let running =
-            std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_secs(1))
-                .is_ok();
+            std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_secs(1)).is_ok();
 
         if running {
             cliclack::log::info("System service: running")?;
             return Ok(());
         }
 
-        let repair: bool =
-            cliclack::confirm("System service registered but not running. Repair?")
-                .initial_value(true)
-                .interact()?;
+        let repair: bool = cliclack::confirm("System service registered but not running. Repair?")
+            .initial_value(true)
+            .interact()?;
 
         if !repair {
             cliclack::log::warning("Run 'daemon8 install' to repair later.")?;
@@ -561,9 +560,7 @@ fn setup_service() -> Result<()> {
         return Ok(());
     }
 
-    cliclack::log::info(
-        "Recommended: starts automatically at login and restarts on crash.",
-    )?;
+    cliclack::log::info("Recommended: starts automatically at login and restarts on crash.")?;
     let should_install: bool = cliclack::confirm("Install Daemon8 as a system service?")
         .initial_value(true)
         .interact()?;

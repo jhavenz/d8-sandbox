@@ -51,9 +51,7 @@ pub fn cmd_install() -> Result<()> {
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         eprintln!("  Windows autostart: place a shortcut to 'daemon8 serve' in:");
-        eprintln!(
-            r"    %APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"
-        );
+        eprintln!(r"    %APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup");
         eprintln!("  Or use Task Scheduler (run at logon, without elevation).");
         return Ok(());
     }
