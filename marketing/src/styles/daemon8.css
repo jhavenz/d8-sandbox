@@ -321,6 +321,12 @@
   margin-bottom: 0.25rem;
 }
 
+.da-hero__wordmark {
+  height: 48px;
+  width: auto;
+  margin-left: -10px;
+}
+
 .da-hero__slogan {
   font-family: var(--font-mono);
   font-size: 0.8125rem;
@@ -475,6 +481,11 @@
     margin-bottom: 2rem;
   }
 
+  .da-hero__wordmark-mobile {
+    height: 64px;
+    width: auto;
+  }
+
   .da-hero__headline {
     font-size: 1.875rem;
     margin-bottom: 0.75rem;
@@ -492,7 +503,7 @@
   .da-hero__sub {
     font-size: 0.8125rem;
     line-height: 1.6;
-    margin-bottom: 0.75rem;
+    margin-bottom: 3rem;
   }
 
   .da-hero__sub--punchy {
