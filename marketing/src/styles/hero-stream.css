@@ -2,7 +2,6 @@
 
 .da-hero__content {
   position: relative;
-  isolation: isolate;
 }
 
 .da-hero-lemni {
@@ -11,7 +10,7 @@
   left: 0;
   right: 0;
   height: 200px;
-  z-index: 0;
+  z-index: 2;
   pointer-events: none;
   overflow: hidden;
 }
@@ -25,7 +24,7 @@
 /* All text content sits above the canvas layer */
 .da-hero__content-inner {
   position: relative;
-  z-index: 1;
+  z-index: 3;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -78,7 +77,6 @@
     height: 200px;
     margin-top: -0.5rem;
     margin-bottom: 3rem;
-    opacity: 0.7;
   }
 
   .da-hero__content-inner {

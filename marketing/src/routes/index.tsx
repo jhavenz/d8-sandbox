@@ -74,7 +74,7 @@ function HeroStream() {
     if (!ctx) return;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const COUNT = window.innerWidth <= 768 ? 12 : 24;
+    const COUNT = window.innerWidth <= 768 ? 20 : 24;
     const BASE_SPEED = 0.009;
 
     let width = 0;
@@ -156,8 +156,8 @@ function HeroStream() {
     const particles: Particle[] = Array.from({ length: COUNT }, (_, i) => ({
       t: (i / COUNT) * Math.PI * 2,
       speed: BASE_SPEED * (0.8 + Math.random() * 0.4),
-      radius: 1.4 + Math.random() * 2.0,
-      glowR: 7 + Math.random() * 11,
+      radius: 1.8 + Math.random() * 2.2,
+      glowR: 10 + Math.random() * 14,
     }));
 
     let pulse = 0;
@@ -176,7 +176,7 @@ function HeroStream() {
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
-      ctx.strokeStyle = 'rgba(120, 155, 230, 0.12)';
+      ctx.strokeStyle = 'rgba(120, 155, 230, 0.22)';
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
@@ -184,9 +184,9 @@ function HeroStream() {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = '600 11px Inconsolata, monospace';
-      ctx.fillStyle = 'rgba(47, 129, 247, 0.45)';
+      ctx.fillStyle = 'rgba(47, 129, 247, 0.75)';
       ctx.fillText('OBSERVE', cx - a * 0.52, cy);
-      ctx.fillStyle = 'rgba(63, 185, 80, 0.45)';
+      ctx.fillStyle = 'rgba(63, 185, 80, 0.75)';
       ctx.fillText('RESPOND', cx + a * 0.52, cy);
 
       // Center crossing node -- Daemon8, where the loops meet
@@ -207,7 +207,7 @@ function HeroStream() {
         const pos = lem(p.t);
 
         const glow = ctx.createRadialGradient(pos.x, pos.y, 0, pos.x, pos.y, p.glowR);
-        glow.addColorStop(0, lobeColor(pos.x, 0.22));
+        glow.addColorStop(0, lobeColor(pos.x, 0.38));
         glow.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = glow;
         ctx.beginPath();
@@ -468,43 +468,13 @@ function SpeedSection() {
       <ScrollReveal>
         <h2 className="da-section__heading">Built in Rust.</h2>
         <p className="da-section__subhead">
-          A single binary. No runtime dependencies. Installs as a system
-          service, starts on login, restarts on crash. The CLI gives you
-          full control over the daemon, observations, browser, and
-          connected devices.
+          A single binary. No runtime dependencies. Setup handles
+          everything &mdash; system service, login item, crash recovery.
+          The CLI gives you access to observations, connections, and
+          device controls when you need them.
         </p>
       </ScrollReveal>
 
-      <ScrollReveal delay={0.1}>
-        <Terminal title="daemon8 --help">
-          <pre className="da-terminal__pre">{`Runtime observation layer for AI coding agents
-
-Usage: daemon8 [OPTIONS] [COMMAND]
-
-Commands:
-  serve        Start the daemon server
-  status       Show daemon health and status
-  tail         Stream observations in real-time
-  query        Query stored observations
-  connections  List active data source connections
-  browser      Browser DevTools commands
-  logs         Show log file location or tail logs
-  config       Show or modify configuration
-  completions  Generate shell completions
-  install      Install daemon8 as a system service
-  uninstall    Remove daemon8 system service
-  setup        Interactive setup wizard
-  channel      Real-time alert relay for Claude Code
-  license      Show license status or activate
-  help         Print this message or the help of the
-               given subcommand(s)
-
-Options:
-      --config <CONFIG>
-  -v, --verbose
-  -h, --help             Print help`}</pre>
-        </Terminal>
-      </ScrollReveal>
     </section>
   );
 }
