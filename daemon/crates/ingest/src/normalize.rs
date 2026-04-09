@@ -10,11 +10,11 @@ use daemon8_types::{Observation, ObservationKind, Origin, Severity, SourceLocati
 pub fn normalize(mut raw: Value) -> Observation {
     let obj = raw.as_object_mut();
 
-    let (kind_str, channel_str, severity_str, file, line, function, app, explicit_data) =
-        match obj {
-            Some(map) => extract_meta(map),
-            None => (None, None, None, None, None, None, None, None),
-        };
+    let (kind_str, channel_str, severity_str, file, line, function, app, explicit_data) = match obj
+    {
+        Some(map) => extract_meta(map),
+        None => (None, None, None, None, None, None, None, None),
+    };
 
     let severity = parse_severity(severity_str.as_deref());
 
@@ -59,7 +59,9 @@ type MetaFields = (
 );
 
 fn extract_meta(map: &mut Map<String, Value>) -> MetaFields {
-    let kind = map.remove("kind").and_then(|v| v.as_str().map(String::from));
+    let kind = map
+        .remove("kind")
+        .and_then(|v| v.as_str().map(String::from));
     let channel = map
         .remove("channel")
         .and_then(|v| v.as_str().map(String::from));
@@ -75,9 +77,7 @@ fn extract_meta(map: &mut Map<String, Value>) -> MetaFields {
     let function = map
         .remove("function")
         .and_then(|v| v.as_str().map(String::from));
-    let app = map
-        .remove("app")
-        .and_then(|v| v.as_str().map(String::from));
+    let app = map.remove("app").and_then(|v| v.as_str().map(String::from));
     let data = map.remove("data");
 
     (kind, channel, severity, file, line, function, app, data)
@@ -97,11 +97,7 @@ pub fn parse_severity(s: Option<&str>) -> Severity {
     }
 }
 
-fn resolve_kind(
-    kind_str: Option<&str>,
-    channel: Option<String>,
-    data: &Value,
-) -> ObservationKind {
+fn resolve_kind(kind_str: Option<&str>, channel: Option<String>, data: &Value) -> ObservationKind {
     match kind_str {
         Some(k) => match k.to_ascii_lowercase().as_str() {
             "log" => ObservationKind::Log,
@@ -159,10 +155,7 @@ fn try_exception(data: &Value) -> ObservationKind {
     match message {
         Some(msg) => ObservationKind::Exception {
             message: msg.to_string(),
-            trace: data
-                .get("trace")
-                .and_then(Value::as_str)
-                .map(String::from),
+            trace: data.get("trace").and_then(Value::as_str).map(String::from),
         },
         None => ObservationKind::Custom {
             channel: "exception".into(),

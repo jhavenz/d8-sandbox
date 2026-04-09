@@ -1,5 +1,5 @@
-use std::net::{Ipv4Addr, SocketAddrV4};
 use daemon8_adb::transport::AdbTransport;
+use std::net::{Ipv4Addr, SocketAddrV4};
 
 #[tokio::main]
 async fn main() {
@@ -44,10 +44,7 @@ async fn main() {
     // Step 3: Stream 10 lines of log output
     // Try loggingctl first (Vega), fall back to logcat (Android)
     println!("\n--- Log stream (10 lines) ---");
-    let cmd = match transport
-        .shell_command(serial, "which loggingctl")
-        .await
-    {
+    let cmd = match transport.shell_command(serial, "which loggingctl").await {
         Ok(output) if !output.trim().is_empty() && !output.contains("not found") => {
             println!("  (detected Vega OS -- using loggingctl)");
             "loggingctl log -o short_precise".to_string()

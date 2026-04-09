@@ -71,8 +71,7 @@ pub struct McpConfig {
     pub http: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct IngestionConfig {
     #[serde(default)]
     pub udp: UdpConfig,
@@ -90,8 +89,7 @@ pub struct UdpConfig {
     pub max_packet: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct UnixConfig {
     #[serde(default)]
     pub enabled: bool,
@@ -212,7 +210,6 @@ impl Default for LoggingConfig {
     }
 }
 
-
 impl Default for UdpConfig {
     fn default() -> Self {
         Self {
@@ -222,7 +219,6 @@ impl Default for UdpConfig {
         }
     }
 }
-
 
 impl Default for ServerConfig {
     fn default() -> Self {
@@ -270,19 +266,17 @@ impl Default for McpConfig {
 
 #[allow(clippy::result_large_err)]
 pub fn load(config_path: Option<&str>) -> Result<Config, figment::Error> {
-    use figment::providers::{Env, Format, Serialized, Toml};
     use figment::Figment;
+    use figment::providers::{Env, Format, Serialized, Toml};
 
     let mut figment = Figment::from(Serialized::defaults(Config::default()));
 
     // Config file: explicit CLI path, or platform-standard location
-    let config_file = config_path
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            directories::ProjectDirs::from("dev", "daemon8", "daemon8")
-                .map(|d| d.config_dir().join("config.toml"))
-                .unwrap_or_else(|| PathBuf::from("config.toml"))
-        });
+    let config_file = config_path.map(PathBuf::from).unwrap_or_else(|| {
+        directories::ProjectDirs::from("dev", "daemon8", "daemon8")
+            .map(|d| d.config_dir().join("config.toml"))
+            .unwrap_or_else(|| PathBuf::from("config.toml"))
+    });
 
     if config_file.exists() {
         tracing::debug!(?config_file, "loading config file");

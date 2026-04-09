@@ -1,12 +1,12 @@
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use futures::{SinkExt, StreamExt};
 use serde_json::Value;
-use tokio::sync::{mpsc, oneshot, Mutex};
+use tokio::sync::{Mutex, mpsc, oneshot};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_util::sync::CancellationToken;
 
@@ -63,19 +63,31 @@ pub(crate) async fn list_targets(endpoint: &str) -> Result<Vec<TargetInfo>> {
 }
 
 type PendingMap = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value>>>>>;
-type WsSink = Arc<Mutex<futures::stream::SplitSink<
-    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>,
-    Message,
->>>;
+type WsSink = Arc<
+    Mutex<
+        futures::stream::SplitSink<
+            tokio_tungstenite::WebSocketStream<
+                tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
+            >,
+            Message,
+        >,
+    >,
+>;
 
 pub(crate) struct CdpClient {
     sink: WsSink,
     next_id: Arc<AtomicU64>,
     pending: PendingMap,
     // The read half is consumed by `run` -- Option so we can take it once.
-    stream: Mutex<Option<futures::stream::SplitStream<
-        tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>,
-    >>>,
+    stream: Mutex<
+        Option<
+            futures::stream::SplitStream<
+                tokio_tungstenite::WebSocketStream<
+                    tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
+                >,
+            >,
+        >,
+    >,
 }
 
 impl CdpClient {
@@ -135,7 +147,10 @@ impl CdpClient {
             Ok(Err(_)) => anyhow::bail!("CDP command '{method}' cancelled (connection closed)"),
             Err(_) => {
                 self.pending.lock().await.remove(&id);
-                anyhow::bail!("CDP command '{method}' timed out after {}s", COMMAND_TIMEOUT.as_secs())
+                anyhow::bail!(
+                    "CDP command '{method}' timed out after {}s",
+                    COMMAND_TIMEOUT.as_secs()
+                )
             }
         }
     }
@@ -146,11 +161,7 @@ impl CdpClient {
     ///
     /// Runs until the WebSocket closes, cancellation fires, or an
     /// unrecoverable error occurs.
-    pub async fn run(
-        &self,
-        event_tx: mpsc::Sender<CdpEvent>,
-        cancel: CancellationToken,
-    ) {
+    pub async fn run(&self, event_tx: mpsc::Sender<CdpEvent>, cancel: CancellationToken) {
         let mut stream = {
             let mut guard = self.stream.lock().await;
             match guard.take() {
@@ -264,7 +275,7 @@ mod tests {
     // messages. Returns the WS URL and a channel to control server behavior.
     async fn mock_cdp_server() -> (
         String,
-        tokio_mpsc::UnboundedSender<String>,  // inject messages from "Chrome"
+        tokio_mpsc::UnboundedSender<String>, // inject messages from "Chrome"
         tokio_mpsc::UnboundedReceiver<String>, // messages sent by client
     ) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -321,7 +332,9 @@ mod tests {
         let cmd_client = pump_client.clone();
         tokio::spawn({
             let c = pump_client.clone();
-            async move { c.run(event_tx, pump_cancel).await; }
+            async move {
+                c.run(event_tx, pump_cancel).await;
+            }
         });
 
         // send_command in a spawned task; inject the response from "Chrome"
@@ -344,7 +357,9 @@ mod tests {
         let id = parsed["id"].as_u64().unwrap();
 
         // Respond from "Chrome"
-        inject.send(serde_json::json!({"id": id, "result": {}}).to_string()).unwrap();
+        inject
+            .send(serde_json::json!({"id": id, "result": {}}).to_string())
+            .unwrap();
 
         let result = tokio::time::timeout(Duration::from_secs(2), cmd)
             .await
@@ -367,25 +382,29 @@ mod tests {
         let pump_cancel = cancel.clone();
         tokio::spawn({
             let c = client.clone();
-            async move { c.run(event_tx, pump_cancel).await; }
+            async move {
+                c.run(event_tx, pump_cancel).await;
+            }
         });
 
         // Send two commands
         let c1 = client.clone();
-        let cmd1 = tokio::spawn(async move {
-            c1.send_command("cmd1", serde_json::json!({}), None).await
-        });
+        let cmd1 =
+            tokio::spawn(async move { c1.send_command("cmd1", serde_json::json!({}), None).await });
 
         let c2 = client.clone();
-        let cmd2 = tokio::spawn(async move {
-            c2.send_command("cmd2", serde_json::json!({}), None).await
-        });
+        let cmd2 =
+            tokio::spawn(async move { c2.send_command("cmd2", serde_json::json!({}), None).await });
 
         // Capture both commands from the wire
         let sent1 = tokio::time::timeout(Duration::from_secs(2), capture.recv())
-            .await.unwrap().unwrap();
+            .await
+            .unwrap()
+            .unwrap();
         let sent2 = tokio::time::timeout(Duration::from_secs(2), capture.recv())
-            .await.unwrap().unwrap();
+            .await
+            .unwrap()
+            .unwrap();
 
         let p1: Value = serde_json::from_str(&sent1).unwrap();
         let p2: Value = serde_json::from_str(&sent2).unwrap();
@@ -401,8 +420,16 @@ mod tests {
             .send(serde_json::json!({"id": id1, "result": {"val": "one"}}).to_string())
             .unwrap();
 
-        let r1 = tokio::time::timeout(Duration::from_secs(2), cmd1).await.unwrap().unwrap().unwrap();
-        let r2 = tokio::time::timeout(Duration::from_secs(2), cmd2).await.unwrap().unwrap().unwrap();
+        let r1 = tokio::time::timeout(Duration::from_secs(2), cmd1)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        let r2 = tokio::time::timeout(Duration::from_secs(2), cmd2)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
 
         // Correlation: each response matches its command regardless of order
         let method1 = p1["method"].as_str().unwrap();
@@ -429,7 +456,9 @@ mod tests {
         let pump_cancel = cancel.clone();
         tokio::spawn({
             let c = client.clone();
-            async move { c.run(event_tx, pump_cancel).await; }
+            async move {
+                c.run(event_tx, pump_cancel).await;
+            }
         });
 
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -469,7 +498,9 @@ mod tests {
         let pump_cancel = cancel.clone();
         tokio::spawn({
             let c = client.clone();
-            async move { c.run(event_tx, pump_cancel).await; }
+            async move {
+                c.run(event_tx, pump_cancel).await;
+            }
         });
 
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -507,16 +538,21 @@ mod tests {
         let pump_cancel = cancel.clone();
         tokio::spawn({
             let c = client.clone();
-            async move { c.run(event_tx, pump_cancel).await; }
+            async move {
+                c.run(event_tx, pump_cancel).await;
+            }
         });
 
         let c = client.clone();
         let cmd = tokio::spawn(async move {
-            c.send_command("BadMethod", serde_json::json!({}), None).await
+            c.send_command("BadMethod", serde_json::json!({}), None)
+                .await
         });
 
         let sent = tokio::time::timeout(Duration::from_secs(2), capture.recv())
-            .await.unwrap().unwrap();
+            .await
+            .unwrap()
+            .unwrap();
         let parsed: Value = serde_json::from_str(&sent).unwrap();
         let id = parsed["id"].as_u64().unwrap();
 
@@ -531,7 +567,9 @@ mod tests {
             .unwrap();
 
         let result = tokio::time::timeout(Duration::from_secs(2), cmd)
-            .await.unwrap().unwrap();
+            .await
+            .unwrap()
+            .unwrap();
 
         assert!(result.is_err());
         let err_msg = result.unwrap_err().to_string();
@@ -557,7 +595,9 @@ mod tests {
         let pump_cancel = cancel.clone();
         let pump_handle = tokio::spawn({
             let c = client.clone();
-            async move { c.run(event_tx, pump_cancel).await; }
+            async move {
+                c.run(event_tx, pump_cancel).await;
+            }
         });
 
         // Close the server side by dropping inject_tx
@@ -572,6 +612,11 @@ mod tests {
         // The pending command should resolve with an error
         let result = rx.await.unwrap();
         assert!(result.is_err());
-        assert!(result.unwrap_err().to_string().contains("connection closed"));
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains("connection closed")
+        );
     }
 }

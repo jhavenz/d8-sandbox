@@ -1,7 +1,7 @@
 pub mod normalize;
+pub mod udp;
 #[cfg(unix)]
 pub mod unix;
-pub mod udp;
 
 use axum::{
     Router,
@@ -60,16 +60,19 @@ async fn handle_batch(
     }
     tracing::debug!(count, "ingested batch");
 
-    (StatusCode::ACCEPTED, axum::Json(json!({"ok": true, "count": count})))
+    (
+        StatusCode::ACCEPTED,
+        axum::Json(json!({"ok": true, "count": count})),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use axum::body::Body;
+    use daemon8_types::{ObservationKind, Origin, Severity};
     use http_body_util::BodyExt;
     use tower::ServiceExt;
-    use daemon8_types::{ObservationKind, Origin, Severity};
 
     fn router() -> (Router, tokio::sync::mpsc::UnboundedReceiver<Observation>) {
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
@@ -134,7 +137,9 @@ mod tests {
         assert_eq!(resp.status(), StatusCode::ACCEPTED);
 
         let obs = rx.try_recv().unwrap();
-        assert!(matches!(obs.kind, ObservationKind::Custom { ref channel } if channel == "my-events"));
+        assert!(
+            matches!(obs.kind, ObservationKind::Custom { ref channel } if channel == "my-events")
+        );
     }
 
     #[tokio::test]
@@ -157,10 +162,22 @@ mod tests {
 
     #[test]
     fn parse_severity_variants() {
-        assert!(matches!(normalize::parse_severity(Some("trace")), Severity::Trace));
-        assert!(matches!(normalize::parse_severity(Some("INFO")), Severity::Info));
-        assert!(matches!(normalize::parse_severity(Some("warning")), Severity::Warn));
-        assert!(matches!(normalize::parse_severity(Some("garbage")), Severity::Debug));
+        assert!(matches!(
+            normalize::parse_severity(Some("trace")),
+            Severity::Trace
+        ));
+        assert!(matches!(
+            normalize::parse_severity(Some("INFO")),
+            Severity::Info
+        ));
+        assert!(matches!(
+            normalize::parse_severity(Some("warning")),
+            Severity::Warn
+        ));
+        assert!(matches!(
+            normalize::parse_severity(Some("garbage")),
+            Severity::Debug
+        ));
         assert!(matches!(normalize::parse_severity(None), Severity::Debug));
     }
 
@@ -180,9 +197,8 @@ mod tests {
             .unwrap();
         let resp = app.oneshot(req).await.unwrap();
         assert_eq!(resp.status(), StatusCode::ACCEPTED);
-        let body: Value = serde_json::from_slice(
-            &resp.into_body().collect().await.unwrap().to_bytes(),
-        ).unwrap();
+        let body: Value =
+            serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
         assert_eq!(body["count"], 3);
 
         assert!(rx.try_recv().is_ok());

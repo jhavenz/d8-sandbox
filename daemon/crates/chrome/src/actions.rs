@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use crate::cdp_client::CdpClient;
 use crate::PerfMetric;
+use crate::cdp_client::CdpClient;
 
 // ---------------------------------------------------------------------------
 // JavaScript evaluation
@@ -161,9 +161,10 @@ pub(crate) async fn revert_css(
             .await;
 
         if let Ok(r) = result
-            && r["result"]["value"].as_bool().unwrap_or(false) {
-                count += 1;
-            }
+            && r["result"]["value"].as_bool().unwrap_or(false)
+        {
+            count += 1;
+        }
     }
     Ok(count)
 }
@@ -172,10 +173,7 @@ pub(crate) async fn revert_css(
 // Tab listing
 // ---------------------------------------------------------------------------
 
-pub(crate) async fn get_tab_title(
-    client: &Arc<CdpClient>,
-    session_id: &str,
-) -> String {
+pub(crate) async fn get_tab_title(client: &Arc<CdpClient>, session_id: &str) -> String {
     match client
         .send_command(
             "Runtime.evaluate",
@@ -184,10 +182,7 @@ pub(crate) async fn get_tab_title(
         )
         .await
     {
-        Ok(r) => r["result"]["value"]
-            .as_str()
-            .unwrap_or("")
-            .to_string(),
+        Ok(r) => r["result"]["value"].as_str().unwrap_or("").to_string(),
         Err(_) => String::new(),
     }
 }
@@ -252,7 +247,10 @@ pub(crate) async fn get_dom(
 // ---------------------------------------------------------------------------
 
 pub(crate) async fn enable_domains(client: &Arc<CdpClient>, session_id: &str) {
-    if let Err(e) = client.send_command("Runtime.enable", json!({}), Some(session_id)).await {
+    if let Err(e) = client
+        .send_command("Runtime.enable", json!({}), Some(session_id))
+        .await
+    {
         tracing::warn!("failed to enable Runtime for session {session_id}: {e}");
     }
 
@@ -272,15 +270,24 @@ pub(crate) async fn enable_domains(client: &Arc<CdpClient>, session_id: &str) {
 
     // Page, Performance, and Log domains may not exist on non-page targets
     // (service workers, shared workers). Failures are expected -- log at debug.
-    if let Err(e) = client.send_command("Page.enable", json!({}), Some(session_id)).await {
+    if let Err(e) = client
+        .send_command("Page.enable", json!({}), Some(session_id))
+        .await
+    {
         tracing::debug!("Page.enable not available for session {session_id}: {e}");
     }
 
-    if let Err(e) = client.send_command("Performance.enable", json!({}), Some(session_id)).await {
+    if let Err(e) = client
+        .send_command("Performance.enable", json!({}), Some(session_id))
+        .await
+    {
         tracing::debug!("Performance.enable not available for session {session_id}: {e}");
     }
 
-    if let Err(e) = client.send_command("Log.enable", json!({}), Some(session_id)).await {
+    if let Err(e) = client
+        .send_command("Log.enable", json!({}), Some(session_id))
+        .await
+    {
         tracing::debug!("Log.enable not available for session {session_id}: {e}");
     }
 
@@ -300,10 +307,7 @@ pub(crate) async fn enable_domains(client: &Arc<CdpClient>, session_id: &str) {
 // Target attachment
 // ---------------------------------------------------------------------------
 
-pub(crate) async fn attach_target(
-    client: &Arc<CdpClient>,
-    target_id: &str,
-) -> Result<String> {
+pub(crate) async fn attach_target(client: &Arc<CdpClient>, target_id: &str) -> Result<String> {
     let result = client
         .send_command(
             "Target.attachToTarget",
@@ -319,9 +323,7 @@ pub(crate) async fn attach_target(
         .context("attach response missing sessionId")
 }
 
-pub(crate) async fn get_targets(
-    client: &Arc<CdpClient>,
-) -> Result<Vec<Value>> {
+pub(crate) async fn get_targets(client: &Arc<CdpClient>) -> Result<Vec<Value>> {
     let result = client
         .send_command("Target.getTargets", json!({}), None)
         .await

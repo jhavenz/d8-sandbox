@@ -1,0 +1,83 @@
+/* Lemniscate animation -- absolute background behind left-column text. */
+
+.da-hero__content {
+  position: relative;
+  isolation: isolate;
+}
+
+.da-hero-lemni {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 200px;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.da-hero-lemni canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* All text content sits above the canvas layer */
+.da-hero__content-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* Proof-point bullet list */
+.da-hero__proof {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 2rem;
+  display: grid;
+  gap: 0.5rem;
+  max-width: 520px;
+}
+
+.da-hero__proof li {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--da-muted);
+  letter-spacing: 0.02em;
+  padding-left: 1.25rem;
+  position: relative;
+}
+
+.da-hero__proof li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.45rem;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--da-green);
+  box-shadow: 0 0 8px rgba(63, 185, 80, 0.6);
+}
+
+.da-hero__proof li:nth-child(even)::before {
+  background: var(--da-blue);
+  box-shadow: 0 0 8px rgba(47, 129, 247, 0.6);
+}
+
+@media (max-width: 768px) {
+  .da-hero__content-inner {
+    align-items: center;
+  }
+
+  .da-hero__proof {
+    text-align: left;
+  }
+
+  .da-hero__proof li {
+    font-size: 0.6875rem;
+  }
+}

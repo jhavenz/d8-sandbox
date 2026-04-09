@@ -37,8 +37,7 @@ impl LogParser for LoggingctlParser {
         let (hostname, rest) = split_first_token(rest)?;
 
         // Try to detect facility.severity (e.g., "local0.err", "kern.info")
-        let (facility, severity_from_facility, rest) =
-            try_parse_facility_severity(rest);
+        let (facility, severity_from_facility, rest) = try_parse_facility_severity(rest);
 
         // Process[PID]: -- find the "word[digits]:" pattern
         let (tag, pid, rest) = parse_process_pid(rest)?;
@@ -84,8 +83,18 @@ fn try_parse_facility_severity(s: &str) -> (Option<String>, Option<LogSeverity>,
         let is_facility = facility.starts_with("local")
             || matches!(
                 facility,
-                "kern" | "user" | "mail" | "daemon" | "auth" | "syslog" | "lpr" | "news"
-                    | "uucp" | "cron" | "authpriv" | "ftp"
+                "kern"
+                    | "user"
+                    | "mail"
+                    | "daemon"
+                    | "auth"
+                    | "syslog"
+                    | "lpr"
+                    | "news"
+                    | "uucp"
+                    | "cron"
+                    | "authpriv"
+                    | "ftp"
             );
 
         if is_facility {
@@ -155,20 +164,21 @@ fn extract_inline_severity(s: &str) -> (LogSeverity, String) {
 
         // Try "PID SEVERITY rest" (e.g., "900 E lcm-server: message")
         if first.chars().all(|c| c.is_ascii_digit())
-            && let Some((sev_char, rest2)) = rest.split_once(' ') {
-                let severity = match sev_char {
-                    "V" => Some(LogSeverity::Trace),
-                    "D" => Some(LogSeverity::Debug),
-                    "I" => Some(LogSeverity::Info),
-                    "W" => Some(LogSeverity::Warn),
-                    "E" => Some(LogSeverity::Error),
-                    "F" => Some(LogSeverity::Error),
-                    _ => None,
-                };
-                if let Some(sev) = severity {
-                    return (sev, rest2.to_string());
-                }
+            && let Some((sev_char, rest2)) = rest.split_once(' ')
+        {
+            let severity = match sev_char {
+                "V" => Some(LogSeverity::Trace),
+                "D" => Some(LogSeverity::Debug),
+                "I" => Some(LogSeverity::Info),
+                "W" => Some(LogSeverity::Warn),
+                "E" => Some(LogSeverity::Error),
+                "F" => Some(LogSeverity::Error),
+                _ => None,
+            };
+            if let Some(sev) = severity {
+                return (sev, rest2.to_string());
             }
+        }
     }
 
     (LogSeverity::Info, s.to_string())
@@ -185,7 +195,10 @@ mod tests {
         let parsed = parser.parse_line(line).unwrap();
 
         assert_eq!(parsed.timestamp, "Mar 24 18:14:47.927259");
-        assert_eq!(parsed.hostname.as_deref(), Some("firestick-d5c035c0b6c510f5"));
+        assert_eq!(
+            parsed.hostname.as_deref(),
+            Some("firestick-d5c035c0b6c510f5")
+        );
         assert_eq!(parsed.facility.as_deref(), Some("local1"));
         assert_eq!(parsed.severity, LogSeverity::Error);
         assert_eq!(parsed.tag, "acr_core_dump");

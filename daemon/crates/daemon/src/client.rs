@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use clap::Subcommand;
-use comfy_table::{presets::UTF8_FULL_CONDENSED, Cell, ContentArrangement, Table};
+use comfy_table::{Cell, ContentArrangement, Table, presets::UTF8_FULL_CONDENSED};
 use daemon8_types::{
     ConnectionInfo, HealthStatus, Observation, Origin, RuntimeSummary, Severity, StateSlice,
 };
@@ -160,9 +160,21 @@ pub async fn cmd_status(args: ClientArgs) -> Result<()> {
 
     println!("  {}", style::blue("Daemon8 Status"));
     println!("    {} {health_str}", style::label("Health"));
-    println!("    {} {}", style::label("Observations"), format_number(summary.observation_count));
-    println!("    {} {}", style::label("Errors (60s)"), summary.error_count_last_60s);
-    println!("    {} {}", style::label("Channels"), summary.active_channels.join(", "));
+    println!(
+        "    {} {}",
+        style::label("Observations"),
+        format_number(summary.observation_count)
+    );
+    println!(
+        "    {} {}",
+        style::label("Errors (60s)"),
+        summary.error_count_last_60s
+    );
+    println!(
+        "    {} {}",
+        style::label("Channels"),
+        summary.active_channels.join(", ")
+    );
 
     if !summary.connections.is_empty() {
         println!();
@@ -177,11 +189,10 @@ pub async fn cmd_tail(args: TailArgs) -> Result<()> {
     let url = format!("{}/api/stream", base_url(args.client.port));
     let mut es = EventSource::get(&url);
 
-    let kind_filter: Option<Vec<String>> = args.kind.as_ref().map(|k| {
-        k.split(',')
-            .map(|s| s.trim().to_lowercase())
-            .collect()
-    });
+    let kind_filter: Option<Vec<String>> = args
+        .kind
+        .as_ref()
+        .map(|k| k.split(',').map(|s| s.trim().to_lowercase()).collect());
     let severity_filter: Option<Severity> = args.severity.as_ref().and_then(|s| s.parse().ok());
     let origin_filter: Option<String> = args.origin.clone();
     let use_color = !args.no_color;
@@ -207,9 +218,10 @@ pub async fn cmd_tail(args: TailArgs) -> Result<()> {
                     }
                 }
                 if let Some(ref min_sev) = severity_filter
-                    && obs.severity.level() < min_sev.level() {
-                        continue;
-                    }
+                    && obs.severity.level() < min_sev.level()
+                {
+                    continue;
+                }
                 if let Some(ref pattern) = origin_filter {
                     let origin_str = format_origin(&obs.origin);
                     if !origin_str.contains(pattern.as_str()) {
@@ -334,10 +346,7 @@ pub async fn cmd_connections(args: ClientArgs) -> Result<()> {
 
     if args.json {
         let raw: serde_json::Value = resp.json().await.unwrap_or_default();
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&raw).unwrap_or_default()
-        );
+        println!("{}", serde_json::to_string_pretty(&raw).unwrap_or_default());
         return Ok(());
     }
 
@@ -363,24 +372,27 @@ pub async fn cmd_connections(args: ClientArgs) -> Result<()> {
 pub async fn cmd_chrome(sub: ChromeSubcommand) -> Result<()> {
     match sub {
         ChromeSubcommand::Tabs(args) => cmd_chrome_tabs(args).await,
-        ChromeSubcommand::Eval { expression, tab, client } => {
-            cmd_chrome_eval(expression, tab, client).await
-        }
-        ChromeSubcommand::Screenshot { selector, tab, output, client } => {
-            cmd_chrome_screenshot(selector, tab, output, client).await
-        }
+        ChromeSubcommand::Eval {
+            expression,
+            tab,
+            client,
+        } => cmd_chrome_eval(expression, tab, client).await,
+        ChromeSubcommand::Screenshot {
+            selector,
+            tab,
+            output,
+            client,
+        } => cmd_chrome_screenshot(selector, tab, output, client).await,
         ChromeSubcommand::InjectCss { css, tab, client } => {
             cmd_chrome_inject_css(css, tab, client).await
         }
-        ChromeSubcommand::RevertCss { tab, client } => {
-            cmd_chrome_revert_css(tab, client).await
-        }
-        ChromeSubcommand::Perf { tab, client } => {
-            cmd_chrome_perf(tab, client).await
-        }
-        ChromeSubcommand::Dom { selector, tab, client } => {
-            cmd_chrome_dom(selector, tab, client).await
-        }
+        ChromeSubcommand::RevertCss { tab, client } => cmd_chrome_revert_css(tab, client).await,
+        ChromeSubcommand::Perf { tab, client } => cmd_chrome_perf(tab, client).await,
+        ChromeSubcommand::Dom {
+            selector,
+            tab,
+            client,
+        } => cmd_chrome_dom(selector, tab, client).await,
     }
 }
 
@@ -400,7 +412,10 @@ async fn cmd_chrome_tabs(args: ClientArgs) -> Result<()> {
     let result: serde_json::Value = resp.json().await.context("failed to parse response")?;
 
     if args.json {
-        println!("{}", serde_json::to_string_pretty(&result).unwrap_or_default());
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&result).unwrap_or_default()
+        );
         return Ok(());
     }
 
@@ -454,7 +469,10 @@ async fn cmd_chrome_eval(
     let result: serde_json::Value = resp.json().await.context("failed to parse response")?;
 
     if client_args.json {
-        println!("{}", serde_json::to_string_pretty(&result).unwrap_or_default());
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&result).unwrap_or_default()
+        );
     } else if let Some(val) = result.get("result") {
         println!("{val}");
     }
@@ -491,10 +509,16 @@ async fn cmd_chrome_screenshot(
             .with_context(|| format!("failed to copy screenshot to {output}"))?;
         let _ = std::fs::remove_file(temp_path);
 
-        let size = result.get("size_bytes").and_then(|v| v.as_u64()).unwrap_or(0);
+        let size = result
+            .get("size_bytes")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
         println!("Screenshot saved to {output} ({size} bytes)");
     } else {
-        anyhow::bail!("unexpected response: {}", serde_json::to_string_pretty(&result).unwrap_or_default());
+        anyhow::bail!(
+            "unexpected response: {}",
+            serde_json::to_string_pretty(&result).unwrap_or_default()
+        );
     }
 
     Ok(())
@@ -524,7 +548,10 @@ async fn cmd_chrome_inject_css(
     let result: serde_json::Value = resp.json().await.context("failed to parse response")?;
 
     if client_args.json {
-        println!("{}", serde_json::to_string_pretty(&result).unwrap_or_default());
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&result).unwrap_or_default()
+        );
     } else if let Some(id) = result.get("element_id").and_then(|v| v.as_str()) {
         println!("Injected CSS as element: {id}");
     }
@@ -532,10 +559,7 @@ async fn cmd_chrome_inject_css(
     Ok(())
 }
 
-async fn cmd_chrome_revert_css(
-    tab: Option<String>,
-    client_args: ClientArgs,
-) -> Result<()> {
+async fn cmd_chrome_revert_css(tab: Option<String>, client_args: ClientArgs) -> Result<()> {
     let url = format!("{}/api/browser/act", base_url(client_args.port));
     let body = serde_json::json!({
         "action": "revert_css",
@@ -554,7 +578,10 @@ async fn cmd_chrome_revert_css(
     let result: serde_json::Value = resp.json().await.context("failed to parse response")?;
 
     if client_args.json {
-        println!("{}", serde_json::to_string_pretty(&result).unwrap_or_default());
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&result).unwrap_or_default()
+        );
     } else {
         let count = result.get("reverted").and_then(|v| v.as_u64()).unwrap_or(0);
         println!("Reverted {count} injected style(s)");
@@ -563,10 +590,7 @@ async fn cmd_chrome_revert_css(
     Ok(())
 }
 
-async fn cmd_chrome_perf(
-    tab: Option<String>,
-    client_args: ClientArgs,
-) -> Result<()> {
+async fn cmd_chrome_perf(tab: Option<String>, client_args: ClientArgs) -> Result<()> {
     let url = format!("{}/api/browser/act", base_url(client_args.port));
     let mut body = serde_json::json!({ "action": "get_perf_metrics" });
     if let Some(ref t) = tab {
@@ -585,7 +609,10 @@ async fn cmd_chrome_perf(
     let result: serde_json::Value = resp.json().await.context("failed to parse response")?;
 
     if client_args.json {
-        println!("{}", serde_json::to_string_pretty(&result).unwrap_or_default());
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&result).unwrap_or_default()
+        );
         return Ok(());
     }
 
@@ -635,7 +662,10 @@ async fn cmd_chrome_dom(
     let result: serde_json::Value = resp.json().await.context("failed to parse response")?;
 
     if client_args.json {
-        println!("{}", serde_json::to_string_pretty(&result).unwrap_or_default());
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&result).unwrap_or_default()
+        );
         return Ok(());
     }
 

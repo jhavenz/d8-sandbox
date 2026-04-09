@@ -1,15 +1,15 @@
 use std::collections::HashMap;
 use std::net::SocketAddrV4;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use anyhow::Result;
 use daemon8_types::{DevicePlatform, Observation, ObservationKind, Origin, Severity};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 
-use crate::parser::loggingctl::LoggingctlParser;
 use crate::parser::logcat::LogcatParser;
+use crate::parser::loggingctl::LoggingctlParser;
 use crate::parser::{LogParser, LogSeverity, ParsedLine};
 use crate::transport::{AdbTransport, DeviceInfo};
 
@@ -133,14 +133,10 @@ impl DeviceManager {
                 "loggingctl log -f -o short_precise".into(),
                 Box::new(LoggingctlParser),
             ),
-            DevicePlatform::Android => (
-                "logcat -v threadtime".into(),
-                Box::new(LogcatParser),
-            ),
+            DevicePlatform::Android => ("logcat -v threadtime".into(), Box::new(LogcatParser)),
         };
 
-        let (handle, mut rx, stop) =
-            self.transport.spawn_log_stream(serial.clone(), cmd);
+        let (handle, mut rx, stop) = self.transport.spawn_log_stream(serial.clone(), cmd);
 
         // Bridge: read raw lines from the stream thread, parse, and send as Observations
         let obs_tx = self.obs_tx.clone();

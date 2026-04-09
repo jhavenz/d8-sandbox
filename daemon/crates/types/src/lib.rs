@@ -6,7 +6,9 @@ use rmcp::schemars;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Severity {
     Trace,
@@ -59,9 +61,17 @@ impl std::str::FromStr for Severity {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "type")]
 pub enum Origin {
-    Application { name: String },
-    Browser { tab_id: String, url: String },
-    Device { serial: String, platform: DevicePlatform },
+    Application {
+        name: String,
+    },
+    Browser {
+        tab_id: String,
+        url: String,
+    },
+    Device {
+        serial: String,
+        platform: DevicePlatform,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -186,7 +196,9 @@ pub struct SourceLocation {
 }
 
 /// Monotonic sequence number. "I've seen everything up to this ID."
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 pub struct Checkpoint(pub u64);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -252,24 +264,30 @@ pub struct Filter {
 impl Filter {
     pub fn matches(&self, obs: &Observation) -> bool {
         if let Some(ref cp) = self.since
-            && obs.id <= cp.0 {
-                return false;
-            }
+            && obs.id <= cp.0
+        {
+            return false;
+        }
 
         if let Some(min) = self.severity_min
-            && obs.severity.level() < min.level() {
-                return false;
-            }
+            && obs.severity.level() < min.level()
+        {
+            return false;
+        }
 
         if let Some(ref kinds) = self.kinds
-            && !kinds.is_empty() && !kinds.contains(&obs.kind.tag()) {
-                return false;
-            }
+            && !kinds.is_empty()
+            && !kinds.contains(&obs.kind.tag())
+        {
+            return false;
+        }
 
         if let Some(ref origins) = self.origins
-            && !origins.is_empty() && !origins.iter().any(|p| p.matches(&obs.origin)) {
-                return false;
-            }
+            && !origins.is_empty()
+            && !origins.iter().any(|p| p.matches(&obs.origin))
+        {
+            return false;
+        }
 
         if let Some(ref text) = self.text_match {
             let haystack = obs.data.to_string().to_ascii_lowercase();
@@ -286,11 +304,17 @@ impl OriginPattern {
     pub fn matches(&self, origin: &Origin) -> bool {
         match self {
             Self::AnyApplication => matches!(origin, Origin::Application { .. }),
-            Self::ApplicationNamed(name) => matches!(origin, Origin::Application { name: n } if n == name),
+            Self::ApplicationNamed(name) => {
+                matches!(origin, Origin::Application { name: n } if n == name)
+            }
             Self::AnyBrowser => matches!(origin, Origin::Browser { .. }),
-            Self::BrowserTab(tab_id) => matches!(origin, Origin::Browser { tab_id: t, .. } if t == tab_id),
+            Self::BrowserTab(tab_id) => {
+                matches!(origin, Origin::Browser { tab_id: t, .. } if t == tab_id)
+            }
             Self::AnyDevice => matches!(origin, Origin::Device { .. }),
-            Self::DeviceSerial(serial) => matches!(origin, Origin::Device { serial: s, .. } if s == serial),
+            Self::DeviceSerial(serial) => {
+                matches!(origin, Origin::Device { serial: s, .. } if s == serial)
+            }
         }
     }
 }
@@ -351,10 +375,18 @@ pub struct LicenseInfo {
 
 impl LicenseInfo {
     pub fn valid() -> Self {
-        Self { valid: true, days_remaining: None, message: None }
+        Self {
+            valid: true,
+            days_remaining: None,
+            message: None,
+        }
     }
 
     pub fn expired(msg: String) -> Self {
-        Self { valid: false, days_remaining: Some(0), message: Some(msg) }
+        Self {
+            valid: false,
+            days_remaining: Some(0),
+            message: Some(msg),
+        }
     }
 }

@@ -95,8 +95,6 @@ pub fn build_screenshot_fn(addr: SocketAddrV4) -> DeviceScreenshotFn {
 
     Arc::new(move |serial: String, platform: DevicePlatform| {
         let transport = transport.clone();
-        Box::pin(async move {
-            capture_device_screenshot(&transport, &serial, &platform).await
-        })
+        Box::pin(async move { capture_device_screenshot(&transport, &serial, &platform).await })
     })
 }

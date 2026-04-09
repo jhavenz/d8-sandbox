@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::{broadcast, mpsc};
 
@@ -16,7 +16,11 @@ use daemon8_types::{LicenseInfo, Observation};
 // Returns the base URL and a cancellation handle.
 async fn start_server(
     store: Arc<dyn StateModel>,
-) -> (String, mpsc::UnboundedSender<Observation>, tokio::task::JoinHandle<()>) {
+) -> (
+    String,
+    mpsc::UnboundedSender<Observation>,
+    tokio::task::JoinHandle<()>,
+) {
     let (obs_tx, mut obs_rx) = mpsc::unbounded_channel::<Observation>();
     let (broadcast_tx, _) = broadcast::channel::<String>(100);
     let (chrome_cmd_tx, _) = mpsc::unbounded_channel();
@@ -39,8 +43,8 @@ async fn start_server(
         chrome_cmd_tx,
     };
 
-    let app = daemon8_ingest::ingest_router(obs_tx.clone())
-        .merge(daemon8_api::api_router(api_state));
+    let app =
+        daemon8_ingest::ingest_router(obs_tx.clone()).merge(daemon8_api::api_router(api_state));
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -333,29 +337,45 @@ async fn normalization_edge_cases() {
     let client = reqwest::Client::new();
 
     // Bare JSON with no meta fields → kind=log, severity=debug
-    client.post(format!("{base}/ingest"))
+    client
+        .post(format!("{base}/ingest"))
         .json(&json!({"message": "bare"}))
-        .send().await.unwrap();
+        .send()
+        .await
+        .unwrap();
 
     // Channel without kind → custom
-    client.post(format!("{base}/ingest"))
+    client
+        .post(format!("{base}/ingest"))
         .json(&json!({"channel": "events", "data": {"x": 1}}))
-        .send().await.unwrap();
+        .send()
+        .await
+        .unwrap();
 
     // Query missing duration_ms → falls back to custom
-    client.post(format!("{base}/ingest"))
+    client
+        .post(format!("{base}/ingest"))
         .json(&json!({"kind": "query", "data": {"sql": "SELECT 1"}}))
-        .send().await.unwrap();
+        .send()
+        .await
+        .unwrap();
 
     // Full query with all fields
-    client.post(format!("{base}/ingest"))
+    client
+        .post(format!("{base}/ingest"))
         .json(&json!({"kind": "query", "data": {"sql": "SELECT 1", "duration_ms": 2.5}}))
-        .send().await.unwrap();
+        .send()
+        .await
+        .unwrap();
 
     tokio::time::sleep(Duration::from_millis(100)).await;
 
     let resp: Value = reqwest::get(format!("{base}/api/observe?limit=10"))
-        .await.unwrap().json().await.unwrap();
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
 
     let obs = resp["observations"].as_array().unwrap();
     assert_eq!(obs.len(), 4);
@@ -365,7 +385,7 @@ async fn normalization_edge_cases() {
     assert_eq!(obs[1]["kind"]["type"], "custom");
     assert_eq!(obs[1]["kind"]["channel"], "events");
     assert_eq!(obs[2]["kind"]["type"], "custom"); // query fallback
-    assert_eq!(obs[3]["kind"]["type"], "query");  // proper query
+    assert_eq!(obs[3]["kind"]["type"], "query"); // proper query
 }
 
 // -----------------------------------------------------------------------
@@ -375,22 +395,28 @@ async fn normalization_edge_cases() {
 #[tokio::test]
 async fn sqlite_store_pipeline() {
     let tmp = tempfile::NamedTempFile::new().unwrap();
-    let store: Arc<dyn StateModel> = Arc::new(
-        SqliteStore::open(tmp.path()).unwrap()
-    );
+    let store: Arc<dyn StateModel> = Arc::new(SqliteStore::open(tmp.path()).unwrap());
     let (base, _tx, _handle) = start_server(store).await;
 
     // Ingest
     reqwest::Client::new()
         .post(format!("{base}/ingest"))
-        .json(&json!({"kind": "metric", "data": {"name": "cpu", "value": 42.5}, "severity": "info"}))
-        .send().await.unwrap();
+        .json(
+            &json!({"kind": "metric", "data": {"name": "cpu", "value": 42.5}, "severity": "info"}),
+        )
+        .send()
+        .await
+        .unwrap();
 
     tokio::time::sleep(Duration::from_millis(100)).await;
 
     // Query
     let resp: Value = reqwest::get(format!("{base}/api/observe?kinds=metric"))
-        .await.unwrap().json().await.unwrap();
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
 
     let obs = resp["observations"].as_array().unwrap();
     assert_eq!(obs.len(), 1);
@@ -421,18 +447,28 @@ async fn text_search_filter() {
     let (base, _tx, _handle) = start_server(store).await;
     let client = reqwest::Client::new();
 
-    client.post(format!("{base}/ingest"))
+    client
+        .post(format!("{base}/ingest"))
         .json(&json!({"kind": "log", "data": {"msg": "connection refused"}}))
-        .send().await.unwrap();
+        .send()
+        .await
+        .unwrap();
 
-    client.post(format!("{base}/ingest"))
+    client
+        .post(format!("{base}/ingest"))
         .json(&json!({"kind": "log", "data": {"msg": "request completed"}}))
-        .send().await.unwrap();
+        .send()
+        .await
+        .unwrap();
 
     tokio::time::sleep(Duration::from_millis(100)).await;
 
     let resp: Value = reqwest::get(format!("{base}/api/observe?text_match=refused"))
-        .await.unwrap().json().await.unwrap();
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
 
     let obs = resp["observations"].as_array().unwrap();
     assert_eq!(obs.len(), 1);
@@ -448,18 +484,26 @@ fn create_mcp(
 ) -> daemon8_mcp::DaemonMcp {
     let (obs_tx, _) = mpsc::unbounded_channel();
     let (chrome_tx, _) = mpsc::unbounded_channel();
-    let (_, chrome_state_rx) = tokio::sync::watch::channel(
-        daemon8_chrome::ConnectionState::Disconnected,
-    );
+    let (_, chrome_state_rx) =
+        tokio::sync::watch::channel(daemon8_chrome::ConnectionState::Disconnected);
     let (sub_tx, _) = tokio::sync::watch::channel(None);
     let sub_tx = std::sync::Arc::new(sub_tx);
-    daemon8_mcp::DaemonMcp::new(store, obs_tx, chrome_tx, chrome_state_rx, None, None, license_rx, sub_tx)
+    daemon8_mcp::DaemonMcp::new(
+        store,
+        obs_tx,
+        chrome_tx,
+        chrome_state_rx,
+        None,
+        None,
+        license_rx,
+        sub_tx,
+    )
 }
 
 #[tokio::test]
 async fn mcp_tools_gated_by_license_state() {
-    use rmcp::model::CallToolRequestParams;
     use rmcp::ServiceExt;
+    use rmcp::model::CallToolRequestParams;
 
     let store: Arc<dyn StateModel> = Arc::new(MemoryStore::new());
     let (license_tx, license_rx) = tokio::sync::watch::channel(LicenseInfo::valid());
@@ -480,7 +524,10 @@ async fn mcp_tools_gated_by_license_state() {
         }
     }
 
-    let client = TestClient.serve(client_io).await.expect("client start failed");
+    let client = TestClient
+        .serve(client_io)
+        .await
+        .expect("client start failed");
 
     // With valid license, debug_summary should return observation data (not an error)
     let result = client

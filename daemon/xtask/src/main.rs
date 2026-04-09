@@ -70,10 +70,7 @@ fn workspace_root() -> PathBuf {
         .output()
         .expect("failed to run cargo locate-project");
     let path = String::from_utf8(output.stdout).unwrap();
-    PathBuf::from(path.trim())
-        .parent()
-        .unwrap()
-        .to_path_buf()
+    PathBuf::from(path.trim()).parent().unwrap().to_path_buf()
 }
 
 fn cargo_bin_dir() -> PathBuf {
@@ -83,21 +80,48 @@ fn cargo_bin_dir() -> PathBuf {
     PathBuf::from(home).join("bin")
 }
 
+fn launchd_domain() -> Option<String> {
+    let output = Command::new("id").args(["-u"]).output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let uid = String::from_utf8(output.stdout).ok()?.trim().to_string();
+    if uid.is_empty() {
+        None
+    } else {
+        Some(format!("gui/{uid}"))
+    }
+}
+
 fn macos_service_restart() {
     let home = env::var("HOME").unwrap_or_default();
     let label = "dev.daemon8.daemon";
     let plist = format!("{home}/Library/LaunchAgents/{label}.plist");
 
     if std::path::Path::new(&plist).exists() {
-        let _ = Command::new("launchctl")
-            .args(["unload", &plist])
-            .status();
-        let status = Command::new("launchctl")
-            .args(["load", &plist])
-            .status();
+        if let Some(domain) = launchd_domain() {
+            let _ = Command::new("launchctl")
+                .args(["bootout", &domain, &plist])
+                .status();
+            let status = Command::new("launchctl")
+                .args(["bootstrap", &domain, &plist])
+                .status();
+            match status {
+                Ok(s) if s.success() => eprintln!("daemon8 service started."),
+                _ => eprintln!(
+                    "Warning: failed to start service. Check: launchctl print {domain}/{label}"
+                ),
+            }
+            return;
+        }
+
+        let _ = Command::new("launchctl").args(["unload", &plist]).status();
+        let status = Command::new("launchctl").args(["load", &plist]).status();
         match status {
             Ok(s) if s.success() => eprintln!("daemon8 service started."),
-            _ => eprintln!("Warning: failed to start service. Check: launchctl list | grep daemon8"),
+            _ => {
+                eprintln!("Warning: failed to start service. Check: launchctl list | grep daemon8")
+            }
         }
     } else {
         eprintln!("No launchd plist found at {plist}. Service not started.");

@@ -20,8 +20,8 @@ impl LogParser for LogcatParser {
         // Split into whitespace-delimited tokens
         let mut tokens = line.splitn(6, char::is_whitespace);
 
-        let date = tokens.next()?;       // MM-DD
-        let time = tokens.next()?;       // HH:MM:SS.mmm
+        let date = tokens.next()?; // MM-DD
+        let time = tokens.next()?; // HH:MM:SS.mmm
 
         // Validate date shape (MM-DD)
         if date.len() < 5 || date.as_bytes().get(2) != Some(&b'-') {
@@ -118,7 +118,8 @@ mod tests {
     #[test]
     fn warning_priority() {
         let parser = LogcatParser;
-        let line = "03-27 15:30:45.789   999  1000 W ResourceType: No known package when getting value";
+        let line =
+            "03-27 15:30:45.789   999  1000 W ResourceType: No known package when getting value";
         let parsed = parser.parse_line(line).unwrap();
 
         assert_eq!(parsed.severity, LogSeverity::Warn);

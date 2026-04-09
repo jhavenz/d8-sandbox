@@ -84,9 +84,19 @@ fn severity_from_console_type(t: &str) -> Severity {
         "error" | "assert" => Severity::Error,
         "warning" => Severity::Warn,
         "info" => Severity::Info,
-        "log" | "debug" | "dir" | "dirxml" | "table" | "trace" | "clear"
-        | "startGroup" | "startGroupCollapsed" | "endGroup" | "profile"
-        | "timeEnd" | "count" => Severity::Debug,
+        "log"
+        | "debug"
+        | "dir"
+        | "dirxml"
+        | "table"
+        | "trace"
+        | "clear"
+        | "startGroup"
+        | "startGroupCollapsed"
+        | "endGroup"
+        | "profile"
+        | "timeEnd"
+        | "count" => Severity::Debug,
         _ => Severity::Debug,
     }
 }
@@ -149,9 +159,7 @@ pub(crate) fn parse_console(params: &Value) -> Option<ConsoleEvent> {
         None => String::new(),
     };
 
-    let source_location = params
-        .get("stackTrace")
-        .and_then(extract_source_location);
+    let source_location = params.get("stackTrace").and_then(extract_source_location);
 
     let timestamp_ns = cdp_timestamp_to_ns(&params["timestamp"]);
 
@@ -198,7 +206,10 @@ pub(crate) fn parse_response(params: &Value) -> Option<ResponseEvent> {
 
 pub(crate) fn parse_loading_failed(params: &Value) -> Option<LoadingFailedEvent> {
     let request_id = params["requestId"].as_str()?.to_string();
-    let error_text = params["errorText"].as_str().unwrap_or("unknown").to_string();
+    let error_text = params["errorText"]
+        .as_str()
+        .unwrap_or("unknown")
+        .to_string();
     let canceled = params["canceled"].as_bool().unwrap_or(false);
     let timestamp = params["timestamp"].as_f64().unwrap_or(0.0);
 
@@ -212,7 +223,10 @@ pub(crate) fn parse_loading_failed(params: &Value) -> Option<LoadingFailedEvent>
 
 pub(crate) fn parse_exception(params: &Value) -> Option<ExceptionEvent> {
     let details = params.get("exceptionDetails")?;
-    let message = details["text"].as_str().unwrap_or("unknown exception").to_string();
+    let message = details["text"]
+        .as_str()
+        .unwrap_or("unknown exception")
+        .to_string();
     let line = details["lineNumber"].as_u64().map(|n| n as u32);
     let column = details["columnNumber"].as_u64().map(|n| n as u32);
     let url = details["url"].as_str().unwrap_or("").to_string();

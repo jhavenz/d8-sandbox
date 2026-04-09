@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 
-use rusqlite::{params, Connection};
+use rusqlite::{Connection, params};
 
 use daemon8_types::{
     Checkpoint, ConnectionInfo, Filter, HealthStatus, Observation, ObservationKind, Origin,
@@ -43,7 +43,8 @@ impl SqliteStore {
 
         // Migrate legacy databases from auto_vacuum=OFF to INCREMENTAL.
         // This requires a full VACUUM (one-time, rewrites the entire file).
-        let auto_vacuum: i64 = conn.pragma_query_value(None, "auto_vacuum", |row| row.get(0))
+        let auto_vacuum: i64 = conn
+            .pragma_query_value(None, "auto_vacuum", |row| row.get(0))
             .unwrap_or(0);
         if auto_vacuum == 0 {
             tracing::info!("migrating database to incremental auto-vacuum (one-time VACUUM)");
@@ -105,11 +106,10 @@ impl StateModel for SqliteStore {
         let severity_str = obs.severity.to_string();
         let kind_tag_str = obs.kind.tag().to_string();
 
-        let (source_file, source_line): (Option<&str>, Option<i32>) =
-            match &obs.source_location {
-                Some(loc) => (Some(loc.file.as_str()), Some(loc.line as i32)),
-                None => (None, None),
-            };
+        let (source_file, source_line): (Option<&str>, Option<i32>) = match &obs.source_location {
+            Some(loc) => (Some(loc.file.as_str()), Some(loc.line as i32)),
+            None => (None, None),
+        };
 
         guard.conn.execute(
             "INSERT INTO observations (timestamp_ns, severity, kind_tag, origin_json, kind_json, data, source_file, source_line)
@@ -140,11 +140,9 @@ impl StateModel for SqliteStore {
             None => {
                 let max: i64 = guard
                     .conn
-                    .query_row(
-                        "SELECT COALESCE(MAX(id), 0) FROM observations",
-                        [],
-                        |row| row.get(0),
-                    )
+                    .query_row("SELECT COALESCE(MAX(id), 0) FROM observations", [], |row| {
+                        row.get(0)
+                    })
                     .unwrap_or(0);
                 max as u64
             }
@@ -167,17 +165,18 @@ impl StateModel for SqliteStore {
         }
 
         if let Some(ref kinds) = filter.kinds
-            && !kinds.is_empty() {
-                let placeholders: Vec<String> = kinds
-                    .iter()
-                    .enumerate()
-                    .map(|(i, _)| format!("?{}", param_values.len() + i + 1))
-                    .collect();
-                clauses.push(format!("kind_tag IN ({})", placeholders.join(",")));
-                for k in kinds {
-                    param_values.push(Box::new(k.to_string()));
-                }
+            && !kinds.is_empty()
+        {
+            let placeholders: Vec<String> = kinds
+                .iter()
+                .enumerate()
+                .map(|(i, _)| format!("?{}", param_values.len() + i + 1))
+                .collect();
+            clauses.push(format!("kind_tag IN ({})", placeholders.join(",")));
+            for k in kinds {
+                param_values.push(Box::new(k.to_string()));
             }
+        }
 
         if let Some(ref cp) = filter.since {
             clauses.push(format!("id > ?{}", param_values.len() + 1));
@@ -194,7 +193,8 @@ impl StateModel for SqliteStore {
             for origin in origins {
                 match origin {
                     OriginPattern::AnyApplication => {
-                        origin_clauses.push("origin_json LIKE '%\"type\":\"application\"%'".to_string());
+                        origin_clauses
+                            .push("origin_json LIKE '%\"type\":\"application\"%'".to_string());
                     }
                     OriginPattern::ApplicationNamed(name) => {
                         origin_clauses.push(format!(
@@ -203,7 +203,8 @@ impl StateModel for SqliteStore {
                         ));
                     }
                     OriginPattern::AnyBrowser => {
-                        origin_clauses.push("origin_json LIKE '%\"type\":\"browser\"%'".to_string());
+                        origin_clauses
+                            .push("origin_json LIKE '%\"type\":\"browser\"%'".to_string());
                     }
                     OriginPattern::BrowserTab(tab_id) => {
                         origin_clauses.push(format!(
@@ -363,11 +364,9 @@ impl StateModel for SqliteStore {
 
         let max_id: i64 = guard
             .conn
-            .query_row(
-                "SELECT COALESCE(MAX(id), 0) FROM observations",
-                [],
-                |row| row.get(0),
-            )
+            .query_row("SELECT COALESCE(MAX(id), 0) FROM observations", [], |row| {
+                row.get(0)
+            })
             .unwrap_or(0);
 
         Checkpoint(max_id as u64)
@@ -384,13 +383,17 @@ impl StateModel for SqliteStore {
 
     fn vacuum_incremental(&self, pages: u32) -> Result<(), StoreError> {
         let guard = self.inner.lock().map_err(|_| StoreError::LockPoisoned)?;
-        guard.conn.execute_batch(&format!("PRAGMA incremental_vacuum({pages})"))?;
+        guard
+            .conn
+            .execute_batch(&format!("PRAGMA incremental_vacuum({pages})"))?;
         Ok(())
     }
 
     fn wal_checkpoint(&self) -> Result<(), StoreError> {
         let guard = self.inner.lock().map_err(|_| StoreError::LockPoisoned)?;
-        guard.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")?;
+        guard
+            .conn
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")?;
         Ok(())
     }
 }

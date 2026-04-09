@@ -23,8 +23,8 @@ use serde_json::json;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio_util::sync::CancellationToken;
 
-pub use connection::{ConnectionState, ConnectionStatus};
 use cdp_client::{CdpClient, CdpEvent};
+pub use connection::{ConnectionState, ConnectionStatus};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TabInfo {
@@ -42,17 +42,26 @@ pub struct PerfMetric {
 impl std::fmt::Debug for BrowserAction {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::EvalJs { tab_id, expression, .. } => f
+            Self::EvalJs {
+                tab_id, expression, ..
+            } => f
                 .debug_struct("EvalJs")
                 .field("tab_id", tab_id)
                 .field("expression", expression)
                 .finish_non_exhaustive(),
-            Self::Screenshot { tab_id, selector, .. } => f
+            Self::Screenshot {
+                tab_id, selector, ..
+            } => f
                 .debug_struct("Screenshot")
                 .field("tab_id", tab_id)
                 .field("selector", selector)
                 .finish_non_exhaustive(),
-            Self::InjectCss { tab_id, css, temporary, .. } => f
+            Self::InjectCss {
+                tab_id,
+                css,
+                temporary,
+                ..
+            } => f
                 .debug_struct("InjectCss")
                 .field("tab_id", tab_id)
                 .field("css", css)
@@ -67,7 +76,9 @@ impl std::fmt::Debug for BrowserAction {
                 .debug_struct("GetPerformanceMetrics")
                 .field("tab_id", tab_id)
                 .finish_non_exhaustive(),
-            Self::GetDom { tab_id, selector, .. } => f
+            Self::GetDom {
+                tab_id, selector, ..
+            } => f
                 .debug_struct("GetDom")
                 .field("tab_id", tab_id)
                 .field("selector", selector)
@@ -115,13 +126,27 @@ impl BrowserAction {
     pub fn reply_error(self, msg: &str) {
         let msg = msg.to_string();
         match self {
-            Self::EvalJs { reply, .. } => { let _ = reply.send(Err(anyhow::anyhow!("{msg}"))); }
-            Self::Screenshot { reply, .. } => { let _ = reply.send(Err(anyhow::anyhow!("{msg}"))); }
-            Self::InjectCss { reply, .. } => { let _ = reply.send(Err(anyhow::anyhow!("{msg}"))); }
-            Self::RevertCss { reply, .. } => { let _ = reply.send(Err(anyhow::anyhow!("{msg}"))); }
-            Self::ListTabs { reply, .. } => { let _ = reply.send(Err(anyhow::anyhow!("{msg}"))); }
-            Self::GetPerformanceMetrics { reply, .. } => { let _ = reply.send(Err(anyhow::anyhow!("{msg}"))); }
-            Self::GetDom { reply, .. } => { let _ = reply.send(Err(anyhow::anyhow!("{msg}"))); }
+            Self::EvalJs { reply, .. } => {
+                let _ = reply.send(Err(anyhow::anyhow!("{msg}")));
+            }
+            Self::Screenshot { reply, .. } => {
+                let _ = reply.send(Err(anyhow::anyhow!("{msg}")));
+            }
+            Self::InjectCss { reply, .. } => {
+                let _ = reply.send(Err(anyhow::anyhow!("{msg}")));
+            }
+            Self::RevertCss { reply, .. } => {
+                let _ = reply.send(Err(anyhow::anyhow!("{msg}")));
+            }
+            Self::ListTabs { reply, .. } => {
+                let _ = reply.send(Err(anyhow::anyhow!("{msg}")));
+            }
+            Self::GetPerformanceMetrics { reply, .. } => {
+                let _ = reply.send(Err(anyhow::anyhow!("{msg}")));
+            }
+            Self::GetDom { reply, .. } => {
+                let _ = reply.send(Err(anyhow::anyhow!("{msg}")));
+            }
         }
     }
 }
@@ -180,7 +205,10 @@ pub async fn connect_and_monitor(
                         }
                     }
                 }
-                tracing::warn!("Chrome not reachable: {e}, retrying in {}s...", backoff.as_secs());
+                tracing::warn!(
+                    "Chrome not reachable: {e}, retrying in {}s...",
+                    backoff.as_secs()
+                );
                 wait_or_cancel(backoff, &cancel).await;
                 backoff = (backoff * 2).min(max_backoff);
                 continue;
@@ -211,10 +239,16 @@ pub async fn connect_and_monitor(
                 }
 
                 status.transition(ConnectionState::Reconnecting);
-                tracing::warn!("Chrome disconnected, reconnecting in {}s...", backoff.as_secs());
+                tracing::warn!(
+                    "Chrome disconnected, reconnecting in {}s...",
+                    backoff.as_secs()
+                );
             }
             Err(e) => {
-                tracing::warn!("Chrome connect failed: {e}, retrying in {}s...", backoff.as_secs());
+                tracing::warn!(
+                    "Chrome connect failed: {e}, retrying in {}s...",
+                    backoff.as_secs()
+                );
             }
         }
 
@@ -255,13 +289,7 @@ async fn monitor_browser(
     });
 
     // Initial target discovery via HTTP /json/list
-    discover_and_attach(
-        &client,
-        endpoint,
-        &mut sessions,
-        &mut target_to_session,
-    )
-    .await;
+    discover_and_attach(&client, endpoint, &mut sessions, &mut target_to_session).await;
 
     // Enable push-based target discovery so new tabs are detected immediately
     // instead of waiting for the fallback scan timer.
@@ -392,7 +420,10 @@ async fn discover_and_attach(
         }
     };
 
-    for target in targets.iter().filter(|t| t.target_type == "page" && !t.url.starts_with("devtools://")) {
+    for target in targets
+        .iter()
+        .filter(|t| t.target_type == "page" && !t.url.starts_with("devtools://"))
+    {
         if target_to_session.contains_key(&target.id) {
             continue;
         }
@@ -575,11 +606,7 @@ async fn handle_cdp_event(
                 let pending = pending_requests.remove(&key);
 
                 let (method, req_url, duration_ms) = match pending {
-                    Some(p) => (
-                        p.method,
-                        p.url,
-                        Some((ev.timestamp - p.timestamp) * 1000.0),
-                    ),
+                    Some(p) => (p.method, p.url, Some((ev.timestamp - p.timestamp) * 1000.0)),
                     None => ("?".to_string(), ev.url.clone(), None),
                 };
 
@@ -604,7 +631,8 @@ async fn handle_cdp_event(
                     data: json!({"mime_type": ev.mime_type}),
                     severity,
                     source_location: None,
-                    timestamp_ns: (ev.timestamp * 1_000_000_000.0).clamp(0.0, u64::MAX as f64) as u64,
+                    timestamp_ns: (ev.timestamp * 1_000_000_000.0).clamp(0.0, u64::MAX as f64)
+                        as u64,
                 };
                 let _ = obs_tx.send(obs);
 
@@ -637,7 +665,8 @@ async fn handle_cdp_event(
                     data: json!({"error": ev.error_text, "canceled": ev.canceled}),
                     severity: Severity::Error,
                     source_location: None,
-                    timestamp_ns: (ev.timestamp * 1_000_000_000.0).clamp(0.0, u64::MAX as f64) as u64,
+                    timestamp_ns: (ev.timestamp * 1_000_000_000.0).clamp(0.0, u64::MAX as f64)
+                        as u64,
                 };
                 let _ = obs_tx.send(obs);
 
@@ -695,36 +724,38 @@ async fn handle_cdp_event(
         "Target.targetCreated" => {
             let info = &event.params["targetInfo"];
             if info["type"].as_str() == Some("page")
-                && let Some(target_id) = info["targetId"].as_str() {
-                    let url = info["url"].as_str().unwrap_or("");
-                    if !target_to_session.contains_key(target_id) {
-                        match actions::attach_target(client, target_id).await {
-                            Ok(sid) => {
-                                tracing::info!("Now monitoring new tab: {url} ({target_id})");
-                                actions::enable_domains(client, &sid).await;
-                                sessions.insert(
-                                    sid.clone(),
-                                    SessionState {
-                                        target_id: target_id.to_string(),
-                                        url: url.to_string(),
-                                    },
-                                );
-                                target_to_session.insert(target_id.to_string(), sid);
-                            }
-                            Err(e) => {
-                                tracing::debug!("failed to attach to new tab {url}: {e}");
-                            }
+                && let Some(target_id) = info["targetId"].as_str()
+            {
+                let url = info["url"].as_str().unwrap_or("");
+                if !target_to_session.contains_key(target_id) {
+                    match actions::attach_target(client, target_id).await {
+                        Ok(sid) => {
+                            tracing::info!("Now monitoring new tab: {url} ({target_id})");
+                            actions::enable_domains(client, &sid).await;
+                            sessions.insert(
+                                sid.clone(),
+                                SessionState {
+                                    target_id: target_id.to_string(),
+                                    url: url.to_string(),
+                                },
+                            );
+                            target_to_session.insert(target_id.to_string(), sid);
+                        }
+                        Err(e) => {
+                            tracing::debug!("failed to attach to new tab {url}: {e}");
                         }
                     }
                 }
+            }
         }
 
         "Target.targetDestroyed" => {
             if let Some(target_id) = event.params["targetId"].as_str()
-                && let Some(sid) = target_to_session.remove(target_id) {
-                    sessions.remove(&sid);
-                    tracing::debug!("Tab closed: {target_id}");
-                }
+                && let Some(sid) = target_to_session.remove(target_id)
+            {
+                sessions.remove(&sid);
+                tracing::debug!("Tab closed: {target_id}");
+            }
         }
 
         "Target.attachedToTarget" => {
@@ -736,7 +767,8 @@ async fn handle_cdp_event(
             let target_type = info["type"].as_str().unwrap_or("");
             let url = info["url"].as_str().unwrap_or("");
 
-            if !child_sid.is_empty() && !target_id.is_empty()
+            if !child_sid.is_empty()
+                && !target_id.is_empty()
                 && !target_to_session.contains_key(target_id)
             {
                 tracing::debug!("Auto-attached {target_type}: {url} ({target_id})");
@@ -757,9 +789,10 @@ async fn handle_cdp_event(
             if let Some(target_id) = info["targetId"].as_str()
                 && let Some(url) = info["url"].as_str()
                 && let Some(sid) = target_to_session.get(target_id)
-                && let Some(state) = sessions.get_mut(sid) {
-                    state.url = url.to_string();
-                }
+                && let Some(state) = sessions.get_mut(sid)
+            {
+                state.url = url.to_string();
+            }
         }
 
         "Target.targetCrashed" => {
@@ -803,12 +836,15 @@ async fn handle_cdp_event(
             let frame = &event.params["frame"];
             let parent_id = frame["parentFrameId"].as_str().unwrap_or("");
             if parent_id.is_empty() && !session_id.is_empty() && sessions.contains_key(session_id) {
-                tracing::debug!("Main frame navigated, re-enabling domains for session {session_id}");
+                tracing::debug!(
+                    "Main frame navigated, re-enabling domains for session {session_id}"
+                );
                 actions::enable_domains(client, session_id).await;
                 if let Some(state) = sessions.get_mut(session_id)
-                    && let Some(url) = frame["url"].as_str() {
-                        state.url = url.to_string();
-                    }
+                    && let Some(url) = frame["url"].as_str()
+                {
+                    state.url = url.to_string();
+                }
             }
         }
 
@@ -835,7 +871,11 @@ async fn execute_action(
     css_counter: &mut u64,
 ) {
     match action {
-        BrowserAction::EvalJs { tab_id, expression, reply } => {
+        BrowserAction::EvalJs {
+            tab_id,
+            expression,
+            reply,
+        } => {
             let result = match resolve_session(sessions, tab_id.as_deref()) {
                 Ok(sid) => actions::eval_js(client, sid, &expression).await,
                 Err(e) => Err(e),
@@ -843,7 +883,11 @@ async fn execute_action(
             let _ = reply.send(result);
         }
 
-        BrowserAction::Screenshot { tab_id, selector, reply } => {
+        BrowserAction::Screenshot {
+            tab_id,
+            selector,
+            reply,
+        } => {
             let result = match resolve_session(sessions, tab_id.as_deref()) {
                 Ok(sid) => actions::capture_screenshot(client, sid, selector.as_deref()).await,
                 Err(e) => Err(e),
@@ -851,7 +895,12 @@ async fn execute_action(
             let _ = reply.send(result);
         }
 
-        BrowserAction::InjectCss { tab_id, css, temporary, reply } => {
+        BrowserAction::InjectCss {
+            tab_id,
+            css,
+            temporary,
+            reply,
+        } => {
             let result = match resolve_session(sessions, tab_id.as_deref()) {
                 Ok(sid) => {
                     *css_counter += 1;
@@ -912,7 +961,11 @@ async fn execute_action(
             let _ = reply.send(result);
         }
 
-        BrowserAction::GetDom { tab_id, selector, reply } => {
+        BrowserAction::GetDom {
+            tab_id,
+            selector,
+            reply,
+        } => {
             let result = match resolve_session(sessions, tab_id.as_deref()) {
                 Ok(sid) => actions::get_dom(client, sid, selector.as_deref()).await,
                 Err(e) => Err(e),
@@ -946,40 +999,74 @@ fn resolve_session<'a>(
 
 const CHROMIUM_BROWSERS: &[(&str, &[&str])] = &[
     #[cfg(target_os = "macos")]
-    ("Google Chrome",    &["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]),
+    (
+        "Google Chrome",
+        &["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"],
+    ),
     #[cfg(target_os = "macos")]
-    ("Microsoft Edge",   &["/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"]),
+    (
+        "Microsoft Edge",
+        &["/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"],
+    ),
     #[cfg(target_os = "macos")]
-    ("Brave Browser",    &["/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"]),
+    (
+        "Brave Browser",
+        &["/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"],
+    ),
     #[cfg(target_os = "macos")]
-    ("Arc",              &["/Applications/Arc.app/Contents/MacOS/Arc"]),
+    ("Arc", &["/Applications/Arc.app/Contents/MacOS/Arc"]),
     #[cfg(target_os = "macos")]
-    ("Vivaldi",          &["/Applications/Vivaldi.app/Contents/MacOS/Vivaldi"]),
+    (
+        "Vivaldi",
+        &["/Applications/Vivaldi.app/Contents/MacOS/Vivaldi"],
+    ),
     #[cfg(target_os = "macos")]
-    ("Chromium",         &["/Applications/Chromium.app/Contents/MacOS/Chromium"]),
-
+    (
+        "Chromium",
+        &["/Applications/Chromium.app/Contents/MacOS/Chromium"],
+    ),
     #[cfg(target_os = "linux")]
-    ("Google Chrome",    &["google-chrome", "google-chrome-stable"]),
+    ("Google Chrome", &["google-chrome", "google-chrome-stable"]),
     #[cfg(target_os = "linux")]
-    ("Microsoft Edge",   &["microsoft-edge", "microsoft-edge-stable"]),
+    (
+        "Microsoft Edge",
+        &["microsoft-edge", "microsoft-edge-stable"],
+    ),
     #[cfg(target_os = "linux")]
-    ("Brave Browser",    &["brave-browser", "brave-browser-stable"]),
+    ("Brave Browser", &["brave-browser", "brave-browser-stable"]),
     #[cfg(target_os = "linux")]
-    ("Vivaldi",          &["vivaldi", "vivaldi-stable"]),
+    ("Vivaldi", &["vivaldi", "vivaldi-stable"]),
     #[cfg(target_os = "linux")]
-    ("Chromium",         &["chromium-browser", "chromium"]),
-
+    ("Chromium", &["chromium-browser", "chromium"]),
     #[cfg(target_os = "windows")]
-    ("Google Chrome",    &[r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-                           r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"]),
+    (
+        "Google Chrome",
+        &[
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        ],
+    ),
     #[cfg(target_os = "windows")]
-    ("Microsoft Edge",   &[r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-                           r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"]),
+    (
+        "Microsoft Edge",
+        &[
+            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        ],
+    ),
     #[cfg(target_os = "windows")]
-    ("Brave Browser",    &[r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
-                           r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe"]),
+    (
+        "Brave Browser",
+        &[
+            r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+            r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe",
+        ],
+    ),
     #[cfg(target_os = "windows")]
-    ("Vivaldi",          &[r"C:\Program Files\Vivaldi\Application\vivaldi.exe"]),
+    (
+        "Vivaldi",
+        &[r"C:\Program Files\Vivaldi\Application\vivaldi.exe"],
+    ),
 ];
 
 fn resolve_binary(candidate: &str) -> Option<std::path::PathBuf> {
@@ -1076,8 +1163,12 @@ fn find_chrome_debug_port_for_pid(pid: u32) -> Option<u16> {
         // lsof columns: COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME
         // NAME is at index 8 when command name has no whitespace (macOS
         // truncates it to a single token).
-        let Some(name) = line.split_whitespace().nth(8) else { continue };
-        let Some((host, port)) = name.rsplit_once(':') else { continue };
+        let Some(name) = line.split_whitespace().nth(8) else {
+            continue;
+        };
+        let Some((host, port)) = name.rsplit_once(':') else {
+            continue;
+        };
         if host != "127.0.0.1" && host != "localhost" && host != "[::1]" {
             continue;
         }
@@ -1108,7 +1199,10 @@ async fn launch_chrome(configured_path: Option<&str>) -> Result<String> {
     let (user_data_dir, active_port_file) = if !user_data_dir.exists() && legacy_dir.exists() {
         (legacy_dir.clone(), legacy_dir.join("DevToolsActivePort"))
     } else {
-        (user_data_dir.clone(), user_data_dir.join("DevToolsActivePort"))
+        (
+            user_data_dir.clone(),
+            user_data_dir.join("DevToolsActivePort"),
+        )
     };
 
     // Authoritative liveness check: does any process currently hold the
@@ -1117,7 +1211,11 @@ async fn launch_chrome(configured_path: Option<&str>) -> Result<String> {
 
     // Cheapest reattach path: read the port file Chrome writes at startup.
     if let Ok(contents) = std::fs::read_to_string(&active_port_file) {
-        if let Some(port) = contents.lines().next().and_then(|s| s.trim().parse::<u16>().ok()) {
+        if let Some(port) = contents
+            .lines()
+            .next()
+            .and_then(|s| s.trim().parse::<u16>().ok())
+        {
             let endpoint = format!("http://127.0.0.1:{port}");
             if cdp_client::discover_ws_url(&endpoint).await.is_ok() {
                 tracing::info!("Reattached to existing daemon Chrome on port {port}");
@@ -1187,13 +1285,14 @@ async fn launch_chrome(configured_path: Option<&str>) -> Result<String> {
         if let Ok(contents) = std::fs::read_to_string(&active_port_file) {
             let mut lines = contents.lines();
             if let Some(port_str) = lines.next()
-                && let Ok(port) = port_str.trim().parse::<u16>() {
-                    let endpoint = format!("http://127.0.0.1:{port}");
-                    if cdp_client::discover_ws_url(&endpoint).await.is_ok() {
-                        tracing::info!("Chrome debug instance ready on port {port}");
-                        return Ok(endpoint);
-                    }
+                && let Ok(port) = port_str.trim().parse::<u16>()
+            {
+                let endpoint = format!("http://127.0.0.1:{port}");
+                if cdp_client::discover_ws_url(&endpoint).await.is_ok() {
+                    tracing::info!("Chrome debug instance ready on port {port}");
+                    return Ok(endpoint);
                 }
+            }
         }
     }
 

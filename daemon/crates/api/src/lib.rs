@@ -2,19 +2,19 @@ use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::Router;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
-use axum::Router;
 use daemon8_chrome::BrowserAction;
 use daemon8_mcp::ChromeCommand;
 use daemon8_store::StateModel;
 use daemon8_types::{Checkpoint, Filter, ObservationKindTag, OriginPattern, Severity};
 use serde::Deserialize;
-use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::StreamExt;
+use tokio_stream::wrappers::BroadcastStream;
 use tracing::warn;
 
 #[derive(Clone)]
@@ -97,15 +97,15 @@ async fn handle_observe(
             .collect::<Vec<_>>()
     });
 
-    let severity_min = params.severity_min.and_then(|raw| {
-        match raw.trim().parse::<Severity>() {
+    let severity_min = params
+        .severity_min
+        .and_then(|raw| match raw.trim().parse::<Severity>() {
             Ok(sev) => Some(sev),
             Err(e) => {
                 warn!("ignoring unknown severity '{}': {}", raw, e);
                 None
             }
-        }
-    });
+        });
 
     let origins = params.origins.map(|raw| {
         raw.split(',')
@@ -154,10 +154,7 @@ async fn handle_connections(State(state): State<ApiState>) -> Response {
     }
 }
 
-async fn handle_connect(
-    State(state): State<ApiState>,
-    Json(body): Json<ConnectBody>,
-) -> Response {
+async fn handle_connect(State(state): State<ApiState>, Json(body): Json<ConnectBody>) -> Response {
     let endpoint = body.endpoint.clone();
     match state.chrome_cmd_tx.send(ChromeCommand::Connect {
         endpoint: body.endpoint,
@@ -186,32 +183,29 @@ async fn handle_stream(
     Sse::new(stream).keep_alive(KeepAlive::default())
 }
 
-async fn handle_chrome_act(
-    State(state): State<ApiState>,
-    Json(req): Json<ActRequest>,
-) -> Response {
+async fn handle_chrome_act(State(state): State<ApiState>, Json(req): Json<ActRequest>) -> Response {
     match req.action.as_str() {
         "list_tabs" => {
             let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
             let action = BrowserAction::ListTabs { reply: reply_tx };
             if let Err(e) = state.chrome_cmd_tx.send(ChromeCommand::Action(action)) {
-                return error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("send failed: {e}"));
+                return error_json(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("send failed: {e}"),
+                );
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
-                Err(_) => {
-                    error_json(StatusCode::GATEWAY_TIMEOUT, "browser action timed out (30s)")
-                }
+                Err(_) => error_json(
+                    StatusCode::GATEWAY_TIMEOUT,
+                    "browser action timed out (30s)",
+                ),
                 Ok(reply) => match reply {
                     Ok(Ok(tabs)) => {
                         (StatusCode::OK, Json(serde_json::json!({ "tabs": tabs }))).into_response()
                     }
-                    Ok(Err(e)) => {
-                        error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"))
-                    }
-                    Err(_) => {
-                        error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed")
-                    }
-                }
+                    Ok(Err(e)) => error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+                    Err(_) => error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed"),
+                },
             }
         }
         "eval_js" => {
@@ -226,23 +220,25 @@ async fn handle_chrome_act(
                 reply: reply_tx,
             };
             if let Err(e) = state.chrome_cmd_tx.send(ChromeCommand::Action(action)) {
-                return error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("send failed: {e}"));
+                return error_json(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("send failed: {e}"),
+                );
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
-                Err(_) => {
-                    error_json(StatusCode::GATEWAY_TIMEOUT, "browser action timed out (30s)")
-                }
+                Err(_) => error_json(
+                    StatusCode::GATEWAY_TIMEOUT,
+                    "browser action timed out (30s)",
+                ),
                 Ok(reply) => match reply {
-                    Ok(Ok(result)) => {
-                        (StatusCode::OK, Json(serde_json::json!({ "result": result }))).into_response()
-                    }
-                    Ok(Err(e)) => {
-                        error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"))
-                    }
-                    Err(_) => {
-                        error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed")
-                    }
-                }
+                    Ok(Ok(result)) => (
+                        StatusCode::OK,
+                        Json(serde_json::json!({ "result": result })),
+                    )
+                        .into_response(),
+                    Ok(Err(e)) => error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+                    Err(_) => error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed"),
+                },
             }
         }
         "screenshot" => {
@@ -253,12 +249,16 @@ async fn handle_chrome_act(
                 reply: reply_tx,
             };
             if let Err(e) = state.chrome_cmd_tx.send(ChromeCommand::Action(action)) {
-                return error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("send failed: {e}"));
+                return error_json(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("send failed: {e}"),
+                );
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
-                Err(_) => {
-                    error_json(StatusCode::GATEWAY_TIMEOUT, "browser action timed out (30s)")
-                }
+                Err(_) => error_json(
+                    StatusCode::GATEWAY_TIMEOUT,
+                    "browser action timed out (30s)",
+                ),
                 Ok(reply) => match reply {
                     Ok(Ok(bytes)) => {
                         let tmp = std::env::temp_dir().join(format!(
@@ -283,13 +283,9 @@ async fn handle_chrome_act(
                         )
                             .into_response()
                     }
-                    Ok(Err(e)) => {
-                        error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"))
-                    }
-                    Err(_) => {
-                        error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed")
-                    }
-                }
+                    Ok(Err(e)) => error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+                    Err(_) => error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed"),
+                },
             }
         }
         "inject_css" => {
@@ -305,27 +301,25 @@ async fn handle_chrome_act(
                 reply: reply_tx,
             };
             if let Err(e) = state.chrome_cmd_tx.send(ChromeCommand::Action(action)) {
-                return error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("send failed: {e}"));
+                return error_json(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("send failed: {e}"),
+                );
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
-                Err(_) => {
-                    error_json(StatusCode::GATEWAY_TIMEOUT, "browser action timed out (30s)")
-                }
+                Err(_) => error_json(
+                    StatusCode::GATEWAY_TIMEOUT,
+                    "browser action timed out (30s)",
+                ),
                 Ok(reply) => match reply {
-                    Ok(Ok(element_id)) => {
-                        (
-                            StatusCode::OK,
-                            Json(serde_json::json!({ "element_id": element_id })),
-                        )
-                            .into_response()
-                    }
-                    Ok(Err(e)) => {
-                        error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"))
-                    }
-                    Err(_) => {
-                        error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed")
-                    }
-                }
+                    Ok(Ok(element_id)) => (
+                        StatusCode::OK,
+                        Json(serde_json::json!({ "element_id": element_id })),
+                    )
+                        .into_response(),
+                    Ok(Err(e)) => error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+                    Err(_) => error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed"),
+                },
             }
         }
         "revert_css" => {
@@ -335,27 +329,25 @@ async fn handle_chrome_act(
                 reply: reply_tx,
             };
             if let Err(e) = state.chrome_cmd_tx.send(ChromeCommand::Action(action)) {
-                return error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("send failed: {e}"));
+                return error_json(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("send failed: {e}"),
+                );
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
-                Err(_) => {
-                    error_json(StatusCode::GATEWAY_TIMEOUT, "browser action timed out (30s)")
-                }
+                Err(_) => error_json(
+                    StatusCode::GATEWAY_TIMEOUT,
+                    "browser action timed out (30s)",
+                ),
                 Ok(reply) => match reply {
-                    Ok(Ok(count)) => {
-                        (
-                            StatusCode::OK,
-                            Json(serde_json::json!({ "reverted": count })),
-                        )
-                            .into_response()
-                    }
-                    Ok(Err(e)) => {
-                        error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"))
-                    }
-                    Err(_) => {
-                        error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed")
-                    }
-                }
+                    Ok(Ok(count)) => (
+                        StatusCode::OK,
+                        Json(serde_json::json!({ "reverted": count })),
+                    )
+                        .into_response(),
+                    Ok(Err(e)) => error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+                    Err(_) => error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed"),
+                },
             }
         }
         "get_perf_metrics" => {
@@ -365,23 +357,25 @@ async fn handle_chrome_act(
                 reply: reply_tx,
             };
             if let Err(e) = state.chrome_cmd_tx.send(ChromeCommand::Action(action)) {
-                return error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("send failed: {e}"));
+                return error_json(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("send failed: {e}"),
+                );
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
-                Err(_) => {
-                    error_json(StatusCode::GATEWAY_TIMEOUT, "browser action timed out (30s)")
-                }
+                Err(_) => error_json(
+                    StatusCode::GATEWAY_TIMEOUT,
+                    "browser action timed out (30s)",
+                ),
                 Ok(reply) => match reply {
-                    Ok(Ok(metrics)) => {
-                        (StatusCode::OK, Json(serde_json::json!({ "metrics": metrics }))).into_response()
-                    }
-                    Ok(Err(e)) => {
-                        error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"))
-                    }
-                    Err(_) => {
-                        error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed")
-                    }
-                }
+                    Ok(Ok(metrics)) => (
+                        StatusCode::OK,
+                        Json(serde_json::json!({ "metrics": metrics })),
+                    )
+                        .into_response(),
+                    Ok(Err(e)) => error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+                    Err(_) => error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed"),
+                },
             }
         }
         "get_dom" => {
@@ -392,30 +386,25 @@ async fn handle_chrome_act(
                 reply: reply_tx,
             };
             if let Err(e) = state.chrome_cmd_tx.send(ChromeCommand::Action(action)) {
-                return error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("send failed: {e}"));
+                return error_json(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("send failed: {e}"),
+                );
             }
             match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
-                Err(_) => {
-                    error_json(StatusCode::GATEWAY_TIMEOUT, "browser action timed out (30s)")
-                }
+                Err(_) => error_json(
+                    StatusCode::GATEWAY_TIMEOUT,
+                    "browser action timed out (30s)",
+                ),
                 Ok(reply) => match reply {
                     Ok(Ok(html)) => {
                         (StatusCode::OK, Json(serde_json::json!({ "html": html }))).into_response()
                     }
-                    Ok(Err(e)) => {
-                        error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}"))
-                    }
-                    Err(_) => {
-                        error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed")
-                    }
-                }
+                    Ok(Err(e)) => error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+                    Err(_) => error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed"),
+                },
             }
         }
-        other => {
-            error_json(
-                StatusCode::BAD_REQUEST,
-                format!("unknown action: {other}"),
-            )
-        }
+        other => error_json(StatusCode::BAD_REQUEST, format!("unknown action: {other}")),
     }
 }

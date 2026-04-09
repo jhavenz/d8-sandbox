@@ -1,5 +1,6 @@
 use anyhow::{Context, Result};
 use std::path::PathBuf;
+use std::process::Output;
 
 const LABEL: &str = "dev.daemon8.daemon";
 
@@ -46,7 +47,9 @@ pub fn cmd_install() -> Result<()> {
 
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
-        anyhow::bail!("Service installation not supported on this platform. Run 'daemon8 serve' manually.");
+        anyhow::bail!(
+            "Service installation not supported on this platform. Run 'daemon8 serve' manually."
+        );
     }
 
     println!();
@@ -89,26 +92,41 @@ fn plist_path() -> PathBuf {
 }
 
 #[cfg(target_os = "macos")]
+fn launchd_domain() -> String {
+    // User LaunchAgents live in the per-login GUI domain.
+    format!("gui/{}", unsafe { libc::geteuid() })
+}
+
+#[cfg(target_os = "macos")]
+fn launchctl_message(output: &Output) -> String {
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if !stderr.is_empty() {
+        return stderr;
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if !stdout.is_empty() {
+        return stdout;
+    }
+
+    format!("exit status {}", output.status)
+}
+
+#[cfg(target_os = "macos")]
 fn install_launchd(binary: &str, chrome_endpoint: Option<&str>) -> Result<()> {
     let path = plist_path();
+    let path_str = path.display().to_string();
     let cargo_bin = cargo_bin_dir();
+    let domain = launchd_domain();
+    let service_target = format!("{domain}/{LABEL}");
 
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .with_context(|| format!("creating {}", parent.display()))?;
     }
 
-    // If already installed, unload first (upgrade path)
-    if path.exists() {
-        let _ = std::process::Command::new("launchctl")
-            .args(["unload", &path.display().to_string()])
-            .output();
-    }
-
     let chrome_args = chrome_endpoint
-        .map(|ep| format!(
-            "\n        <string>--browser</string>\n        <string>{ep}</string>"
-        ))
+        .map(|ep| format!("\n        <string>--browser</string>\n        <string>{ep}</string>"))
         .unwrap_or_default();
 
     let plist = format!(
@@ -141,20 +159,42 @@ fn install_launchd(binary: &str, chrome_endpoint: Option<&str>) -> Result<()> {
 </plist>"#
     );
 
-    std::fs::write(&path, &plist)
-        .with_context(|| format!("writing {}", path.display()))?;
+    std::fs::write(&path, &plist).with_context(|| format!("writing {}", path.display()))?;
     println!("  Service: {}", path.display());
 
+    // If already installed, boot it out first (upgrade/reinstall path).
+    let _ = std::process::Command::new("launchctl")
+        .args(["bootout", &domain, &path_str])
+        .output();
+
     let output = std::process::Command::new("launchctl")
-        .args(["load", &path.display().to_string()])
+        .args(["bootstrap", &domain, &path_str])
         .output()
-        .context("failed to run launchctl load")?;
+        .context("failed to run launchctl bootstrap")?;
 
     if output.status.success() {
-        println!("  Loaded: launchctl load");
+        println!("  Loaded: launchctl bootstrap");
     } else {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        anyhow::bail!("launchctl load failed: {stderr}");
+        anyhow::bail!("launchctl bootstrap failed: {}", launchctl_message(&output));
+    }
+
+    let enable = std::process::Command::new("launchctl")
+        .args(["enable", &service_target])
+        .output()
+        .context("failed to run launchctl enable")?;
+    if !enable.status.success() {
+        anyhow::bail!("launchctl enable failed: {}", launchctl_message(&enable));
+    }
+
+    let kickstart = std::process::Command::new("launchctl")
+        .args(["kickstart", "-k", &service_target])
+        .output()
+        .context("failed to run launchctl kickstart")?;
+    if !kickstart.status.success() {
+        anyhow::bail!(
+            "launchctl kickstart failed: {}",
+            launchctl_message(&kickstart)
+        );
     }
 
     // Wait for it to start
@@ -173,6 +213,8 @@ fn install_launchd(binary: &str, chrome_endpoint: Option<&str>) -> Result<()> {
 #[cfg(target_os = "macos")]
 fn uninstall_launchd() -> Result<()> {
     let path = plist_path();
+    let path_str = path.display().to_string();
+    let domain = launchd_domain();
 
     if !path.exists() {
         println!("  Not installed (no plist found)");
@@ -180,19 +222,20 @@ fn uninstall_launchd() -> Result<()> {
     }
 
     let output = std::process::Command::new("launchctl")
-        .args(["unload", &path.display().to_string()])
+        .args(["bootout", &domain, &path_str])
         .output()
-        .context("failed to run launchctl unload")?;
+        .context("failed to run launchctl bootout")?;
 
     if output.status.success() {
-        println!("  Unloaded: launchctl unload");
+        println!("  Unloaded: launchctl bootout");
     } else {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        println!("  Warning: launchctl unload: {stderr}");
+        println!(
+            "  Warning: launchctl bootout: {}",
+            launchctl_message(&output)
+        );
     }
 
-    std::fs::remove_file(&path)
-        .with_context(|| format!("removing {}", path.display()))?;
+    std::fs::remove_file(&path).with_context(|| format!("removing {}", path.display()))?;
     println!("  Removed: {}", path.display());
     Ok(())
 }
@@ -239,8 +282,7 @@ WantedBy=default.target
 "#
     );
 
-    std::fs::write(&path, &unit)
-        .with_context(|| format!("writing {}", path.display()))?;
+    std::fs::write(&path, &unit).with_context(|| format!("writing {}", path.display()))?;
     println!("  Service: {}", path.display());
 
     let reload = std::process::Command::new("systemctl")
@@ -292,8 +334,7 @@ fn uninstall_systemd() -> Result<()> {
         .output();
     println!("  Disabled: systemctl --user disable --now daemon8");
 
-    std::fs::remove_file(&path)
-        .with_context(|| format!("removing {}", path.display()))?;
+    std::fs::remove_file(&path).with_context(|| format!("removing {}", path.display()))?;
     println!("  Removed: {}", path.display());
 
     let _ = std::process::Command::new("systemctl")

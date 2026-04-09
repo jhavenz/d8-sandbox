@@ -1,6 +1,6 @@
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use daemon8_types::{
     Checkpoint, ConnectionInfo, Filter, HealthStatus, Observation, Origin, OriginPattern,
@@ -59,9 +59,10 @@ impl StateModel for MemoryStore {
 
         // kinds
         if let Some(ref kinds) = filter.kinds
-            && !kinds.is_empty() {
-                results.retain(|o| kinds.contains(&o.kind.tag()));
-            }
+            && !kinds.is_empty()
+        {
+            results.retain(|o| kinds.contains(&o.kind.tag()));
+        }
 
         // since checkpoint
         if let Some(ref cp) = filter.since {
@@ -181,7 +182,9 @@ impl StateModel for MemoryStore {
     fn cleanup_before(&self, timestamp_ns: u64) -> Result<u64, StoreError> {
         let mut guard = self.inner.lock().map_err(|_| StoreError::LockPoisoned)?;
         let before = guard.observations.len();
-        guard.observations.retain(|o| o.timestamp_ns >= timestamp_ns);
+        guard
+            .observations
+            .retain(|o| o.timestamp_ns >= timestamp_ns);
         let after = guard.observations.len();
         Ok((before - after) as u64)
     }

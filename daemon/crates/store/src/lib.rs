@@ -4,9 +4,7 @@ mod sqlite;
 pub use memory::MemoryStore;
 pub use sqlite::SqliteStore;
 
-use daemon8_types::{
-    Checkpoint, Filter, Observation, RuntimeSummary, StateSlice,
-};
+use daemon8_types::{Checkpoint, Filter, Observation, RuntimeSummary, StateSlice};
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {

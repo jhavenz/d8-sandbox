@@ -15,6 +15,7 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ReferralTermsRouteImport } from './routes/referral-terms'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as HomeV2RouteImport } from './routes/home-v2'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as WaitlistConfirmedRouteImport } from './routes/waitlist.confirmed'
@@ -51,6 +52,11 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HomeV2Route = HomeV2RouteImport.update({
+  id: '/home-v2',
+  path: '/home-v2',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DashboardRoute = DashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -80,6 +86,7 @@ const InstallKeyRoute = InstallKeyRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
+  '/home-v2': typeof HomeV2Route
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
   '/referral-terms': typeof ReferralTermsRoute
@@ -93,6 +100,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
+  '/home-v2': typeof HomeV2Route
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
   '/referral-terms': typeof ReferralTermsRoute
@@ -107,6 +115,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
+  '/home-v2': typeof HomeV2Route
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
   '/referral-terms': typeof ReferralTermsRoute
@@ -122,6 +131,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/dashboard'
+    | '/home-v2'
     | '/login'
     | '/privacy'
     | '/referral-terms'
@@ -135,6 +145,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/dashboard'
+    | '/home-v2'
     | '/login'
     | '/privacy'
     | '/referral-terms'
@@ -148,6 +159,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/dashboard'
+    | '/home-v2'
     | '/login'
     | '/privacy'
     | '/referral-terms'
@@ -162,6 +174,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DashboardRoute: typeof DashboardRoute
+  HomeV2Route: typeof HomeV2Route
   LoginRoute: typeof LoginRoute
   PrivacyRoute: typeof PrivacyRoute
   ReferralTermsRoute: typeof ReferralTermsRoute
@@ -214,6 +227,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/home-v2': {
+      id: '/home-v2'
+      path: '/home-v2'
+      fullPath: '/home-v2'
+      preLoaderRoute: typeof HomeV2RouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dashboard': {
@@ -269,6 +289,7 @@ const WaitlistRouteWithChildren = WaitlistRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DashboardRoute: DashboardRoute,
+  HomeV2Route: HomeV2Route,
   LoginRoute: LoginRoute,
   PrivacyRoute: PrivacyRoute,
   ReferralTermsRoute: ReferralTermsRoute,

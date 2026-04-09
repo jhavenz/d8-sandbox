@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::model::{Implementation, ServerCapabilities, ServerInfo};
-use rmcp::{tool_handler, tool_router, ServerHandler};
+use rmcp::{ServerHandler, tool_handler, tool_router};
 
 // ---------------------------------------------------------------------------
 // ChannelMcp -- minimal MCP handler, no tools, only claude/channel capability
@@ -16,7 +16,9 @@ struct ChannelMcp {
 
 impl ChannelMcp {
     fn new() -> Self {
-        Self { tool_router: Self::tool_router() }
+        Self {
+            tool_router: Self::tool_router(),
+        }
     }
 }
 
@@ -27,9 +29,10 @@ impl ChannelMcp {}
 impl ServerHandler for ChannelMcp {
     fn get_info(&self) -> ServerInfo {
         let mut capabilities = ServerCapabilities::builder().build();
-        capabilities.experimental = Some(BTreeMap::from([
-            ("claude/channel".to_string(), serde_json::Map::new()),
-        ]));
+        capabilities.experimental = Some(BTreeMap::from([(
+            "claude/channel".to_string(),
+            serde_json::Map::new(),
+        )]));
 
         ServerInfo::new(capabilities)
             .with_server_info(Implementation::new("daemon8-channel", env!("CARGO_PKG_VERSION")))
@@ -130,14 +133,18 @@ async fn sse_relay(peer: rmcp::service::Peer<rmcp::RoleServer>) {
             "unknown".to_string()
         };
 
-        let msg = obs["kind"]["message"].as_str()
+        let msg = obs["kind"]["message"]
+            .as_str()
             .or_else(|| obs["data"]["message"].as_str())
             .or_else(|| obs["data"]["msg"].as_str())
             .unwrap_or("(no message)");
         let content = format!("[{severity}] {kind} from {origin}: {msg}");
 
         let mut meta = serde_json::Map::new();
-        meta.insert("severity".into(), serde_json::Value::String(severity.into()));
+        meta.insert(
+            "severity".into(),
+            serde_json::Value::String(severity.into()),
+        );
         meta.insert("kind".into(), serde_json::Value::String(kind.into()));
         meta.insert("origin".into(), serde_json::Value::String(origin));
 
@@ -151,13 +158,14 @@ async fn sse_relay(peer: rmcp::service::Peer<rmcp::RoleServer>) {
             ),
         );
 
-        let send = tokio::time::timeout(
-            Duration::from_secs(5),
-            peer.send_notification(notification),
-        ).await;
+        let send =
+            tokio::time::timeout(Duration::from_secs(5), peer.send_notification(notification))
+                .await;
 
         match send {
-            Ok(Ok(())) => { last_push = Instant::now(); }
+            Ok(Ok(())) => {
+                last_push = Instant::now();
+            }
             Ok(Err(_)) => break,
             Err(_) => {}
         }

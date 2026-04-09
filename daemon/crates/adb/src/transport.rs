@@ -1,6 +1,6 @@
 use std::net::SocketAddrV4;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use adb_client::{ADBDeviceExt, server::ADBServer};
 use anyhow::{Context, Result};
@@ -26,9 +26,7 @@ impl AdbTransport {
         let addr = self.addr;
         tokio::task::spawn_blocking(move || {
             let mut server = ADBServer::new(addr);
-            let devices = server
-                .devices_long()
-                .context("failed to list devices")?;
+            let devices = server.devices_long().context("failed to list devices")?;
 
             Ok(devices
                 .into_iter()
@@ -145,7 +143,9 @@ impl AdbTransport {
             .await
             .context("failed to pull screenshot from device")?;
 
-        let _ = self.shell_command(serial, &format!("rm {REMOTE_PATH}")).await;
+        let _ = self
+            .shell_command(serial, &format!("rm {REMOTE_PATH}"))
+            .await;
 
         if bytes.is_empty() {
             anyhow::bail!("screenshooter produced an empty file");
@@ -231,14 +231,16 @@ impl std::io::Write for LineSender {
 
         while let Some(newline_pos) = self.buf.find('\n') {
             let line: String = self.buf.drain(..=newline_pos).collect();
-            let line = line.trim_end_matches('\n').trim_end_matches('\r').to_string();
-            if !line.is_empty()
-                && self.tx.send(line).is_err() {
-                    return Err(std::io::Error::new(
-                        std::io::ErrorKind::BrokenPipe,
-                        "receiver dropped",
-                    ));
-                }
+            let line = line
+                .trim_end_matches('\n')
+                .trim_end_matches('\r')
+                .to_string();
+            if !line.is_empty() && self.tx.send(line).is_err() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::BrokenPipe,
+                    "receiver dropped",
+                ));
+            }
         }
 
         Ok(data.len())
