@@ -1,12 +1,12 @@
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use base64::Engine;
-use ed25519_dalek::{Signature, VerifyingKey, PUBLIC_KEY_LENGTH, SIGNATURE_LENGTH};
+use ed25519_dalek::{PUBLIC_KEY_LENGTH, SIGNATURE_LENGTH, Signature, VerifyingKey};
 use sha2::{Digest, Sha256};
 use tokio::sync::watch;
 use tokio::task::JoinSet;
@@ -71,20 +71,42 @@ pub fn quick_check() -> Result<()> {
     let cache_path = config_dir.join("token.cache");
 
     if !cache_path.exists() {
+        // Distinguish "key configured but not activated" from "no key at all"
+        // so the error message tells the user exactly what to do.
+        let config_path = config_dir.join("config.toml");
+        let has_key = config_path.exists()
+            && std::fs::read_to_string(&config_path)
+                .ok()
+                .and_then(|c| c.parse::<toml::Table>().ok())
+                .and_then(|t| {
+                    t.get("licensing")?
+                        .as_table()?
+                        .get("key")?
+                        .as_str()
+                        .map(|k| !k.is_empty())
+                })
+                .unwrap_or(false);
+
+        if has_key {
+            anyhow::bail!(
+                "License key found but not yet activated. \
+                 Run 'daemon8 license activate'."
+            );
+        }
         anyhow::bail!(
-            "No license found. Run 'daemon8 setup' to activate your license.\n\
+            "No license found. Run 'daemon8 setup' to activate.\n\
              Purchase at https://daemon8.ai"
         );
     }
 
-    let token = std::fs::read_to_string(&cache_path)
-        .context("reading license cache")?;
+    let token = std::fs::read_to_string(&cache_path).context("reading license cache")?;
     let key = license_public_key();
     let payload = verify_and_decode(&token, &key)
         .context("License verification failed. Run 'daemon8 license activate' to re-validate.")?;
 
-    check_machine(&payload)
-        .context("License is bound to a different machine. Run 'daemon8 license activate' to rebind.")?;
+    check_machine(&payload).context(
+        "License is bound to a different machine. Run 'daemon8 license activate' to rebind.",
+    )?;
 
     check_valid_until(&payload, false)?;
 
@@ -158,7 +180,8 @@ impl LicenseGuard {
                     tracing::warn!("online validation failed ({e}), using cached token");
                     payload
                 } else {
-                    return Err(e).context("license validation failed and no cached token available");
+                    return Err(e)
+                        .context("license validation failed and no cached token available");
                 }
             }
         };
@@ -167,7 +190,9 @@ impl LicenseGuard {
 
         let clock_skew = detect_clock_skew(&payload);
         if clock_skew {
-            tracing::warn!("clock skew >5min detected -- cache fallback disabled until next successful online check");
+            tracing::warn!(
+                "clock skew >5min detected -- cache fallback disabled until next successful online check"
+            );
         }
 
         check_valid_until(&payload, clock_skew)?;
@@ -256,25 +281,28 @@ impl LicenseGuard {
 #[cfg(not(feature = "dev"))]
 fn obtain_license_key(config_dir: &Path) -> Result<String> {
     if let Ok(key) = std::env::var("DAEMON8_LICENSE_KEY")
-        && !key.is_empty() {
-            return Ok(key);
-        }
+        && !key.is_empty()
+    {
+        return Ok(key);
+    }
 
     let config_path = config_dir.join("config.toml");
     if config_path.exists()
         && let Ok(contents) = std::fs::read_to_string(&config_path)
-            && let Ok(val) = contents.parse::<toml::Table>()
-                && let Some(licensing) = val.get("licensing").and_then(|v| v.as_table())
-                    && let Some(key) = licensing.get("key").and_then(|v| v.as_str())
-                        && !key.is_empty() {
-                            return Ok(key.to_string());
-                        }
+        && let Ok(val) = contents.parse::<toml::Table>()
+        && let Some(licensing) = val.get("licensing").and_then(|v| v.as_table())
+        && let Some(key) = licensing.get("key").and_then(|v| v.as_str())
+        && !key.is_empty()
+    {
+        return Ok(key.to_string());
+    }
 
     if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
         print!("Enter license key: ");
         std::io::stdout().flush().ok();
         let mut key = String::new();
-        std::io::stdin().read_line(&mut key)
+        std::io::stdin()
+            .read_line(&mut key)
             .context("reading license key from stdin")?;
         let key = key.trim().to_string();
         if !key.is_empty() {
@@ -316,7 +344,9 @@ async fn validate_online(key: &str) -> Result<String> {
             400 => anyhow::anyhow!("invalid license request: {body_text}"),
             401 => anyhow::anyhow!("unknown license key"),
             402 => anyhow::anyhow!("[402] subscription expired. Renew at https://daemon8.ai"),
-            403 => anyhow::anyhow!("[403] license bound to another machine. Use dashboard to deactivate the other device."),
+            403 => anyhow::anyhow!(
+                "[403] license bound to another machine. Use dashboard to deactivate the other device."
+            ),
             _ => anyhow::anyhow!("license validation failed (HTTP {status}): {body_text}"),
         };
         return Err(err);
@@ -342,13 +372,15 @@ fn load_cached_token(cache_path: &Path) -> Result<Option<LicensePayload>> {
     if !cache_path.exists() {
         return Ok(None);
     }
-    let token = std::fs::read_to_string(cache_path)
-        .context("reading cached token")?;
+    let token = std::fs::read_to_string(cache_path).context("reading cached token")?;
     let payload = verify_and_decode(&token, &license_public_key())?;
     Ok(Some(payload))
 }
 
-fn verify_and_decode(token: &str, public_key_bytes: &[u8; PUBLIC_KEY_LENGTH]) -> Result<LicensePayload> {
+fn verify_and_decode(
+    token: &str,
+    public_key_bytes: &[u8; PUBLIC_KEY_LENGTH],
+) -> Result<LicensePayload> {
     let b64 = base64::engine::general_purpose::STANDARD;
 
     let parts: Vec<&str> = token.trim().splitn(2, '.').collect();
@@ -363,10 +395,12 @@ fn verify_and_decode(token: &str, public_key_bytes: &[u8; PUBLIC_KEY_LENGTH]) ->
         anyhow::bail!("invalid signature length");
     }
 
-    let verifying_key = VerifyingKey::from_bytes(public_key_bytes)
-        .context("invalid public key")?;
+    let verifying_key = VerifyingKey::from_bytes(public_key_bytes).context("invalid public key")?;
     let signature = Signature::from_bytes(
-        sig_bytes.as_slice().try_into().context("signature byte conversion")?
+        sig_bytes
+            .as_slice()
+            .try_into()
+            .context("signature byte conversion")?,
     );
 
     use ed25519_dalek::Verifier;
@@ -428,7 +462,9 @@ fn check_valid_until(payload: &LicensePayload, clock_skew: bool) -> Result<()> {
 }
 
 fn detect_clock_skew(payload: &LicensePayload) -> bool {
-    let Some(ref server_time) = payload.server_time else { return false };
+    let Some(ref server_time) = payload.server_time else {
+        return false;
+    };
     let local_secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -525,7 +561,9 @@ fn days_until_expiry(today: &str, expires: &str) -> i64 {
 
 fn parse_date_days(date: &str) -> i64 {
     let parts: Vec<&str> = date.split('-').collect();
-    if parts.len() < 3 { return 0; }
+    if parts.len() < 3 {
+        return 0;
+    }
     let y: i64 = parts[0].parse().unwrap_or(0);
     let m: i64 = parts[1].parse().unwrap_or(0);
     let d: i64 = parts[2].parse().unwrap_or(0);
@@ -539,7 +577,9 @@ fn parse_iso_timestamp_secs(s: &str) -> i64 {
     let (date_part, time_part) = s.split_once('T').unwrap_or((s, "00:00:00Z"));
 
     let date_parts: Vec<&str> = date_part.split('-').collect();
-    if date_parts.len() < 3 { return 0; }
+    if date_parts.len() < 3 {
+        return 0;
+    }
     let y: i64 = date_parts[0].parse().unwrap_or(0);
     let m: i64 = date_parts[1].parse().unwrap_or(0);
     let d: i64 = date_parts[2].parse().unwrap_or(0);
@@ -569,7 +609,7 @@ mod hex {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ed25519_dalek::{SigningKey, Signer};
+    use ed25519_dalek::{Signer, SigningKey};
 
     fn test_keypair() -> (SigningKey, VerifyingKey) {
         let signing = SigningKey::from_bytes(&[42u8; 32]);
@@ -762,8 +802,8 @@ mod tests {
 #[cfg(not(feature = "dev"))]
 mod integration_tests {
     use super::*;
-    use axum::{Router, routing::post, extract::State as AxumState, http::StatusCode};
-    use ed25519_dalek::{SigningKey, Signer};
+    use axum::{Router, extract::State as AxumState, http::StatusCode, routing::post};
+    use ed25519_dalek::{Signer, SigningKey};
     use std::collections::VecDeque;
     use std::sync::Mutex;
     use tokio::net::TcpListener;
@@ -809,11 +849,17 @@ mod integration_tests {
         };
 
         let Some(resp) = resp else {
-            return (StatusCode::INTERNAL_SERVER_ERROR, "no more mock responses queued".into());
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "no more mock responses queued".into(),
+            );
         };
 
         match resp {
-            MockResponse::ValidToken { valid_until, expires } => {
+            MockResponse::ValidToken {
+                valid_until,
+                expires,
+            } => {
                 let machine = body
                     .get("machine")
                     .and_then(|v| v.as_str())
@@ -834,7 +880,8 @@ mod integration_tests {
                 (StatusCode::OK, token)
             }
             MockResponse::Status(code) => {
-                let status = StatusCode::from_u16(code).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+                let status =
+                    StatusCode::from_u16(code).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
                 (status, String::new())
             }
             MockResponse::Timeout => {
@@ -900,12 +947,11 @@ mod integration_tests {
 
     #[tokio::test]
     async fn t01_happy_path_valid_license() {
-        let (url, state) = start_license_server(vec![
-            MockResponse::ValidToken {
-                valid_until: "2099-12-31T23:59:59Z".into(),
-                expires: "2099-12-31".into(),
-            },
-        ]).await;
+        let (url, state) = start_license_server(vec![MockResponse::ValidToken {
+            valid_until: "2099-12-31T23:59:59Z".into(),
+            expires: "2099-12-31".into(),
+        }])
+        .await;
 
         setup_test_env(&url, &state.verifying_key);
         let tmp = tempfile::tempdir().unwrap();
@@ -921,9 +967,7 @@ mod integration_tests {
 
     #[tokio::test]
     async fn t02_expired_subscription_402() {
-        let (url, state) = start_license_server(vec![
-            MockResponse::Status(402),
-        ]).await;
+        let (url, state) = start_license_server(vec![MockResponse::Status(402)]).await;
 
         setup_test_env(&url, &state.verifying_key);
         let tmp = tempfile::tempdir().unwrap();
@@ -958,10 +1002,8 @@ mod integration_tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(async move {
-            let app = Router::new().route(
-                "/validate",
-                post(|| async move { (StatusCode::OK, token) }),
-            );
+            let app =
+                Router::new().route("/validate", post(|| async move { (StatusCode::OK, token) }));
             axum::serve(listener, app).await.unwrap();
         });
         tokio::time::sleep(Duration::from_millis(20)).await;
@@ -1000,10 +1042,8 @@ mod integration_tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(async move {
-            let app = Router::new().route(
-                "/validate",
-                post(|| async move { (StatusCode::OK, token) }),
-            );
+            let app =
+                Router::new().route("/validate", post(|| async move { (StatusCode::OK, token) }));
             axum::serve(listener, app).await.unwrap();
         });
         tokio::time::sleep(Duration::from_millis(20)).await;
@@ -1026,17 +1066,17 @@ mod integration_tests {
     #[tokio::test]
     async fn t05_network_failure_with_cache() {
         // First: successfully validate to populate the cache
-        let (url, state) = start_license_server(vec![
-            MockResponse::ValidToken {
-                valid_until: "2099-12-31T23:59:59Z".into(),
-                expires: "2099-12-31".into(),
-            },
-        ]).await;
+        let (url, state) = start_license_server(vec![MockResponse::ValidToken {
+            valid_until: "2099-12-31T23:59:59Z".into(),
+            expires: "2099-12-31".into(),
+        }])
+        .await;
 
         setup_test_env(&url, &state.verifying_key);
         let tmp = tempfile::tempdir().unwrap();
 
-        let guard = LicenseGuard::initialize(tmp.path()).await
+        let guard = LicenseGuard::initialize(tmp.path())
+            .await
             .expect("first init should succeed");
         drop(guard);
 
@@ -1093,10 +1133,8 @@ mod integration_tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(async move {
-            let app = Router::new().route(
-                "/validate",
-                post(|| async move { (StatusCode::OK, token) }),
-            );
+            let app =
+                Router::new().route("/validate", post(|| async move { (StatusCode::OK, token) }));
             axum::serve(listener, app).await.unwrap();
         });
         tokio::time::sleep(Duration::from_millis(20)).await;
@@ -1163,12 +1201,14 @@ mod integration_tests {
                 valid_until: "2099-12-31T23:59:59Z".into(),
                 expires: "2099-06-15".into(), // different expiry to detect update
             },
-        ]).await;
+        ])
+        .await;
 
         setup_test_env(&url, &state.verifying_key);
         let tmp = tempfile::tempdir().unwrap();
 
-        let guard = LicenseGuard::initialize(tmp.path()).await
+        let guard = LicenseGuard::initialize(tmp.path())
+            .await
             .expect("init should succeed");
 
         let mut rx = guard.state_rx();
@@ -1187,7 +1227,10 @@ mod integration_tests {
         // The days_remaining should reflect the new expiry (2099-06-15, fewer days than 2099-12-31)
         let days = info.days_remaining.unwrap();
         // 2099-06-15 is roughly 200 fewer days than 2099-12-31
-        assert!(days > 0 && days < 27000, "days_remaining should reflect updated expiry: {days}");
+        assert!(
+            days > 0 && days < 27000,
+            "days_remaining should reflect updated expiry: {days}"
+        );
 
         cancel.cancel();
         while tasks.join_next().await.is_some() {}
@@ -1201,12 +1244,14 @@ mod integration_tests {
                 expires: "2099-12-31".into(),
             },
             MockResponse::Status(402), // periodic check returns 402
-        ]).await;
+        ])
+        .await;
 
         setup_test_env(&url, &state.verifying_key);
         let tmp = tempfile::tempdir().unwrap();
 
-        let guard = LicenseGuard::initialize(tmp.path()).await
+        let guard = LicenseGuard::initialize(tmp.path())
+            .await
             .expect("init should succeed");
 
         let rx = guard.state_rx();
@@ -1234,21 +1279,23 @@ mod integration_tests {
         // Initialize normally (no skew), then manually set the clock_skew flag
         // to simulate a scenario where a periodic check detected skew and the
         // NEXT periodic check hits a network failure.
-        let (url, state) = start_license_server(vec![
-            MockResponse::ValidToken {
-                valid_until: "2099-12-31T23:59:59Z".into(),
-                expires: "2099-12-31".into(),
-            },
-        ]).await;
+        let (url, state) = start_license_server(vec![MockResponse::ValidToken {
+            valid_until: "2099-12-31T23:59:59Z".into(),
+            expires: "2099-12-31".into(),
+        }])
+        .await;
 
         setup_test_env(&url, &state.verifying_key);
         let tmp = tempfile::tempdir().unwrap();
 
-        let guard = LicenseGuard::initialize(tmp.path()).await
+        let guard = LicenseGuard::initialize(tmp.path())
+            .await
             .expect("init should succeed with valid token");
 
         // Simulate clock skew being detected by a prior periodic check
-        guard.clock_skew_detected.store(true, std::sync::atomic::Ordering::Relaxed);
+        guard
+            .clock_skew_detected
+            .store(true, std::sync::atomic::Ordering::Relaxed);
 
         // Point to dead server so the periodic check fails with network error
         unsafe {

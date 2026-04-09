@@ -19,7 +19,7 @@ fn print_banner() {
     eprintln!();
 }
 
-pub async fn cmd_setup() -> Result<()> {
+pub async fn cmd_setup(license_key: Option<String>) -> Result<()> {
     print_banner();
     cliclack::intro("Setup")?;
 
@@ -27,7 +27,7 @@ pub async fn cmd_setup() -> Result<()> {
     let config_path = config_dir.join("config.toml");
 
     // Step 1: License key
-    setup_license(&config_path).await?;
+    setup_license(&config_path, license_key).await?;
 
     // Step 2: Browser selection
     setup_browser(&config_path)?;
@@ -41,11 +41,20 @@ pub async fn cmd_setup() -> Result<()> {
     // Step 5: Health check
     run_health_check().await;
 
-    cliclack::outro("Setup complete. Daemon8 is observing.")?;
+    // Legal block first, brand copy second.
+    eprintln!();
+    eprintln!("  Daemon8 is software by Havy.tech LLC.");
+    eprintln!("  Terms:    https://daemon8.ai/terms");
+    eprintln!("  Privacy:  https://daemon8.ai/privacy");
+    if let Some(p) = installed_license_path() {
+        eprintln!("  License:  {}", p.display());
+    }
+    eprintln!();
+
+    cliclack::outro("Daemon8 is running. Your AI agents can see.")?;
 
     eprintln!();
-    eprintln!("  Need help?        https://daemon8.ai/docs");
-    eprintln!("  Manage license:   https://daemon8.ai/dashboard");
+    eprintln!("  Manage your license:  https://daemon8.ai/dashboard");
     eprintln!();
 
     Ok(())
@@ -55,7 +64,29 @@ pub async fn cmd_setup() -> Result<()> {
 // Step 1: License
 // ---------------------------------------------------------------------------
 
-async fn setup_license(config_path: &Path) -> Result<()> {
+async fn setup_license(config_path: &Path, pre_supplied: Option<String>) -> Result<()> {
+    // Installer passes key via --license-key; env var is a secondary fallback.
+    // Either source skips the interactive prompt and writes directly.
+    let pre_supplied = pre_supplied
+        .or_else(|| std::env::var("DAEMON8_LICENSE_KEY").ok().filter(|k| !k.is_empty()));
+
+    if let Some(key) = pre_supplied {
+        write_license_key(config_path, &key)?;
+        cliclack::log::success("License key configured")?;
+        let spinner = cliclack::spinner();
+        spinner.start("Validating license...");
+        match validate_key(&key).await {
+            Ok(msg) => spinner.stop(msg),
+            Err(e) => {
+                spinner.stop(format!("Validation failed: {e}"));
+                cliclack::log::warning(
+                    "License could not be verified. Run 'daemon8 license activate' to retry.",
+                )?;
+            }
+        }
+        return Ok(());
+    }
+
     let existing_key = read_license_key(config_path);
 
     if let Some(ref key) = existing_key {
@@ -69,7 +100,9 @@ async fn setup_license(config_path: &Path) -> Result<()> {
             Ok(msg) => spinner.stop(msg),
             Err(e) => {
                 spinner.stop(format!("Validation failed: {e}"));
-                cliclack::log::warning("License could not be verified. The daemon will retry on startup.")?;
+                cliclack::log::warning(
+                    "License could not be verified. The daemon will retry on startup.",
+                )?;
             }
         }
     } else {
@@ -93,7 +126,9 @@ async fn setup_license(config_path: &Path) -> Result<()> {
             Ok(msg) => spinner.stop(msg),
             Err(e) => {
                 spinner.stop(format!("Validation failed: {e}"));
-                cliclack::log::warning("License could not be verified. The daemon will retry on startup.")?;
+                cliclack::log::warning(
+                    "License could not be verified. The daemon will retry on startup.",
+                )?;
             }
         }
     }
@@ -104,7 +139,8 @@ async fn setup_license(config_path: &Path) -> Result<()> {
 fn read_license_key(config_path: &Path) -> Option<String> {
     let contents = std::fs::read_to_string(config_path).ok()?;
     let table: toml::Table = contents.parse().ok()?;
-    table.get("licensing")?
+    table
+        .get("licensing")?
         .as_table()?
         .get("key")?
         .as_str()
@@ -129,7 +165,8 @@ fn write_license_key(config_path: &Path, key: &str) -> Result<()> {
     if config_path.exists() {
         let contents = std::fs::read_to_string(config_path)?;
         let mut table: toml::Table = contents.parse().unwrap_or_default();
-        let licensing = table.entry("licensing")
+        let licensing = table
+            .entry("licensing")
             .or_insert_with(|| toml::Value::Table(toml::Table::new()))
             .as_table_mut()
             .context("licensing section is not a table")?;
@@ -166,8 +203,15 @@ async fn validate_key(key: &str) -> Result<String> {
             }
             Ok("License valid".to_string())
         }
-        402 => anyhow::bail!("subscription expired"),
-        403 => anyhow::bail!("license bound to another machine -- deactivate it from your dashboard"),
+        401 => anyhow::bail!(
+            "license key not recognized -- check your key at https://daemon8.ai/dashboard"
+        ),
+        402 => anyhow::bail!(
+            "subscription expired -- renew at https://daemon8.ai/dashboard"
+        ),
+        403 => anyhow::bail!(
+            "license bound to another machine -- deactivate it from your dashboard"
+        ),
         status => anyhow::bail!("server returned HTTP {status}"),
     }
 }
@@ -181,30 +225,58 @@ fn setup_browser(config_path: &Path) -> Result<()> {
     let browsers = daemon8_chrome::find_all_chromium_browsers();
 
     if let Some(ref path) = existing
-        && !path.is_empty() {
-            cliclack::log::info(format!("Browser: {path}"))?;
-            return Ok(());
-        }
+        && !path.is_empty()
+        && std::path::Path::new(path).exists()
+    {
+        cliclack::log::info(format!("Browser: {path}"))?;
+        return Ok(());
+    }
+    if existing.as_ref().is_some_and(|p| !p.is_empty()) {
+        cliclack::log::warning("Configured browser path no longer exists. Reselecting.")?;
+    }
 
     if browsers.is_empty() {
-        cliclack::log::warning("No Chromium-based browser detected. Browser observation will be unavailable.")?;
+        cliclack::log::warning(
+            "No Chromium-based browser detected. Browser observation will be unavailable.",
+        )?;
         return Ok(());
     }
 
     if browsers.len() == 1 {
         let (name, path) = &browsers[0];
         cliclack::log::info(format!("Browser: {name}"))?;
-        write_config_value(config_path, "browser", "path", path.to_string_lossy().as_ref())?;
+        write_config_value(
+            config_path,
+            "browser",
+            "path",
+            path.to_string_lossy().as_ref(),
+        )?;
         return Ok(());
     }
 
-    let mut items: Vec<(String, String, String)> = browsers.iter()
-        .map(|(name, path)| (path.to_string_lossy().to_string(), name.clone(), String::new()))
+    let mut items: Vec<(String, String, String)> = browsers
+        .iter()
+        .map(|(name, path)| {
+            (
+                path.to_string_lossy().to_string(),
+                name.clone(),
+                String::new(),
+            )
+        })
         .collect();
-    items.push(("none".to_string(), "None".to_string(), "skip browser integration".to_string()));
+    items.push((
+        "none".to_string(),
+        "None".to_string(),
+        "skip browser integration".to_string(),
+    ));
 
-    let selected: String = cliclack::select("Browser for DevTools observation")
-        .items(&items.iter().map(|(v, l, h)| (v.as_str(), l.as_str(), h.as_str())).collect::<Vec<_>>())
+    let selected: String = cliclack::select("Which browser should Daemon8 use by default?")
+        .items(
+            &items
+                .iter()
+                .map(|(v, l, h)| (v.as_str(), l.as_str(), h.as_str()))
+                .collect::<Vec<_>>(),
+        )
         .interact()?
         .to_string();
 
@@ -252,9 +324,7 @@ fn setup_mcp_configs() -> Result<()> {
     }
 
     if configured > 0 || skipped > 0 {
-        cliclack::log::info(format!(
-            "{configured} configured, {skipped} already set up"
-        ))?;
+        cliclack::log::info(format!("{configured} configured, {skipped} already set up"))?;
     }
 
     Ok(())
@@ -267,7 +337,11 @@ fn detect_ai_tools() -> Vec<(&'static str, PathBuf, bool)> {
     let checks: &[(&str, &str, &str)] = &[
         ("Claude Code", ".claude.json", ".claude"),
         ("Cursor", ".cursor/mcp.json", ".cursor"),
-        ("Windsurf", ".codeium/windsurf/mcp_config.json", ".codeium/windsurf"),
+        (
+            "Windsurf",
+            ".codeium/windsurf/mcp_config.json",
+            ".codeium/windsurf",
+        ),
     ];
 
     for (name, config_rel, detect_dir) in checks {
@@ -303,10 +377,11 @@ fn write_mcp_config(tool_name: &str, config_path: &Path) -> Result<()> {
 
     if config_path.exists() {
         let contents = std::fs::read_to_string(config_path)?;
-        let mut json: serde_json::Value = serde_json::from_str(&contents)
-            .unwrap_or_else(|_| serde_json::json!({}));
+        let mut json: serde_json::Value =
+            serde_json::from_str(&contents).unwrap_or_else(|_| serde_json::json!({}));
 
-        let servers = json.as_object_mut()
+        let servers = json
+            .as_object_mut()
             .context("config is not a JSON object")?
             .entry("mcpServers")
             .or_insert_with(|| serde_json::json!({}));
@@ -322,7 +397,9 @@ fn write_mcp_config(tool_name: &str, config_path: &Path) -> Result<()> {
     } else {
         let mut servers = serde_json::json!({ "daemon8": daemon8_entry });
         if include_channel {
-            servers.as_object_mut().unwrap()
+            servers
+                .as_object_mut()
+                .unwrap()
                 .insert("daemon8-channel".to_string(), channel_entry);
         }
         let json = serde_json::json!({ "mcpServers": servers });
@@ -338,7 +415,35 @@ fn write_mcp_config(tool_name: &str, config_path: &Path) -> Result<()> {
 
 fn setup_service() -> Result<()> {
     if service_installed() {
-        cliclack::log::info("System service: already registered")?;
+        let addr: std::net::SocketAddr = "127.0.0.1:9077".parse().unwrap();
+        let running =
+            std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_secs(1))
+                .is_ok();
+
+        if running {
+            cliclack::log::info("System service: running")?;
+            return Ok(());
+        }
+
+        let repair: bool =
+            cliclack::confirm("System service registered but not running. Repair?")
+                .initial_value(true)
+                .interact()?;
+
+        if !repair {
+            cliclack::log::warning("Run 'daemon8 install' to repair later.")?;
+            return Ok(());
+        }
+
+        let spinner = cliclack::spinner();
+        spinner.start("Repairing system service...");
+        match crate::service::cmd_install() {
+            Ok(()) => spinner.stop("System service repaired"),
+            Err(e) => {
+                spinner.stop(format!("Repair failed: {e}"));
+                cliclack::log::warning("Run 'daemon8 install' to try again.")?;
+            }
+        }
         return Ok(());
     }
 
@@ -353,7 +458,7 @@ fn setup_service() -> Result<()> {
             Ok(()) => spinner.stop("System service registered"),
             Err(e) => {
                 spinner.stop(format!("Service registration failed: {e}"));
-                cliclack::log::warning("You can run 'daemon8 install' later to try again.")?;
+                cliclack::log::warning("Run 'daemon8 install' later to try again.")?;
             }
         }
     }
@@ -395,7 +500,7 @@ async fn run_health_check() {
         _ => {
             spinner.stop("Daemon8 is not running yet");
             let _ = cliclack::log::warning(
-                "The system service may need a moment to start. Run 'daemon8 status' to check."
+                "The system service may need a moment to start. Run 'daemon8 status' to check.",
             );
         }
     }
@@ -409,33 +514,44 @@ pub fn cmd_license_status(json: bool) -> Result<()> {
     let config_dir = config::config_dir();
     let config_path = config_dir.join("config.toml");
 
-    let key = read_license_key(&config_path)
-        .unwrap_or_else(|| "(not configured)".to_string());
-    let masked = if key.starts_with("k_") { mask_key(&key) } else { key.clone() };
+    let key = read_license_key(&config_path).unwrap_or_else(|| "(not configured)".to_string());
+    let masked = if key.starts_with("k_") {
+        mask_key(&key)
+    } else {
+        key.clone()
+    };
 
     let machine = crate::license::machine_id_public();
-    let machine_short = if machine.len() > 12 { format!("{}...", &machine[..12]) } else { machine.clone() };
+    let machine_short = if machine.len() > 12 {
+        format!("{}...", &machine[..12])
+    } else {
+        machine.clone()
+    };
 
     let cache_path = config_dir.join("token.cache");
     let (status, expires) = if cache_path.exists() {
         let mut exp = String::new();
         if let Ok(token) = std::fs::read_to_string(&cache_path)
             && let Some(payload) = decode_token_payload(&token)
-            && let Some(e) = payload.get("expires").and_then(|v| v.as_str()) {
-                exp = e.to_string();
-            }
+            && let Some(e) = payload.get("expires").and_then(|v| v.as_str())
+        {
+            exp = e.to_string();
+        }
         ("Activated".to_string(), exp)
     } else {
         ("Not yet activated".to_string(), String::new())
     };
 
     if json {
-        println!("{}", serde_json::to_string_pretty(&serde_json::json!({
-            "license": masked,
-            "machine": machine_short,
-            "status": status,
-            "expires": if expires.is_empty() { serde_json::Value::Null } else { serde_json::Value::String(expires.clone()) },
-        }))?);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({
+                "license": masked,
+                "machine": machine_short,
+                "status": status,
+                "expires": if expires.is_empty() { serde_json::Value::Null } else { serde_json::Value::String(expires.clone()) },
+            }))?
+        );
         return Ok(());
     }
 
@@ -481,11 +597,11 @@ pub async fn cmd_license_activate() -> Result<()> {
 
 fn decode_token_payload(token: &str) -> Option<serde_json::Value> {
     let parts: Vec<&str> = token.trim().splitn(2, '.').collect();
-    if parts.len() != 2 { return None; }
-    let bytes = base64::Engine::decode(
-        &base64::engine::general_purpose::STANDARD,
-        parts[0],
-    ).ok()?;
+    if parts.len() != 2 {
+        return None;
+    }
+    let bytes =
+        base64::Engine::decode(&base64::engine::general_purpose::STANDARD, parts[0]).ok()?;
     serde_json::from_slice(&bytes).ok()
 }
 
@@ -496,7 +612,8 @@ fn decode_token_payload(token: &str) -> Option<serde_json::Value> {
 fn read_config_value(config_path: &Path, section: &str, key: &str) -> Option<String> {
     let contents = std::fs::read_to_string(config_path).ok()?;
     let table: toml::Table = contents.parse().ok()?;
-    table.get(section)?
+    table
+        .get(section)?
         .as_table()?
         .get(key)?
         .as_str()
@@ -515,7 +632,8 @@ fn write_config_value(config_path: &Path, section: &str, key: &str, value: &str)
         toml::Table::new()
     };
 
-    let sect = table.entry(section)
+    let sect = table
+        .entry(section)
         .or_insert_with(|| toml::Value::Table(toml::Table::new()))
         .as_table_mut()
         .context("section is not a table")?;
@@ -523,6 +641,13 @@ fn write_config_value(config_path: &Path, section: &str, key: &str, value: &str)
 
     std::fs::write(config_path, toml::to_string_pretty(&table)?)?;
     Ok(())
+}
+
+fn installed_license_path() -> Option<PathBuf> {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join("LICENSE")))
+        .filter(|p| p.exists())
 }
 
 fn dirs_home() -> PathBuf {

@@ -22,7 +22,10 @@ use daemon8_store::{SqliteStore, StateModel};
 use daemon8_types::Observation;
 
 #[derive(Parser)]
-#[command(name = "daemon8", about = "Runtime observation layer for AI coding agents")]
+#[command(
+    name = "daemon8",
+    about = "Runtime observation layer for AI coding agents"
+)]
 struct Cli {
     #[arg(long, global = true)]
     config: Option<String>,
@@ -68,7 +71,7 @@ enum Commands {
     /// Remove daemon8 system service
     Uninstall,
     /// Interactive setup wizard (run after install)
-    Setup,
+    Setup(SetupArgs),
     /// Real-time alert relay for Claude Code (experimental)
     Channel,
     /// Show license status or activate
@@ -105,8 +108,14 @@ enum ConfigSubcommand {
     },
 }
 
-#[derive(clap::Args)]
-#[derive(Default)]
+#[derive(clap::Args, Default)]
+struct SetupArgs {
+    /// Pre-supplied license key from installer -- skips interactive prompt
+    #[arg(long)]
+    license_key: Option<String>,
+}
+
+#[derive(clap::Args, Default)]
 struct ServeArgs {
     #[arg(long)]
     port: Option<u16>,
@@ -136,29 +145,26 @@ async fn main() -> Result<()> {
             init_tracing(cli.verbose, &cfg.logging)
         }
         _ => {
-            let logging = config::LoggingConfig { file: "disabled".into(), ..Default::default() };
+            let logging = config::LoggingConfig {
+                file: "disabled".into(),
+                ..Default::default()
+            };
             init_tracing(cli.verbose, &logging)
         }
     };
 
-    // License gate: most commands require a valid cached license.
-    // Exempt: setup, license, config, completions (must work without a license
-    // so the user can fix their situation).
-    let license_exempt = matches!(
-        &command,
-        Commands::Setup
-            | Commands::License(_)
-            | Commands::Config(_)
-            | Commands::Completions { .. }
-    );
-    if !license_exempt
-        && let Err(e) = license::quick_check() {
-            eprintln!("License error: {e:#}");
-            eprintln!();
-            eprintln!("  Run 'daemon8 setup' to configure your license.");
-            eprintln!("  Run 'daemon8 license status' to check license state.");
-            std::process::exit(1);
-        }
+    // Only daemon startup requires a locally cached license. All CLI client
+    // commands hit an already-running daemon that validated its own license at
+    // startup -- double-checking here produces misleading errors and blocks
+    // legitimate operations (status, logs, install) during setup flows.
+    let license_exempt = !matches!(&command, Commands::Serve(_));
+    if !license_exempt && let Err(e) = license::quick_check() {
+        eprintln!("License error: {e:#}");
+        eprintln!();
+        eprintln!("  Run 'daemon8 setup' to configure your license.");
+        eprintln!("  Run 'daemon8 license status' to check license state.");
+        std::process::exit(1);
+    }
 
     match command {
         Commands::Serve(args) => cmd_serve(cli.config, args).await,
@@ -176,7 +182,7 @@ async fn main() -> Result<()> {
         Commands::Completions { shell } => cmd_completions(shell),
         Commands::Install => service::cmd_install(),
         Commands::Uninstall => service::cmd_uninstall(),
-        Commands::Setup => setup::cmd_setup().await,
+        Commands::Setup(args) => setup::cmd_setup(args.license_key).await,
         Commands::Channel => channel::cmd_channel().await,
         Commands::License(sub) => match sub {
             LicenseSubcommand::Status { json } => setup::cmd_license_status(json),
@@ -192,10 +198,10 @@ struct LogGuard {
 }
 
 fn init_tracing(verbose: bool, logging: &config::LoggingConfig) -> LogGuard {
+    use tracing_subscriber::EnvFilter;
     use tracing_subscriber::fmt;
     use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::util::SubscriberInitExt;
-    use tracing_subscriber::EnvFilter;
 
     let daemon8_level = if verbose { "debug" } else { &logging.level };
     let default_filter = format!(
@@ -204,8 +210,8 @@ fn init_tracing(verbose: bool, logging: &config::LoggingConfig) -> LogGuard {
          adb_client=off,warn",
         l = daemon8_level,
     );
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new(&default_filter));
+    let filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(&default_filter));
 
     let file_logging = logging.file != "disabled";
 
@@ -234,9 +240,7 @@ fn init_tracing(verbose: bool, logging: &config::LoggingConfig) -> LogGuard {
     };
 
     let stderr_layer = if logging.stderr {
-        Some(fmt::layer()
-            .with_writer(std::io::stderr)
-            .with_target(false))
+        Some(fmt::layer().with_writer(std::io::stderr).with_target(false))
     } else {
         None
     };
@@ -247,18 +251,20 @@ fn init_tracing(verbose: bool, logging: &config::LoggingConfig) -> LogGuard {
         .with(file_layer)
         .init();
 
-    LogGuard { _file_guard: file_guard }
+    LogGuard {
+        _file_guard: file_guard,
+    }
 }
 
 async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     let config_dir = config::config_dir();
-    let license_guard = license::LicenseGuard::initialize(&config_dir).await
+    let license_guard = license::LicenseGuard::initialize(&config_dir)
+        .await
         .context("license validation failed")?;
     let license_state_rx = license_guard.state_rx();
 
     // Config: figment layers (defaults < file < env), then CLI overrides
-    let mut cfg = config::load(config_path.as_deref())
-        .context("failed to load configuration")?;
+    let mut cfg = config::load(config_path.as_deref()).context("failed to load configuration")?;
 
     if let Some(port) = args.port {
         cfg.server.port = port;
@@ -286,23 +292,41 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
 
     license_guard.start_periodic_check(&mut tasks, cancel.clone());
 
-    spawn_store_writer(&mut tasks, obs_rx, store.clone(), broadcast_tx.clone(), cancel.clone());
+    spawn_store_writer(
+        &mut tasks,
+        obs_rx,
+        store.clone(),
+        broadcast_tx.clone(),
+        cancel.clone(),
+    );
 
-    let retention = config::parse_retention(&cfg.storage.retention)
-        .context("invalid retention in config")?;
+    let retention =
+        config::parse_retention(&cfg.storage.retention).context("invalid retention in config")?;
     let screenshot_retention = if cfg.storage.screenshot_retention == "0" {
         None // explicitly disabled
     } else {
-        Some(config::parse_retention(&cfg.storage.screenshot_retention)
-            .context("invalid screenshot_retention in config")?)
+        Some(
+            config::parse_retention(&cfg.storage.screenshot_retention)
+                .context("invalid screenshot_retention in config")?,
+        )
     };
-    spawn_ttl_cleanup(&mut tasks, store.clone(), retention, screenshot_retention, cancel.clone());
+    spawn_ttl_cleanup(
+        &mut tasks,
+        store.clone(),
+        retention,
+        screenshot_retention,
+        cancel.clone(),
+    );
 
     // Channel for MCP -> chrome commands (connect/disconnect). Even when the
     // MCP crate is a stub, we keep the plumbing ready.
     let (chrome_cmd_tx, chrome_cmd_rx) = mpsc::unbounded_channel::<ChromeCommand>();
 
-    let browser_binary = if cfg.browser.path.is_empty() { None } else { Some(cfg.browser.path.clone()) };
+    let browser_binary = if cfg.browser.path.is_empty() {
+        None
+    } else {
+        Some(cfg.browser.path.clone())
+    };
     let chrome_state_rx = spawn_chrome_command_handler(
         &mut tasks,
         chrome_cmd_rx,
@@ -320,11 +344,10 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     };
 
     let device_screenshot_fn: Option<daemon8_mcp::DeviceScreenshotFn> = if cfg.adb.enabled {
-        let addr: std::net::SocketAddrV4 = cfg
-            .adb
-            .server_addr
-            .parse()
-            .unwrap_or_else(|_| std::net::SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, 5037));
+        let addr: std::net::SocketAddrV4 =
+            cfg.adb.server_addr.parse().unwrap_or_else(|_| {
+                std::net::SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, 5037)
+            });
         let scan_interval = cfg.adb.scan_interval_secs;
         let tx = obs_tx.clone();
         let ct = cancel.clone();
@@ -406,7 +429,9 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
             }
         });
     } else if cfg.mcp.stdio {
-        tracing::debug!("MCP stdio requested but stdin is not a pipe -- skipping (use via MCP client)");
+        tracing::debug!(
+            "MCP stdio requested but stdin is not a pipe -- skipping (use via MCP client)"
+        );
     }
 
     let mcp_store = store.clone();
@@ -431,7 +456,9 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
                 sub_tx.clone(),
             ))
         },
-        Arc::new(rmcp::transport::streamable_http_server::session::local::LocalSessionManager::default()),
+        Arc::new(
+            rmcp::transport::streamable_http_server::session::local::LocalSessionManager::default(),
+        ),
         rmcp::transport::streamable_http_server::StreamableHttpServerConfig::default()
             .with_stateful_mode(true)
             .with_cancellation_token(mcp_cancel),
@@ -450,9 +477,13 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     let listener = bind_with_retry(&bind_addr, cfg.server.port).await?;
 
     let mut transports = vec!["http"];
-    if cfg.ingestion.udp.enabled { transports.push("udp"); }
+    if cfg.ingestion.udp.enabled {
+        transports.push("udp");
+    }
     #[cfg(unix)]
-    if cfg.ingestion.unix.enabled { transports.push("unix"); }
+    if cfg.ingestion.unix.enabled {
+        transports.push("unix");
+    }
 
     let log_dir = config::resolve_log_dir(&cfg.logging.file);
     tracing::info!(
@@ -540,16 +571,27 @@ fn cmd_logs(config_path: Option<String>, follow: bool) -> Result<()> {
 }
 
 fn cmd_config(config_path: Option<String>, json: bool) -> Result<()> {
-    let cfg = config::load(config_path.as_deref())
-        .context("failed to load configuration")?;
+    let cfg = config::load(config_path.as_deref()).context("failed to load configuration")?;
 
     if json {
         println!("{}", serde_json::to_string_pretty(&cfg).unwrap_or_default());
         return Ok(());
     }
 
-    let val = |s: &str| if s.is_empty() { style::dim("(default)") } else { s.to_string() };
-    let bval = |b: bool| if b { style::green("true") } else { "false".to_string() };
+    let val = |s: &str| {
+        if s.is_empty() {
+            style::dim("(default)")
+        } else {
+            s.to_string()
+        }
+    };
+    let bval = |b: bool| {
+        if b {
+            style::green("true")
+        } else {
+            "false".to_string()
+        }
+    };
 
     println!("  {}", style::blue("Server"));
     println!("    {} {}", style::label("port"), cfg.server.port);
@@ -559,7 +601,11 @@ fn cmd_config(config_path: Option<String>, json: bool) -> Result<()> {
     println!("    {} {}", style::label("path"), val(&cfg.browser.path));
     println!();
     println!("  {}", style::blue("Storage"));
-    println!("    {} {}", style::label("retention"), cfg.storage.retention);
+    println!(
+        "    {} {}",
+        style::label("retention"),
+        cfg.storage.retention
+    );
     println!();
     println!("  {}", style::blue("Device"));
     println!("    {} {}", style::label("adb"), bval(cfg.adb.enabled));
@@ -585,8 +631,7 @@ fn cmd_config_set(config_path: Option<String>, key: &str, value: &str) -> Result
     }
 
     let mut table: toml::Table = if file_path.exists() {
-        let contents = std::fs::read_to_string(&file_path)
-            .context("reading config file")?;
+        let contents = std::fs::read_to_string(&file_path).context("reading config file")?;
         contents.parse().context("parsing config file")?
     } else {
         toml::Table::new()
@@ -607,7 +652,9 @@ fn cmd_config_set(config_path: Option<String>, key: &str, value: &str) -> Result
             .with_context(|| format!("{section} is not a table"))?;
     }
 
-    let field = parts.last().expect("non-empty parts guaranteed by check above");
+    let field = parts
+        .last()
+        .expect("non-empty parts guaranteed by check above");
 
     // Try to parse as number or bool, fall back to string
     let toml_value = if let Ok(n) = value.parse::<i64>() {
@@ -620,8 +667,7 @@ fn cmd_config_set(config_path: Option<String>, key: &str, value: &str) -> Result
 
     current.insert(field.to_string(), toml_value);
 
-    std::fs::write(&file_path, toml::to_string_pretty(&table)?)
-        .context("writing config file")?;
+    std::fs::write(&file_path, toml::to_string_pretty(&table)?).context("writing config file")?;
 
     eprintln!("Set {key} = {value}");
     eprintln!("Config: {}", file_path.display());
@@ -776,7 +822,9 @@ fn spawn_ttl_cleanup(
 
 fn cleanup_screenshots(retention: Duration) {
     let tmp = std::env::temp_dir();
-    let Ok(entries) = std::fs::read_dir(&tmp) else { return };
+    let Ok(entries) = std::fs::read_dir(&tmp) else {
+        return;
+    };
     let now = SystemTime::now();
     let mut deleted = 0u32;
 
@@ -787,7 +835,9 @@ fn cleanup_screenshots(retention: Duration) {
             continue;
         }
         let Ok(meta) = entry.metadata() else { continue };
-        let Ok(modified) = meta.modified() else { continue };
+        let Ok(modified) = meta.modified() else {
+            continue;
+        };
         if now.duration_since(modified).unwrap_or_default() > retention
             && std::fs::remove_file(entry.path()).is_ok()
         {
@@ -1003,7 +1053,8 @@ fn spawn_channel_push(
                 daemon8_types::Origin::Device { serial, .. } => format!("device:{serial}"),
             };
 
-            let msg = obs.data["message"].as_str()
+            let msg = obs.data["message"]
+                .as_str()
                 .or_else(|| obs.data["msg"].as_str())
                 .unwrap_or("(no message)");
             let content = format!("[{severity_str}] {kind_str} from {origin_str}: {msg}");
@@ -1023,15 +1074,18 @@ fn spawn_channel_push(
                 ),
             );
 
-            let send = tokio::time::timeout(
-                Duration::from_secs(5),
-                peer.send_notification(notification),
-            ).await;
+            let send =
+                tokio::time::timeout(Duration::from_secs(5), peer.send_notification(notification))
+                    .await;
 
             match send {
-                Ok(Ok(())) => { last_push = std::time::Instant::now(); }
+                Ok(Ok(())) => {
+                    last_push = std::time::Instant::now();
+                }
                 Ok(Err(_)) => break, // peer disconnected
-                Err(_) => { tracing::debug!("channel push timed out, skipping"); }
+                Err(_) => {
+                    tracing::debug!("channel push timed out, skipping");
+                }
             }
         }
     });
