@@ -53,26 +53,26 @@ pub async fn cmd_setup(license_key: Option<String>) -> Result<()> {
 
     // License / account info -- fetch with a short timeout, degrade gracefully.
     let key = read_license_key(&config_path);
-    if let Some(ref k) = key {
-        if let Some(summary) = fetch_account_summary(k).await {
-            if summary.is_trial {
-                if let Some(days) = summary.trial_days_remaining {
-                    eprintln!("  Trial:         {days} days remaining");
-                }
-            }
-            if summary.license_count > 1 {
-                eprintln!(
-                    "  License:       {} of {} total",
-                    summary.license_index, summary.license_count
-                );
-            }
-            eprintln!(
-                "  Reassignments: {} remaining this month",
-                summary.reassignments_remaining
-            );
-            eprintln!("  Dashboard:     https://daemon8.ai/dashboard");
-            eprintln!();
+    if let Some(ref k) = key
+        && let Some(summary) = fetch_account_summary(k).await
+    {
+        if summary.is_trial
+            && let Some(days) = summary.trial_days_remaining
+        {
+            eprintln!("  Trial:         {days} days remaining");
         }
+        if summary.license_count > 1 {
+            eprintln!(
+                "  License:       {} of {} total",
+                summary.license_index, summary.license_count
+            );
+        }
+        eprintln!(
+            "  Reassignments: {} remaining this month",
+            summary.reassignments_remaining
+        );
+        eprintln!("  Dashboard:     https://daemon8.ai/dashboard");
+        eprintln!();
     }
 
     cliclack::outro("Daemon8 is successfully installed! The time to build is now!!")?;
