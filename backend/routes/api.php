@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccountSummaryController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\LicenseController;
 use App\Http\Controllers\ReferralController;
@@ -45,6 +46,10 @@ Route::middleware(['auth', 'origin'])->group(function () {
     Route::post('/licenses/{license}/remove', [LicenseController::class, 'remove']);
     Route::get('/licenses/{license}/stripe-customer', [LicenseController::class, 'stripeCustomer']);
 });
+
+// Daemon-facing: no session auth (license key is its auth). Throttled + no origin check.
+Route::get('/account-summary', [AccountSummaryController::class, 'show'])
+    ->middleware('throttle:30,1');
 
 // Daemon-facing: not origin-checked (license key + machine binding is its auth).
 // Throttle: see 'daemon-validate' limiter in AppServiceProvider.
