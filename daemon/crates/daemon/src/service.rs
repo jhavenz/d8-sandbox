@@ -21,6 +21,10 @@ fn cargo_bin_dir() -> String {
     home_dir().join(".cargo/bin").display().to_string()
 }
 
+fn local_bin_dir() -> String {
+    home_dir().join(".local/bin").display().to_string()
+}
+
 pub fn cmd_install() -> Result<()> {
     let binary = binary_path()?;
     let binary_str = binary.display().to_string();
@@ -255,6 +259,7 @@ fn unit_path() -> PathBuf {
 fn install_systemd(binary: &str, chrome_endpoint: Option<&str>) -> Result<()> {
     let path = unit_path();
     let cargo_bin = cargo_bin_dir();
+    let local_bin = local_bin_dir();
 
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
@@ -275,7 +280,7 @@ Type=simple
 ExecStart={binary} serve{chrome_args}
 Restart=always
 RestartSec=5
-Environment=PATH=/usr/local/bin:/usr/bin:/bin:{cargo_bin}
+Environment=PATH=/usr/local/bin:/usr/bin:/bin:{cargo_bin}:{local_bin}
 
 [Install]
 WantedBy=default.target
