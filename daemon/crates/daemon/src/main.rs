@@ -712,14 +712,15 @@ async fn bind_with_retry(addr: &str, port: u16) -> Result<tokio::net::TcpListene
     for attempt in 1..=MAX_ATTEMPTS {
         match tokio::net::TcpListener::bind(addr).await {
             Ok(listener) => return Ok(listener),
-            Err(_e) if attempt < MAX_ATTEMPTS => {
+            Err(e) if attempt < MAX_ATTEMPTS => {
                 let holder = find_port_holder(port);
                 tracing::warn!(
                     attempt,
                     port,
                     delay_ms = delay.as_millis() as u64,
                     holder = holder.as_deref().unwrap_or("unknown"),
-                    "port in use, retrying"
+                    error = %e,
+                    "bind failed, retrying"
                 );
                 tokio::time::sleep(delay).await;
                 delay = (delay * 2).min(Duration::from_secs(5));
