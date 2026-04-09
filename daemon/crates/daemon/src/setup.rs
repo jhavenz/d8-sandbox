@@ -252,9 +252,10 @@ struct AccountSummary {
 }
 
 async fn fetch_account_summary(key: &str) -> Option<AccountSummary> {
-    let base = crate::license::license_server_url()
-        .replace("/api/validate", "")
-        .replace("/validate", "");
+    let url_str = crate::license::license_server_url();
+    let base = url_str
+        .trim_end_matches("/api/validate")
+        .trim_end_matches("/validate");
     let machine = crate::license::machine_id_public();
     let url = format!("{base}/api/account-summary?key={key}&machine={machine}");
 

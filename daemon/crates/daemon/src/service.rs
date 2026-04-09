@@ -12,15 +12,14 @@ fn binary_path() -> Result<PathBuf> {
 }
 
 fn home_dir() -> PathBuf {
-    std::env::var("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("/tmp"))
+    dirs::home_dir().unwrap_or_else(|| PathBuf::from("."))
 }
 
 fn cargo_bin_dir() -> String {
     home_dir().join(".cargo/bin").display().to_string()
 }
 
+#[cfg(target_os = "linux")]
 fn local_bin_dir() -> String {
     home_dir().join(".local/bin").display().to_string()
 }

@@ -534,8 +534,8 @@ fn platform_machine_id() -> String {
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
         .unwrap_or_else(|_| "unknown".to_string());
-    let user = std::env::var("USER")
-        .or_else(|_| std::env::var("USERNAME"))
+    let user = std::env::var("USERNAME")
+        .or_else(|_| std::env::var("USER"))
         .unwrap_or_else(|_| "unknown".to_string());
     format!("{host}:{user}")
 }

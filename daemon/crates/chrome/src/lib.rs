@@ -1076,7 +1076,11 @@ fn resolve_binary(candidate: &str) -> Option<std::path::PathBuf> {
         return path.exists().then_some(path);
     }
     // Relative name -- look up in PATH
-    std::process::Command::new("which")
+    #[cfg(unix)]
+    let lookup = "which";
+    #[cfg(windows)]
+    let lookup = "where";
+    std::process::Command::new(lookup)
         .arg(candidate)
         .output()
         .ok()
