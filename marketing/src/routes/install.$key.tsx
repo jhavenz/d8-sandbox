@@ -15,7 +15,7 @@ step() { printf "\\n\${BLUE}[%s/%s]\${RESET} %s\\n" "$1" "$2" "$3"; }
 ok()   { printf "  \${GREEN}+\${RESET} %s\\n" "$1"; }
 dim()  { printf "  \${DIM}%s\${RESET}\\n" "$1"; }
 
-TOTAL_STEPS=3
+TOTAL_STEPS=2
 BASE_URL="\${DAEMON8_RELEASE_URL:-https://daemon8.ai/releases/latest}"
 LICENSE_KEY="__LICENSE_KEY__"
 INSTALL_DIR="\${DAEMON8_INSTALL_DIR:-}"
@@ -70,54 +70,23 @@ fi
 mkdir -p "$INSTALL_DIR"
 mv "$TMPDIR/daemon8" "$INSTALL_DIR/daemon8"
 chmod +x "$INSTALL_DIR/daemon8"
+
+# Install the LICENSE file next to the binary so the setup wizard can find it.
+if [ -f "$TMPDIR/LICENSE" ]; then
+  cp "$TMPDIR/LICENSE" "$INSTALL_DIR/LICENSE"
+fi
+
 ok "Installed to \${INSTALL_DIR}/daemon8"
 
-# ── Step 2: Configure ─────────────────────────────────────────────
+# ── Step 2: Setup ─────────────────────────────────────────────────
 
-step 2 $TOTAL_STEPS "Write license key"
+step 2 $TOTAL_STEPS "Run setup"
 
-CONFIG_DIR="\${XDG_CONFIG_HOME:-$HOME/.config}/daemon8"
-CONFIG_FILE="$CONFIG_DIR/config.toml"
-
-if [ -f "$CONFIG_FILE" ]; then
-  dim "Config already exists at $CONFIG_FILE"
-  if grep -q "key" "$CONFIG_FILE" 2>/dev/null; then
-    ok "License key already configured"
-  else
-    echo "[licensing]" >> "$CONFIG_FILE"
-    echo "key = \\"$LICENSE_KEY\\"" >> "$CONFIG_FILE"
-    ok "License key added to $CONFIG_FILE"
-  fi
-else
-  mkdir -p "$CONFIG_DIR"
-  cat > "$CONFIG_FILE" << TOML
-[licensing]
-key = "$LICENSE_KEY"
-TOML
-  ok "Config written to $CONFIG_FILE"
-fi
-
-# ── Step 3: Setup ─────────────────────────────────────────────────
-
-step 3 $TOTAL_STEPS "Run setup"
-
-# Hand off to the daemon's interactive setup wizard if available.
-# The setup command handles: service install, permissions, MCP config, health check.
-if "\${INSTALL_DIR}/daemon8" help 2>&1 | grep -q "setup"; then
-  echo ""
-  "\${INSTALL_DIR}/daemon8" setup
-else
-  # Fallback for binaries that don't have the setup command yet
-  ok "Binary installed. Run these commands to finish:"
-  echo ""
-  echo "  daemon8 install   Register as system service (starts on login)"
-  echo "  daemon8 status    Verify the daemon is running"
-  echo ""
-  dim "Add to your AI agent (Claude Code):"
-  echo "  claude mcp add daemon8 --transport http http://localhost:9077/mcp"
-  echo ""
-  dim "Documentation: https://daemon8.ai/docs"
-fi
+# Hand off to the daemon's interactive setup wizard.
+# The daemon owns all config writing -- the license key is passed directly
+# so setup can write it to the correct platform config path and activate it.
+echo ""
+"\${INSTALL_DIR}/daemon8" setup --license-key "$LICENSE_KEY"
 `
 
 export const Route = createFileRoute('/install/$key')({
