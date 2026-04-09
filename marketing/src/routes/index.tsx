@@ -131,7 +131,7 @@ function HeroStream() {
       canvas.style.height = `${height}px`;
       ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
 
-      if (width <= 640) {
+      if (window.innerWidth <= 768) {
         cx = width * 0.5;
         cy = height * 0.5;
         a = Math.min(width * 0.38, height * 0.8);

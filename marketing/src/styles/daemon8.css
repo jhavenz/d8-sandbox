@@ -253,6 +253,7 @@
 .da-hero {
   display: grid;
   grid-template-columns: 1fr 1.4fr;
+  grid-template-areas: "content video";
   align-items: start;
   gap: 4rem;
   max-width: 1200px;
@@ -262,6 +263,7 @@
 }
 
 .da-hero__content {
+  grid-area: content;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -269,6 +271,7 @@
 }
 
 .da-hero__video-col {
+  grid-area: video;
   align-self: start;
   margin-top: 3.8125rem;
 }
