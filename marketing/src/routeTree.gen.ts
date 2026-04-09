@@ -18,6 +18,7 @@ import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as JoinCodeRouteImport } from './routes/join.$code'
 import { Route as InstallKeyRouteImport } from './routes/install.$key'
+import { Route as InstallWinKeyRouteImport } from './routes/install-win.$key'
 
 const VerifyEmailRoute = VerifyEmailRouteImport.update({
   id: '/verify-email',
@@ -64,6 +65,11 @@ const InstallKeyRoute = InstallKeyRouteImport.update({
   path: '/install/$key',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InstallWinKeyRoute = InstallWinKeyRouteImport.update({
+  id: '/install-win/$key',
+  path: '/install-win/$key',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -73,6 +79,7 @@ export interface FileRoutesByFullPath {
   '/referral-terms': typeof ReferralTermsRoute
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/install-win/$key': typeof InstallWinKeyRoute
   '/install/$key': typeof InstallKeyRoute
   '/join/$code': typeof JoinCodeRoute
 }
@@ -84,6 +91,7 @@ export interface FileRoutesByTo {
   '/referral-terms': typeof ReferralTermsRoute
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/install-win/$key': typeof InstallWinKeyRoute
   '/install/$key': typeof InstallKeyRoute
   '/join/$code': typeof JoinCodeRoute
 }
@@ -96,6 +104,7 @@ export interface FileRoutesById {
   '/referral-terms': typeof ReferralTermsRoute
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/install-win/$key': typeof InstallWinKeyRoute
   '/install/$key': typeof InstallKeyRoute
   '/join/$code': typeof JoinCodeRoute
 }
@@ -109,6 +118,7 @@ export interface FileRouteTypes {
     | '/referral-terms'
     | '/terms'
     | '/verify-email'
+    | '/install-win/$key'
     | '/install/$key'
     | '/join/$code'
   fileRoutesByTo: FileRoutesByTo
@@ -120,6 +130,7 @@ export interface FileRouteTypes {
     | '/referral-terms'
     | '/terms'
     | '/verify-email'
+    | '/install-win/$key'
     | '/install/$key'
     | '/join/$code'
   id:
@@ -131,6 +142,7 @@ export interface FileRouteTypes {
     | '/referral-terms'
     | '/terms'
     | '/verify-email'
+    | '/install-win/$key'
     | '/install/$key'
     | '/join/$code'
   fileRoutesById: FileRoutesById
@@ -143,6 +155,7 @@ export interface RootRouteChildren {
   ReferralTermsRoute: typeof ReferralTermsRoute
   TermsRoute: typeof TermsRoute
   VerifyEmailRoute: typeof VerifyEmailRoute
+  InstallWinKeyRoute: typeof InstallWinKeyRoute
   InstallKeyRoute: typeof InstallKeyRoute
   JoinCodeRoute: typeof JoinCodeRoute
 }
@@ -212,6 +225,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InstallKeyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/install-win/$key': {
+      id: '/install-win/$key'
+      path: '/install-win/$key'
+      fullPath: '/install-win/$key'
+      preLoaderRoute: typeof InstallWinKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -223,6 +243,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReferralTermsRoute: ReferralTermsRoute,
   TermsRoute: TermsRoute,
   VerifyEmailRoute: VerifyEmailRoute,
+  InstallWinKeyRoute: InstallWinKeyRoute,
   InstallKeyRoute: InstallKeyRoute,
   JoinCodeRoute: JoinCodeRoute,
 }
