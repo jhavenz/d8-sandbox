@@ -1,5 +1,6 @@
 import { useRef, useEffect } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
+import { Daemon8Icon } from '#/components/Daemon8Logo';
 import { DemoVideo } from '#/components/DemoVideo';
 import { GradientDivider } from '#/components/GradientDivider';
 import { ScrollReveal } from '#/components/ScrollReveal';
@@ -128,8 +129,8 @@ function HeroStream() {
       canvas!.style.width = `${width}px`;
       canvas!.style.height = `${height}px`;
       ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
-      cx = width * 0.78;
-      cy = height * 0.55;
+      cx = width * 0.70;
+      cy = height * 0.45;
       a = Math.min(width * 0.18, height * 0.4);
       recomputePath();
     }
@@ -236,6 +237,12 @@ function Hero({ isMac }: { isMac: boolean }) {
         <HeroStream />
 
         <div className="da-hero__content-inner">
+          <ScrollReveal delay={0.05}>
+            <div className="da-hero__logo">
+              <Daemon8Icon size={64} />
+            </div>
+          </ScrollReveal>
+
           <ScrollReveal delay={0.1}>
             <h1 className="da-hero__headline">
               The overlap where your agents meet.

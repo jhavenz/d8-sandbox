@@ -1,20 +1,24 @@
+import { useRef, useEffect } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
 import { Daemon8Icon } from '#/components/Daemon8Logo';
 import { DemoVideo } from '#/components/DemoVideo';
 import { GradientDivider } from '#/components/GradientDivider';
 import { ScrollReveal } from '#/components/ScrollReveal';
 import { EventStreamVisualization } from '#/components/EventStreamVisualization';
+import { gsap } from '#/lib/gsap';
 import { seo } from '#/lib/seo';
 import { usePlatform } from '#/lib/platform';
 import { jsonLd, webApplicationSchema, faqPageSchema } from '#/lib/structured-data';
+import '#/styles/hero-stream.css';
 
 export const Route = createFileRoute('/')({
   head: () => {
     const base = seo({
       title: 'Daemon8 -- Runtime observation for AI agents',
-      description: 'A local daemon that captures browser console, network traffic, exceptions, and application logs -- then makes them available to every connected AI coding agent. Built in Rust.',
+      description:
+        'A local daemon that captures browser console, network traffic, exceptions, and application logs -- then makes them available to every connected AI coding agent. Built in Rust.',
       path: '/',
-    })
+    });
     return {
       ...base,
       meta: [
@@ -22,14 +26,13 @@ export const Route = createFileRoute('/')({
         jsonLd(webApplicationSchema()),
         jsonLd(faqPageSchema(FAQS)),
       ],
-    }
+    };
   },
   component: Daemon8Page,
 });
 
 function Daemon8Page() {
-  const { isMac } = usePlatform()
-
+  const { isMac } = usePlatform();
   return (
     <>
       <Hero isMac={isMac} />
@@ -46,6 +49,263 @@ function Daemon8Page() {
       <GradientDivider />
       <Footer />
     </>
+  );
+}
+
+/* ── Lemniscate animation ───────────────────────────────────────────────────
+   Horizontal infinity symbol (lemniscate of Bernoulli) as a looping energy
+   path. Particles flow continuously around the figure-8.
+
+   Left lobe  = Observe (blue  #2f81f7) -- runtime data flowing in
+   Right lobe = Respond (green #3fb950) -- commands flowing out
+   Crossing point = Daemon8, the meeting place, marked by a pulsing node.
+
+   The shape is the "OBSERVE ∞ RESPOND" tagline made kinetic.
+   ─────────────────────────────────────────────────────────────────────── */
+
+function HeroStream() {
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const wrap = bodyRef.current;
+    const canvas = canvasRef.current;
+    if (!wrap || !canvas) return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const COUNT = window.innerWidth <= 768 ? 20 : 40;
+    const BASE_SPEED = 0.009;
+
+    let width = 0;
+    let height = 0;
+    let cx = 0;
+    let cy = 0;
+    let a = 0;
+
+    // Lemniscate of Bernoulli parametric form.
+    // t in [0, 2pi] traces the full figure-8 once.
+    // Left lobe (pos.x < cx):  t in (pi/2, 3pi/2)  -- Observe
+    // Right lobe (pos.x > cx): t in [0, pi/2) u (3pi/2, 2pi] -- Respond
+    function lem(t: number): { x: number; y: number } {
+      const s2 = Math.sin(t) ** 2;
+      return {
+        x: cx + (a * Math.cos(t)) / (1 + s2),
+        y: cy + (a * Math.sin(t) * Math.cos(t)) / (1 + s2),
+      };
+    }
+
+    // Interpolate blue (left/Observe) -> green (right/Respond) by x position.
+    // Blue: rgb(47, 129, 247)   Green: rgb(63, 185, 80)
+    function lobeColor(px: number, opacity: number): string {
+      const norm = Math.max(-1, Math.min(1, (px - cx) / a));
+      const blend = (norm + 1) / 2;
+      const r = Math.round(47 + (63 - 47) * blend);
+      const g = Math.round(129 + (185 - 129) * blend);
+      const b = Math.round(247 + (80 - 247) * blend);
+      return `rgba(${r},${g},${b},${opacity})`;
+    }
+
+    const PATH_N = 600;
+    const pathPts: Array<{ x: number; y: number }> = new Array(PATH_N + 1)
+      .fill(null)
+      .map(() => ({ x: 0, y: 0 }));
+
+    function recomputePath() {
+      for (let i = 0; i <= PATH_N; i++) {
+        const p = lem((i / PATH_N) * Math.PI * 2);
+        pathPts[i].x = p.x;
+        pathPts[i].y = p.y;
+      }
+    }
+
+    function resize() {
+      width = wrap!.clientWidth;
+      height = wrap!.clientHeight;
+      canvas!.width = Math.floor(width * dpr);
+      canvas!.height = Math.floor(height * dpr);
+      canvas!.style.width = `${width}px`;
+      canvas!.style.height = `${height}px`;
+      ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cx = width * 0.70;
+      cy = height * 0.45;
+      a = Math.min(width * 0.18, height * 0.4);
+      recomputePath();
+    }
+
+    resize();
+
+    interface Particle {
+      t: number;
+      speed: number;
+      radius: number;
+      glowR: number;
+    }
+
+    const particles: Particle[] = Array.from({ length: COUNT }, (_, i) => ({
+      t: (i / COUNT) * Math.PI * 2,
+      speed: BASE_SPEED * (0.8 + Math.random() * 0.4),
+      radius: 1.4 + Math.random() * 2.0,
+      glowR: 7 + Math.random() * 11,
+    }));
+
+    let pulse = 0;
+
+    const tick = (_time: number, deltaTime: number) => {
+      const dt = Math.min(deltaTime / 16.667, 3);
+      pulse += 0.018 * dt;
+
+      ctx.clearRect(0, 0, width, height);
+
+      // Faint base path
+      ctx.beginPath();
+      for (let i = 0; i <= PATH_N; i++) {
+        const { x, y } = pathPts[i];
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = 'rgba(120, 155, 230, 0.12)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Lobe labels -- drawn before particles so particles render on top
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '600 11px Inconsolata, monospace';
+      ctx.fillStyle = 'rgba(47, 129, 247, 0.45)';
+      ctx.fillText('OBSERVE', cx - a * 0.52, cy);
+      ctx.fillStyle = 'rgba(63, 185, 80, 0.45)';
+      ctx.fillText('RESPOND', cx + a * 0.52, cy);
+
+      // Center crossing node -- Daemon8, where the loops meet
+      const pA = 0.2 + Math.sin(pulse) * 0.1;
+      const pR = 20 + Math.sin(pulse * 0.7) * 6;
+      const nodeGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, pR);
+      nodeGrad.addColorStop(0, `rgba(180, 215, 255, ${pA})`);
+      nodeGrad.addColorStop(0.45, `rgba(140, 185, 255, ${pA * 0.45})`);
+      nodeGrad.addColorStop(1, 'rgba(100, 150, 255, 0)');
+      ctx.fillStyle = nodeGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, pR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Particles: glow + bright core, colored by lobe
+      for (const p of particles) {
+        p.t = (p.t + p.speed * dt) % (Math.PI * 2);
+        const pos = lem(p.t);
+
+        const glow = ctx.createRadialGradient(pos.x, pos.y, 0, pos.x, pos.y, p.glowR);
+        glow.addColorStop(0, lobeColor(pos.x, 0.22));
+        glow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, p.glowR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = lobeColor(pos.x, 0.88);
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+
+    gsap.ticker.add(tick);
+
+    const ro = new ResizeObserver(resize);
+    ro.observe(wrap);
+
+    return () => {
+      gsap.ticker.remove(tick);
+      ro.disconnect();
+    };
+  }, []);
+
+  return (
+    <div ref={bodyRef} className="da-hero-lemni" aria-hidden="true">
+      <canvas ref={canvasRef} />
+    </div>
+  );
+}
+
+function Hero({ isMac }: { isMac: boolean }) {
+  return (
+    <section className="da-hero">
+      <div className="da-hero__content">
+        {/* Animation sits absolute behind all text content */}
+        <HeroStream />
+
+        <div className="da-hero__content-inner">
+          <ScrollReveal delay={0.05}>
+            <div className="da-hero__logo">
+              <Daemon8Icon size={64} />
+            </div>
+          </ScrollReveal>
+
+          <ScrollReveal delay={0.1}>
+            <h1 className="da-hero__headline">
+              HQ, For Agents.
+            </h1>
+          </ScrollReveal>
+
+          <ScrollReveal delay={0.22}>
+            <p className="da-hero__sub">
+              Your agents are blind to what their code does while it runs.
+              Daemon8 closes the loop &mdash; observe everything your app
+              emits, then respond: run JavaScript, capture screenshots,
+              inject CSS. Every agent, every provider, one continuous stream.
+            </p>
+
+            <ul className="da-hero__proof">
+              <li>Console output &mdash; log, warn, error, info, debug</li>
+              <li>Network requests &mdash; method, URL, status, timing</li>
+              <li>JS exceptions with full stack traces</li>
+              <li>Application output via HTTP &mdash; any language</li>
+              <li>Execute JS, inject CSS, take screenshots</li>
+              <li>Every agent, across providers, shares the same stream</li>
+            </ul>
+          </ScrollReveal>
+
+          <ScrollReveal delay={0.32}>
+            <div className="da-hero__actions">
+              {isMac ? (
+                <a href="/login" className="da-btn da-btn--primary">
+                  Try it out
+                </a>
+              ) : (
+                <div className="da-hero__cta-wrap">
+                  <a href="/waitlist" className="da-btn da-btn--primary">
+                    Join the Mailing List
+                  </a>
+                  <p className="da-hero__platform-hint">
+                    macOS only at launch. We&rsquo;ll notify you when your
+                    platform is supported.
+                  </p>
+                </div>
+              )}
+            </div>
+            <p className="da-hero__cta-tagline">Powered by Rust.</p>
+          </ScrollReveal>
+        </div>
+      </div>
+
+      <ScrollReveal delay={0.2}>
+        <div className="da-hero__video">
+          <p className="da-video-hint">
+            <span className="da-video-hint__label">Recursive Power</span>
+            Watch an agent deploy Daemon8 to production, while using Daemon8
+            to observe its own progress.
+          </p>
+          <DemoVideo
+            title="Daemon8: The Self-Deploy Demo"
+            description="VIDEO: A meta-demonstration where an AI agent uses Daemon8's runtime observation capabilities to deploy the very same Daemon8 platform to production. The video shows the agent interpreting logs, fixing environment mismatches, and verifying the live site in real-time."
+            src="/vids/daemon8-self-deploy"
+            poster="/poster.svg"
+          />
+        </div>
+      </ScrollReveal>
+    </section>
   );
 }
 
@@ -79,112 +339,22 @@ function Terminal({
   );
 }
 
-function Hero({ isMac }: { isMac: boolean }) {
-  return (
-    <section className="da-hero">
-      <div className="da-hero__glow" aria-hidden="true" />
-      <div className="da-hero__glow da-hero__glow--green" aria-hidden="true" />
-
-      <div className="da-hero__content">
-        <ScrollReveal>
-          <div className="da-hero__logo">
-            <Daemon8Icon size={64} />
-          </div>
-        </ScrollReveal>
-
-        <ScrollReveal delay={0.15}>
-          <h1 className="da-hero__headline">
-            HQ, For Agents.
-          </h1>
-          <p className="da-hero__tagline">Observe <span className="da-hero__inf">&infin;</span> Respond</p>
-        </ScrollReveal>
-
-        <ScrollReveal delay={0.2}>
-          <p className="da-hero__sub">
-            Air traffic needs a tower. Soldiers need a command post.
-            Astronauts need mission control.<br />
-            <em className="da-hero__kicker">Agents need Daemon8.</em>
-          </p>
-          <p className="da-hero__sub">
-            Daemon8 is a language- and framework-agnostic stream your
-            agents send to, observe, act on, or connect to directly. A
-            foundational layer of live context they&rsquo;ve been blind to
-            &mdash; until now.
-          </p>
-          <p className="da-hero__sub">
-            Agents log or dump from any line of code &mdash; Daemon8 is the
-            one place that output consistently lands.
-            See the browser&rsquo;s console or network errors with one MCP
-            call, react with another. Every agent session &mdash;
-            regardless of provider &mdash; can coordinate with any other.
-            Daemon8 sits at the center of it all.
-          </p>
-          <p className="da-hero__caption">
-            Claude Code&rsquo;s{' '}
-            <a
-              href="https://code.claude.com/docs/en/channels"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="da-hero__caption-link"
-            >
-              experimental channels
-            </a>{' '}
-            hint at where this is going: live message passing between
-            running agents.
-          </p>
-        </ScrollReveal>
-
-        <ScrollReveal delay={0.3}>
-          <div className="da-hero__actions">
-            {isMac ? (
-              <a href="/login" className="da-btn da-btn--primary">
-                Try it out
-              </a>
-            ) : (
-              <div className="da-hero__cta-wrap">
-                <a href="/waitlist" className="da-btn da-btn--primary">
-                  Join the Mailing List
-                </a>
-                <p className="da-hero__platform-hint">macOS only at launch. We&rsquo;ll notify you when your platform is supported.</p>
-              </div>
-            )}
-          </div>
-          <p className="da-hero__cta-tagline">
-            A Rust-powered, local-first, provider-agnostic MCP server. Your data never leaves your machine.
-          </p>
-        </ScrollReveal>
-      </div>
-
-      <ScrollReveal delay={0.2}>
-        <div className="da-hero__video">
-          <p className="da-video-hint">
-            <span className="da-video-hint__label">Recursive Power</span>
-            Watch an agent deploy Daemon8 to production, while using Daemon8 to observe its own progress.
-          </p>
-          <DemoVideo
-              title="Daemon8: The Self-Deploy Demo"
-              description="VIDEO: A meta-demonstration where an AI agent uses Daemon8's runtime observation capabilities to deploy the very same Daemon8 platform to production. The video shows the agent interpreting logs, fixing environment mismatches, and verifying the live site in real-time."
-              src="/vids/daemon8-self-deploy"
-              poster="/poster.svg"
-            />
-        </div>
-      </ScrollReveal>
-    </section>
-  );
-}
-
 function ObserveRespondSection() {
   return (
     <section className="da-section da-section--centered">
       <ScrollReveal>
-        <p className="da-section__lead">There&rsquo;s nowhere for agents to look while your code runs. Daemon8 changes that.</p>
+        <p className="da-section__lead">
+          There&rsquo;s nowhere for agents to look while your code runs.
+          Daemon8 changes that.
+        </p>
         <h2 className="da-section__heading">Observe. Respond.</h2>
         <p className="da-section__subhead">
           Console output, network traffic, exceptions, and anything
           contextually useful &mdash; captured into one place that every
           agent can query, regardless of provider. Agents don&rsquo;t just
           read. They respond &mdash; run JavaScript, capture screenshots,
-          inject CSS, inspect the DOM. No browser extension. No per-tool setup.
+          inject CSS, inspect the DOM. No browser extension. No per-tool
+          setup.
         </p>
       </ScrollReveal>
 
@@ -229,13 +399,15 @@ function MultiAgentSection() {
   return (
     <section className="da-section da-section--centered">
       <ScrollReveal>
-        <p className="da-section__lead">What if every agent could see what every other agent just found?</p>
+        <p className="da-section__lead">
+          What if every agent could see what every other agent just found?
+        </p>
         <h2 className="da-section__heading">Agents talk to each other.</h2>
         <p className="da-section__subhead">
           Every agent writes to and reads from the same observation log.
-          One drops a finding, the others pick it up &mdash; across providers,
-          across sessions. No messaging layer. No glue code. Multi-agent
-          coordination that just works.
+          One drops a finding, the others pick it up &mdash; across
+          providers, across sessions. No messaging layer. No glue code.
+          Multi-agent coordination that just works.
         </p>
       </ScrollReveal>
 
@@ -243,7 +415,9 @@ function MultiAgentSection() {
         <div style={{ marginTop: '2.5rem' }}>
           <p className="da-video-hint">
             <span className="da-video-hint__label">Zero to Playable</span>
-            Watch 3 agents collaborate to build Pong in the browser from scratch. Note: there&rsquo;s a buildup until the 2:00 mark, which is when the fun begins.
+            Watch 3 agents collaborate to build Pong in the browser from
+            scratch. Note: there&rsquo;s a buildup until the 2:00 mark,
+            which is when the fun begins.
           </p>
           <DemoVideo
             title="Three agents build Pong in the browser"
@@ -263,9 +437,10 @@ function SpeedSection() {
       <ScrollReveal>
         <h2 className="da-section__heading">Built in Rust.</h2>
         <p className="da-section__subhead">
-          A single binary. No runtime dependencies. Installs as a system service,
-          starts on login, restarts on crash. The CLI gives you full control
-          over the daemon, observations, browser, and connected devices.
+          A single binary. No runtime dependencies. Installs as a system
+          service, starts on login, restarts on crash. The CLI gives you
+          full control over the daemon, observations, browser, and
+          connected devices.
         </p>
       </ScrollReveal>
 
@@ -328,9 +503,9 @@ function PricingSection({ isMac }: { isMac: boolean }) {
               <span className="da-price-card__period">/device/year</span>
             </div>
             <div className="da-price-card__note">
-              Free 7-day trial. No credit card required.
-              $50 per device per year after trial. License key activated
-              locally. No cloud. No usage limits.
+              Free 7-day trial. No credit card required. $50 per device per
+              year after trial. License key activated locally. No cloud. No
+              usage limits.
             </div>
             <ul className="da-price-card__features">
               {FEATURES.map((f) => (
@@ -346,7 +521,9 @@ function PricingSection({ isMac }: { isMac: boolean }) {
                 <a href="/waitlist" className="da-price-card__cta">
                   Join the Mailing List
                 </a>
-                <p className="da-price-card__platform-hint">macOS only at launch. Linux coming soon.</p>
+                <p className="da-price-card__platform-hint">
+                  macOS only at launch. Linux coming soon.
+                </p>
               </div>
             )}
           </div>
@@ -385,7 +562,7 @@ const FAQS = [
     q: 'How does the free trial work?',
     a: '7 days, fully functional, no credit card required. Sign in with Google or GitHub to start. No feature restrictions during the trial.',
   },
-]
+];
 
 function FAQSection() {
   return (
@@ -404,21 +581,34 @@ function FAQSection() {
         ))}
       </div>
     </section>
-  )
+  );
 }
 
 function Footer() {
   return (
     <footer className="da-footer">
       <div className="da-footer__links">
-        <a href="https://github.com/havy-tech/daemon8" className="da-footer__link">GitHub</a>
-        <a href="mailto:mail@havy.tech" className="da-footer__link">Support</a>
-        <a href="https://havy.tech/contact" className="da-footer__link">Contact</a>
-        <a href="/privacy" className="da-footer__link">Privacy</a>
-        <a href="/terms" className="da-footer__link">Terms</a>
+        <a href="https://github.com/havy-tech/daemon8" className="da-footer__link">
+          GitHub
+        </a>
+        <a href="mailto:mail@havy.tech" className="da-footer__link">
+          Support
+        </a>
+        <a href="https://havy.tech/contact" className="da-footer__link">
+          Contact
+        </a>
+        <a href="/privacy" className="da-footer__link">
+          Privacy
+        </a>
+        <a href="/terms" className="da-footer__link">
+          Terms
+        </a>
       </div>
       <div className="da-footer__copyright">
-        &copy; 2026 <a href="https://havy.tech" className="da-footer__company">Havy.tech LLC</a>
+        &copy; 2026{' '}
+        <a href="https://havy.tech" className="da-footer__company">
+          Havy.tech LLC
+        </a>
       </div>
     </footer>
   );

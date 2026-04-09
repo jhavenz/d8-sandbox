@@ -69,6 +69,10 @@
 }
 
 @media (max-width: 768px) {
+  .da-hero-lemni {
+    display: none;
+  }
+
   .da-hero__content-inner {
     align-items: center;
   }
