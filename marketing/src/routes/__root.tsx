@@ -2,7 +2,6 @@ import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { StickyHeader } from '../components/StickyHeader'
 import { storeReferralCode } from '../lib/referral'
-import { PlatformContext, detectMac } from '../lib/platform'
 import { jsonLd, organizationSchema, webSiteSchema } from '../lib/structured-data'
 
 import fontsCss from '../styles/fonts.css?url'
@@ -10,10 +9,6 @@ import themeCss from '../styles/theme.css?url'
 import daemon8Css from '../styles/daemon8.css?url'
 
 export const Route = createRootRoute({
-  loader: async () => {
-    const isMac = await detectMac()
-    return { isMac }
-  },
   head: () => ({
     meta: [
       { charSet: 'utf-8' },
@@ -42,8 +37,6 @@ export const Route = createRootRoute({
 })
 
 function RootShell({ children }: { children: React.ReactNode }) {
-  const { isMac } = Route.useLoaderData()
-
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const ref = params.get('ref')
@@ -56,10 +49,8 @@ function RootShell({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body style={{ margin: 0, backgroundColor: 'var(--da-bg)' }}>
-        <PlatformContext.Provider value={{ isMac }}>
-          <StickyHeader />
-          {children}
-        </PlatformContext.Provider>
+        <StickyHeader />
+        {children}
         <Scripts />
       </body>
     </html>

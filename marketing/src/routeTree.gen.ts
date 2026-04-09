@@ -9,7 +9,6 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as WaitlistRouteImport } from './routes/waitlist'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ReferralTermsRouteImport } from './routes/referral-terms'
@@ -17,15 +16,9 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as WaitlistConfirmedRouteImport } from './routes/waitlist.confirmed'
 import { Route as JoinCodeRouteImport } from './routes/join.$code'
 import { Route as InstallKeyRouteImport } from './routes/install.$key'
 
-const WaitlistRoute = WaitlistRouteImport.update({
-  id: '/waitlist',
-  path: '/waitlist',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const VerifyEmailRoute = VerifyEmailRouteImport.update({
   id: '/verify-email',
   path: '/verify-email',
@@ -61,11 +54,6 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const WaitlistConfirmedRoute = WaitlistConfirmedRouteImport.update({
-  id: '/confirmed',
-  path: '/confirmed',
-  getParentRoute: () => WaitlistRoute,
-} as any)
 const JoinCodeRoute = JoinCodeRouteImport.update({
   id: '/join/$code',
   path: '/join/$code',
@@ -85,10 +73,8 @@ export interface FileRoutesByFullPath {
   '/referral-terms': typeof ReferralTermsRoute
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
-  '/waitlist': typeof WaitlistRouteWithChildren
   '/install/$key': typeof InstallKeyRoute
   '/join/$code': typeof JoinCodeRoute
-  '/waitlist/confirmed': typeof WaitlistConfirmedRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -98,10 +84,8 @@ export interface FileRoutesByTo {
   '/referral-terms': typeof ReferralTermsRoute
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
-  '/waitlist': typeof WaitlistRouteWithChildren
   '/install/$key': typeof InstallKeyRoute
   '/join/$code': typeof JoinCodeRoute
-  '/waitlist/confirmed': typeof WaitlistConfirmedRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -112,10 +96,8 @@ export interface FileRoutesById {
   '/referral-terms': typeof ReferralTermsRoute
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
-  '/waitlist': typeof WaitlistRouteWithChildren
   '/install/$key': typeof InstallKeyRoute
   '/join/$code': typeof JoinCodeRoute
-  '/waitlist/confirmed': typeof WaitlistConfirmedRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -127,10 +109,8 @@ export interface FileRouteTypes {
     | '/referral-terms'
     | '/terms'
     | '/verify-email'
-    | '/waitlist'
     | '/install/$key'
     | '/join/$code'
-    | '/waitlist/confirmed'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -140,10 +120,8 @@ export interface FileRouteTypes {
     | '/referral-terms'
     | '/terms'
     | '/verify-email'
-    | '/waitlist'
     | '/install/$key'
     | '/join/$code'
-    | '/waitlist/confirmed'
   id:
     | '__root__'
     | '/'
@@ -153,10 +131,8 @@ export interface FileRouteTypes {
     | '/referral-terms'
     | '/terms'
     | '/verify-email'
-    | '/waitlist'
     | '/install/$key'
     | '/join/$code'
-    | '/waitlist/confirmed'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -167,20 +143,12 @@ export interface RootRouteChildren {
   ReferralTermsRoute: typeof ReferralTermsRoute
   TermsRoute: typeof TermsRoute
   VerifyEmailRoute: typeof VerifyEmailRoute
-  WaitlistRoute: typeof WaitlistRouteWithChildren
   InstallKeyRoute: typeof InstallKeyRoute
   JoinCodeRoute: typeof JoinCodeRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/waitlist': {
-      id: '/waitlist'
-      path: '/waitlist'
-      fullPath: '/waitlist'
-      preLoaderRoute: typeof WaitlistRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/verify-email': {
       id: '/verify-email'
       path: '/verify-email'
@@ -230,13 +198,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/waitlist/confirmed': {
-      id: '/waitlist/confirmed'
-      path: '/confirmed'
-      fullPath: '/waitlist/confirmed'
-      preLoaderRoute: typeof WaitlistConfirmedRouteImport
-      parentRoute: typeof WaitlistRoute
-    }
     '/join/$code': {
       id: '/join/$code'
       path: '/join/$code'
@@ -254,18 +215,6 @@ declare module '@tanstack/react-router' {
   }
 }
 
-interface WaitlistRouteChildren {
-  WaitlistConfirmedRoute: typeof WaitlistConfirmedRoute
-}
-
-const WaitlistRouteChildren: WaitlistRouteChildren = {
-  WaitlistConfirmedRoute: WaitlistConfirmedRoute,
-}
-
-const WaitlistRouteWithChildren = WaitlistRoute._addFileChildren(
-  WaitlistRouteChildren,
-)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DashboardRoute: DashboardRoute,
@@ -274,7 +223,6 @@ const rootRouteChildren: RootRouteChildren = {
   ReferralTermsRoute: ReferralTermsRoute,
   TermsRoute: TermsRoute,
   VerifyEmailRoute: VerifyEmailRoute,
-  WaitlistRoute: WaitlistRouteWithChildren,
   InstallKeyRoute: InstallKeyRoute,
   JoinCodeRoute: JoinCodeRoute,
 }

@@ -232,11 +232,11 @@
 /* --- Utilities --- */
 
 .da-only-desktop {
-  display: flex;
+  display: flex !important;
 }
 
 .da-only-mobile {
-  display: none;
+  display: none !important;
 }
 
 @media (max-width: 768px) {
@@ -445,25 +445,6 @@
   position: relative;
 }
 
-/* Platform hint under CTA for non-macOS visitors */
-
-.da-hero__cta-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.625rem;
-}
-
-.da-hero__platform-hint {
-  font-family: var(--font-mono);
-  font-size: 0.625rem;
-  color: var(--da-muted);
-  letter-spacing: 0.02em;
-  text-align: left;
-  max-width: 280px;
-  line-height: 1.5;
-}
-
 @media (max-width: 768px) {
   .da-hero {
     grid-template-columns: 1fr;
@@ -510,24 +491,18 @@
   }
 
   .da-hero__actions {
-    margin-bottom: 0.5rem;
+    margin-bottom: 1rem;
     flex-direction: column;
     align-items: center;
   }
 
   .da-hero__cta-tagline {
-    margin-bottom: 1.5rem;
+    margin-bottom: 2rem;
     text-align: center;
   }
 
   .da-hero__cta-wrap {
     align-items: center;
-  }
-
-  .da-hero__platform-hint {
-    text-align: center;
-    margin-top: 0.75rem;
-    max-width: 240px;
   }
 
   .da-hero__actions .da-btn {
@@ -2281,142 +2256,6 @@
 .efv-legend-text--blue  { fill: rgba(47, 129, 247, 0.5); }
 .efv-legend-text--amber { fill: rgba(245, 158, 11, 0.5); }
 
-/* ═══════════════════════════════════════════
-   Waitlist Gate Page
-   ═══════════════════════════════════════════ */
-
-.da-waitlist {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  overflow: hidden;
-  padding: 2rem 1.5rem;
-}
-
-.da-waitlist__inner {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  max-width: 480px;
-  width: 100%;
-}
-
-.da-waitlist__logo {
-  margin-bottom: 2rem;
-}
-
-.da-waitlist__heading {
-  font-family: var(--font-display);
-  font-weight: 300;
-  font-size: clamp(1.75rem, 5vw, 2.75rem);
-  line-height: 1.2;
-  color: var(--da-text);
-  margin-bottom: 1rem;
-}
-
-.da-waitlist__sub {
-  font-family: var(--font-body);
-  font-weight: 300;
-  font-size: 1rem;
-  color: var(--da-muted);
-  line-height: 1.7;
-  margin-bottom: 2rem;
-}
-
-.da-waitlist__sub strong {
-  color: var(--da-text);
-  font-weight: 400;
-}
-
-.da-waitlist__form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  width: 100%;
-}
-
-.da-waitlist__input {
-  width: 100%;
-  font-family: var(--font-body);
-  font-size: 1rem;
-  color: var(--da-text);
-  background: var(--surface-2);
-  border: 1px solid var(--border-default);
-  border-radius: 4px;
-  padding: 0.875rem 1rem;
-  outline: none;
-  transition: border-color 0.2s ease;
-  box-sizing: border-box;
-}
-
-.da-waitlist__input::placeholder {
-  color: var(--da-muted);
-  opacity: 0.6;
-}
-
-.da-waitlist__input:focus {
-  border-color: var(--da-blue);
-}
-
-.da-waitlist__input:disabled {
-  opacity: 0.5;
-}
-
-.da-waitlist__error {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: #FF7B72;
-  margin-top: 0.75rem;
-}
-
-.da-waitlist__back {
-  font-family: var(--font-mono);
-  font-size: 0.625rem;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--da-muted);
-  text-decoration: none;
-  margin-top: 3rem;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  transition: color 0.2s ease;
-}
-
-.da-waitlist__back:hover {
-  color: var(--da-text);
-}
-
-@media (max-width: 480px) {
-  .da-waitlist__form {
-    flex-direction: column;
-  }
-
-  .da-waitlist__input {
-    width: 100%;
-  }
-
-  .da-waitlist .da-btn {
-    width: 100%;
-    justify-content: center;
-  }
-}
-
-/* Particles */
-.efv-p {
-  pointer-events: none;
-  will-change: transform, opacity;
-}
-
-@media (max-width: 640px) {
-  .efv-svg { display: none; }
-}
-
 /* ═══════════════════════════════════════════════════════
    Auth Pages (Login)
    ═══════════════════════════════════════════════════════ */
@@ -3594,7 +3433,6 @@
 .da-auth-input,
 .da-auth-submit,
 .da-btn--oauth,
-.da-waitlist__input,
 .da-lic-install__copy {
   min-height: 44px;
 }
