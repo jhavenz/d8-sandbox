@@ -3,6 +3,12 @@ name: Daemon Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Tag or ref to build (e.g. v1.0.1)'
+        required: false
+        default: ''
 
 env:
   CARGO_TERM_COLOR: always
@@ -32,6 +38,9 @@ jobs:
           - target: aarch64-unknown-linux-gnu
             os: ubuntu-latest
             archive: tar.gz
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            archive: zip
 
     runs-on: ${{ matrix.os }}
 
@@ -63,6 +72,16 @@ jobs:
           cp LICENSE target/${{ matrix.target }}/release/
           cd target/${{ matrix.target }}/release
           tar czf ../../../${{ env.BINARY_NAME }}-${{ matrix.target }}.tar.gz ${{ env.BINARY_NAME }} LICENSE
+
+      - name: Package (windows)
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          Copy-Item LICENSE target\${{ matrix.target }}\release\
+          Compress-Archive `
+            -Path target\${{ matrix.target }}\release\daemon8.exe, `
+                   target\${{ matrix.target }}\release\LICENSE `
+            -DestinationPath ${{ env.BINARY_NAME }}-${{ matrix.target }}.zip
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
