@@ -413,11 +413,15 @@ function LicenseCard({ license, now, expiringCutoffMs, apiBase, emailVerified }:
         <div className="da-lic-card__uninstall">
           <div className="da-section__label" style={{ marginBottom: '0.5rem' }}>Device deactivated. To uninstall:</div>
           <code className="da-lic-install__cmd" style={{ display: 'block', whiteSpace: 'pre-wrap', fontSize: '0.75rem' }}>
-{`# Stop and remove the service
-launchctl unload ~/Library/LaunchAgents/ai.daemon8.plist
-rm ~/Library/LaunchAgents/ai.daemon8.plist
+{`# macOS
+launchctl unload ~/Library/LaunchAgents/dev.daemon8.daemon.plist
+rm ~/Library/LaunchAgents/dev.daemon8.daemon.plist
 
-# Remove binary and config
+# Linux
+systemctl --user disable --now daemon8
+rm ~/.config/systemd/user/daemon8.service
+
+# Remove binary and config (both platforms)
 rm $(which daemon8)
 rm -rf ~/.config/daemon8`}
           </code>
@@ -475,7 +479,7 @@ function InstallSnippet({ licenseId }: { licenseId: string }) {
           )}
         </button>
       </div>
-      <div className="da-lic-install__note">macOS only. Windows and Linux coming soon.</div>
+      <div className="da-lic-install__note">macOS and Linux. Windows coming soon.</div>
     </div>
   )
 }

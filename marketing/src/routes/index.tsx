@@ -546,7 +546,7 @@ const FAQS = [
   },
   {
     q: 'What platforms are supported?',
-    a: 'macOS at launch, both Apple Silicon and Intel. Linux support is coming soon.',
+    a: 'macOS and Linux, including Apple Silicon, Intel, and ARM64. Windows support is in progress.',
   },
   {
     q: 'How does the free trial work?',
