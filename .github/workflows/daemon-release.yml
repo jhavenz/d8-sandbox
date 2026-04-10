@@ -100,9 +100,19 @@ jobs:
           path: artifacts
           merge-multiple: true
 
+      - name: Create MCP registry alias artifact
+        run: cp artifacts/daemon8-aarch64-apple-darwin.tar.gz artifacts/daemon8-mcp-server-aarch64-apple-darwin.tar.gz
+        working-directory: .
+
       - name: List artifacts
         run: ls -la artifacts/
         working-directory: .
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true
 
       - name: Upload to server
         if: env.DEPLOY_HOST != ''
@@ -119,7 +129,3 @@ jobs:
           ssh -o StrictHostKeyChecking=no -i ~/.ssh/deploy_key $DEPLOY_USER@$DEPLOY_HOST "mkdir -p /var/www/daemon8.ai/releases/$VERSION"
           scp -o StrictHostKeyChecking=no -i ~/.ssh/deploy_key artifacts/* $DEPLOY_USER@$DEPLOY_HOST:/var/www/daemon8.ai/releases/$VERSION/
           ssh -o StrictHostKeyChecking=no -i ~/.ssh/deploy_key $DEPLOY_USER@$DEPLOY_HOST "ln -sfn /var/www/daemon8.ai/releases/$VERSION /var/www/daemon8.ai/releases/latest"
-          # MCP registry requires a URL containing "mcp" — create an alias for the macOS ARM binary
-          ssh -o StrictHostKeyChecking=no -i ~/.ssh/deploy_key $DEPLOY_USER@$DEPLOY_HOST \
-            "cp /var/www/daemon8.ai/releases/$VERSION/daemon8-aarch64-apple-darwin.tar.gz \
-                /var/www/daemon8.ai/releases/$VERSION/daemon8-mcp-server-aarch64-apple-darwin.tar.gz"

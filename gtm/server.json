@@ -11,7 +11,7 @@
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://daemon8.ai/releases/v0.0.0/daemon8-mcp-server-aarch64-apple-darwin.tar.gz",
+      "identifier": "https://github.com/havy-tech/daemon8/releases/download/v0.0.0/daemon8-mcp-server-aarch64-apple-darwin.tar.gz",
       "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
       "runtimeHint": "daemon8",
       "transport": {

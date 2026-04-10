@@ -21,6 +21,11 @@ for cmd in gh jq git python3; do
   fi
 done
 
+if [[ "$DRY_RUN" == false ]]; then
+  gh auth status >/dev/null
+  gh auth setup-git >/dev/null
+fi
+
 ENTRY="- [Daemon8](https://github.com/havy-tech/daemon8) - Real-time browser context streaming for AI coding agents via Chrome DevTools Protocol."
 CATEGORY="Development Tools"
 WORK_DIR=$(mktemp -d)
@@ -59,26 +64,30 @@ submit_pr() {
   fi
 
   echo "[$repo] editing README.md (mode: $insertion_mode)..."
+  set +e
   python3 - "$clone_dir/README.md" "$CATEGORY" "$ENTRY" "$insertion_mode" <<'PYEOF'
 import sys, re
 
 readme_path, category, entry, mode = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 content = open(readme_path).read()
 
-# Find the section — matches "## Category\n" up to the next "##" or end of file
-pattern = rf'(## {re.escape(category)}\n)(.*?)(\n(?=## )|\Z)'
-m = re.search(pattern, content, re.DOTALL)
+# Match headings like "## Development Tools" or "## 💻 Development Tools"
+pattern = rf'(?ms)^(##[^\n]*{re.escape(category)}[^\n]*)\n(.*?)(?=^## |\Z)'
+m = re.search(pattern, content)
 if not m:
-    sys.exit(f"ERROR: section '## {category}' not found in README")
+    sys.exit(f"ERROR: section containing '{category}' not found in README")
 
-header = m.group(1)
+header = m.group(1) + '\n'
 body = m.group(2)
-tail = m.group(3)
-lines = [l for l in body.split('\n') if l.strip()]
+lines = [l for l in body.splitlines() if l.strip()]
 
 def tool_name(line):
     match = re.match(r'- \[([^\]]+)\]', line)
     return match.group(1).lower() if match else ''
+
+if any('https://github.com/havy-tech/daemon8' in line for line in lines):
+    print('  entry already present; no README change needed')
+    sys.exit(10)
 
 new_name = tool_name(entry)
 
@@ -94,11 +103,20 @@ else:
     sys.exit(f"unknown mode: {mode}")
 
 lines.insert(insert_idx, entry)
-new_body = '\n'.join(lines)
-new_content = content[:m.start()] + header + new_body + tail + content[m.end():]
+new_body = '\n'.join(lines) + '\n'
+new_content = content[:m.start()] + header + new_body + content[m.end():]
 open(readme_path, 'w').write(new_content)
 print(f"  inserted at index {insert_idx} of {len(lines)-1} entries")
 PYEOF
+  status=$?
+  set -e
+  if [[ "$status" -ne 0 ]]; then
+    if [[ "$status" -eq 10 ]]; then
+      echo "[$repo] entry already exists upstream — skipping"
+      return 0
+    fi
+    return "$status"
+  fi
 
   local branch="add-daemon8-$(date +%s)"
   local pr_title pr_body
@@ -136,6 +154,14 @@ Daemon8 is a native MCP server that gives AI coding agents real-time browser con
   fi
 
   cd "$clone_dir"
+  if git diff --quiet -- README.md; then
+    echo "[$repo] README already contains the Daemon8 entry — nothing to submit"
+    cd - >/dev/null
+    return 0
+  fi
+
+  git config user.name "${owner}"
+  git config user.email "${owner}@users.noreply.github.com"
   git checkout -b "$branch"
   git add README.md
   git commit -m "Add Daemon8 to $CATEGORY"
