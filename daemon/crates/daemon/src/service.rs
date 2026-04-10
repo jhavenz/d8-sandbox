@@ -61,11 +61,17 @@ pub fn cmd_install() -> Result<()> {
         println!("Daemon8 is now running. MCP clients connect to http://localhost:9077/mcp");
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(windows)]
     {
-        eprintln!("  Windows autostart: place a shortcut to 'daemon8 serve' in:");
-        eprintln!(r"    %APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup");
-        eprintln!("  Or use Task Scheduler (run at logon, without elevation).");
+        let cfg = crate::config::load(None).unwrap_or_default();
+        let chrome_endpoint = if !cfg.browser.path.is_empty() || cfg.browser.auto_connect {
+            Some(cfg.browser.endpoint.clone())
+        } else {
+            None
+        };
+        install_schtasks(&binary_str, chrome_endpoint.as_deref())?;
+        println!();
+        println!("Daemon8 is now running. MCP clients connect to http://localhost:9077/mcp");
     }
 
     Ok(())
@@ -86,8 +92,12 @@ pub fn cmd_uninstall() -> Result<()> {
         println!("Daemon8 service removed. Run 'daemon8 serve' to start manually.");
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    eprintln!("  Remove daemon8 from your Startup folder or Task Scheduler.");
+    #[cfg(windows)]
+    {
+        uninstall_schtasks()?;
+        println!();
+        println!("Daemon8 service removed. Run 'daemon8 serve' to start manually.");
+    }
 
     Ok(())
 }
@@ -354,5 +364,135 @@ fn uninstall_systemd() -> Result<()> {
         .args(["--user", "daemon-reload"])
         .output();
 
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Windows: Task Scheduler user task
+// ---------------------------------------------------------------------------
+
+#[cfg(windows)]
+fn install_schtasks(binary: &str, chrome_endpoint: Option<&str>) -> Result<()> {
+    let chrome_args = chrome_endpoint
+        .map(|ep| format!(" --browser {ep}"))
+        .unwrap_or_default();
+
+    let username = std::env::var("USERNAME")
+        .or_else(|_| std::env::var("USER"))
+        .unwrap_or_default();
+
+    // Task XML: run at logon for current user, restart on failure up to 10
+    // times at 1-minute intervals, no execution time limit.
+    // schtasks requires UTF-16 LE with BOM when reading from a file.
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <Principals>
+    <Principal id="Author">
+      <UserId>{username}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+    </Principal>
+  </Principals>
+  <Triggers>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+      <UserId>{username}</UserId>
+    </LogonTrigger>
+  </Triggers>
+  <Settings>
+    <RestartOnFailure>
+      <Count>10</Count>
+      <Interval>PT1M</Interval>
+    </RestartOnFailure>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>{binary}</Command>
+      <Arguments>serve{chrome_args}</Arguments>
+    </Exec>
+  </Actions>
+</Task>"#
+    );
+
+    let tmp = std::env::temp_dir().join("daemon8-task.xml");
+    {
+        let utf16: Vec<u16> = std::iter::once(0xFEFF_u16)
+            .chain(xml.encode_utf16())
+            .collect();
+        let bytes: Vec<u8> = utf16.iter().flat_map(|c| c.to_le_bytes()).collect();
+        std::fs::write(&tmp, bytes)
+            .with_context(|| format!("writing task XML to {}", tmp.display()))?;
+    }
+
+    // Remove any existing task first (idempotent upgrade path)
+    let _ = std::process::Command::new("schtasks")
+        .args(["/Delete", "/TN", "Daemon8", "/F"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output();
+
+    let create = std::process::Command::new("schtasks")
+        .args(["/Create", "/TN", "Daemon8", "/XML", &tmp.display().to_string(), "/F"])
+        .output()
+        .context("failed to run schtasks /Create")?;
+
+    let _ = std::fs::remove_file(&tmp);
+
+    if !create.status.success() {
+        let stderr = String::from_utf8_lossy(&create.stderr);
+        anyhow::bail!("schtasks /Create failed: {stderr}");
+    }
+    println!("  Service: Task Scheduler task 'Daemon8' registered (restarts on crash)");
+
+    let start = std::process::Command::new("schtasks")
+        .args(["/Run", "/TN", "Daemon8"])
+        .output()
+        .context("failed to run schtasks /Run")?;
+
+    if !start.status.success() {
+        let stderr = String::from_utf8_lossy(&start.stderr);
+        anyhow::bail!("schtasks /Run failed: {stderr}");
+    }
+
+    for _ in 0..10 {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        if std::net::TcpStream::connect("127.0.0.1:9077").is_ok() {
+            println!("  Status: running");
+            return Ok(());
+        }
+    }
+    println!("  Status: started (verifying health timed out, check 'daemon8 logs')");
+    Ok(())
+}
+
+#[cfg(windows)]
+fn uninstall_schtasks() -> Result<()> {
+    let query = std::process::Command::new("schtasks")
+        .args(["/Query", "/TN", "Daemon8"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .context("failed to run schtasks /Query")?;
+
+    if !query.status.success() {
+        println!("  Service: not installed (nothing to remove)");
+        return Ok(());
+    }
+
+    let output = std::process::Command::new("schtasks")
+        .args(["/Delete", "/TN", "Daemon8", "/F"])
+        .output()
+        .context("failed to run schtasks /Delete")?;
+
+    if output.status.success() {
+        println!("  Removed: Task Scheduler task 'Daemon8'");
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        anyhow::bail!("schtasks /Delete failed: {stderr}");
+    }
     Ok(())
 }

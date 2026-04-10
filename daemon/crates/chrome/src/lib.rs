@@ -1355,7 +1355,42 @@ fn live_chrome_pid_for_user_data_dir(user_data_dir: &std::path::Path) -> Option<
     alive.then_some(pid)
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn live_chrome_pid_for_user_data_dir(user_data_dir: &std::path::Path) -> Option<u32> {
+    // On Windows, SingletonLock is a regular file (not a symlink), so the PID
+    // is not embedded in it. Its presence confirms Chrome owns this profile dir.
+    // Find the browser process by querying all known Chromium exe names for a
+    // process whose CommandLine contains this user-data-dir and is not a
+    // renderer/gpu subprocess (those carry --type=).
+    if !user_data_dir.join("SingletonLock").exists() {
+        return None;
+    }
+    let dir_str = user_data_dir.to_string_lossy().to_lowercase();
+    powershell_chromium_pid(&dir_str)
+}
+
+#[cfg(windows)]
+fn powershell_chromium_pid(user_data_dir_lower: &str) -> Option<u32> {
+    let escaped = user_data_dir_lower.replace('\'', "''");
+    let script = format!(
+        "Get-CimInstance Win32_Process \
+         -Filter \"Name='chrome.exe' Or Name='msedge.exe' Or Name='brave.exe' \
+                   Or Name='vivaldi.exe' Or Name='chromium.exe'\" | \
+         Where-Object {{ $_.CommandLine -and \
+             $_.CommandLine.ToLower() -like '*{escaped}*' -and \
+             $_.CommandLine -notlike '*--type=*' }} | \
+         Select-Object -First 1 -ExpandProperty ProcessId"
+    );
+    let output = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    String::from_utf8_lossy(&output.stdout).trim().parse().ok()
+}
+
+#[cfg(not(any(unix, windows)))]
 fn live_chrome_pid_for_user_data_dir(_user_data_dir: &std::path::Path) -> Option<u32> {
     None
 }
@@ -1398,7 +1433,61 @@ fn find_chrome_debug_port_for_pid(pid: u32) -> Option<u16> {
     None
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn find_chrome_debug_port_for_pid(pid: u32) -> Option<u16> {
+    use windows_sys::Win32::Foundation::NO_ERROR;
+    use windows_sys::Win32::NetworkManagement::IpHelper::{
+        GetExtendedTcpTable, MIB_TCPTABLE_OWNER_PID, TCP_TABLE_OWNER_PID_LISTENER,
+    };
+    use windows_sys::Win32::Networking::WinSock::AF_INET;
+
+    let mut size: u32 = 8192;
+    let mut buf = vec![0u8; size as usize];
+
+    loop {
+        let ret = unsafe {
+            GetExtendedTcpTable(
+                buf.as_mut_ptr() as *mut _,
+                &mut size,
+                0,
+                AF_INET as u32,
+                TCP_TABLE_OWNER_PID_LISTENER,
+                0,
+            )
+        };
+        if ret == NO_ERROR {
+            break;
+        }
+        if (size as usize) <= buf.len() {
+            return None;
+        }
+        buf.resize(size as usize, 0);
+    }
+
+    let table = unsafe { &*(buf.as_ptr() as *const MIB_TCPTABLE_OWNER_PID) };
+    let count = table.dwNumEntries as usize;
+    let rows = unsafe { std::slice::from_raw_parts(table.table.as_ptr(), count) };
+
+    let mut candidates: Vec<u16> = rows
+        .iter()
+        .filter(|row| row.dwOwningPid == pid)
+        .filter(|row| {
+            // dwLocalAddr is in network byte order; 0x0100007f = 127.0.0.1, 0 = 0.0.0.0
+            row.dwLocalAddr == 0x0100007f || row.dwLocalAddr == 0
+        })
+        .filter_map(|row| {
+            // dwLocalPort is in network byte order
+            let port = u16::from_be(row.dwLocalPort as u16);
+            if port > 0 { Some(port) } else { None }
+        })
+        .collect();
+
+    candidates.sort_unstable();
+    candidates.dedup();
+    candidates.into_iter().next()
+}
+
+#[cfg(not(any(unix, windows)))]
 fn find_chrome_debug_port_for_pid(_pid: u32) -> Option<u16> {
     None
 }
@@ -1484,8 +1573,8 @@ async fn launch_chrome(configured_path: Option<&str>) -> Result<String> {
 
     tracing::info!("Launching Chrome (random debug port)...");
 
-    std::process::Command::new(&chrome)
-        .arg("--remote-debugging-port=0")
+    let mut cmd = std::process::Command::new(&chrome);
+    cmd.arg("--remote-debugging-port=0")
         .arg(format!("--user-data-dir={}", user_data_dir.display()))
         .arg("--no-first-run")
         .arg("--no-default-browser-check")
@@ -1493,8 +1582,17 @@ async fn launch_chrome(configured_path: Option<&str>) -> Result<String> {
         .arg("--disable-renderer-backgrounding")
         .arg("--disable-hang-monitor")
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
+        .stderr(std::process::Stdio::null());
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS: Chrome gets its own
+        // console group so CTRL+C from the daemon terminal doesn't propagate.
+        cmd.creation_flags(0x00000200 | 0x00000008);
+    }
+
+    cmd.spawn()
         .map_err(|e| anyhow::anyhow!("failed to launch Chrome: {e}"))?;
 
     // Chrome writes DevToolsActivePort once the debug server is ready.

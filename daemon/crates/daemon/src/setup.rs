@@ -593,7 +593,18 @@ fn service_installed() -> bool {
         unit.exists()
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(windows)]
+    {
+        std::process::Command::new("schtasks")
+            .args(["/Query", "/TN", "Daemon8"])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     false
 }
 

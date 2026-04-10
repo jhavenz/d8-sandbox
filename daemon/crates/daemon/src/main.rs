@@ -384,6 +384,13 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
             }
         });
     }
+    #[cfg(windows)]
+    if cfg.ingestion.unix.enabled {
+        tracing::warn!(
+            "unix socket ingestion is not supported on Windows; \
+             set ingestion.unix.enabled = false to silence this warning"
+        );
+    }
 
     let (sub_tx, _sub_rx) = tokio::sync::watch::channel::<Option<daemon8_types::Filter>>(None);
     let sub_tx = Arc::new(sub_tx);
@@ -566,10 +573,20 @@ fn cmd_logs(config_path: Option<String>, follow: bool) -> Result<()> {
                 }
                 #[cfg(windows)]
                 {
-                    println!(
-                        "Follow with PowerShell: Get-Content \"{}\" -Tail 100 -Wait",
-                        path.display()
-                    );
+                    let path_str = path.display().to_string();
+                    let status = std::process::Command::new("powershell")
+                        .args([
+                            "-NoProfile",
+                            "-NonInteractive",
+                            "-Command",
+                            &format!(
+                                "Get-Content -LiteralPath '{}' -Tail 100 -Wait",
+                                path_str.replace('\'', "''")
+                            ),
+                        ])
+                        .status()
+                        .context("failed to run PowerShell Get-Content")?;
+                    std::process::exit(status.code().unwrap_or(1));
                 }
             }
         }
