@@ -84,7 +84,10 @@ impl std::fmt::Debug for BrowserAction {
                 .field("selector", selector)
                 .finish_non_exhaustive(),
             Self::SetViewport {
-                tab_id, width, height, ..
+                tab_id,
+                width,
+                height,
+                ..
             } => f
                 .debug_struct("SetViewport")
                 .field("tab_id", tab_id)
@@ -119,7 +122,10 @@ impl std::fmt::Debug for BrowserAction {
                 .field("tab_id", tab_id)
                 .finish_non_exhaustive(),
             Self::StorageSet {
-                tab_id, store_type, key, ..
+                tab_id,
+                store_type,
+                key,
+                ..
             } => f
                 .debug_struct("StorageSet")
                 .field("tab_id", tab_id)
@@ -1180,7 +1186,12 @@ async fn execute_action(
             let _ = reply.send(result);
         }
 
-        BrowserAction::ElementAtPoint { tab_id, x, y, reply } => {
+        BrowserAction::ElementAtPoint {
+            tab_id,
+            x,
+            y,
+            reply,
+        } => {
             let result = match resolve_session(sessions, tab_id.as_deref()) {
                 Ok(sid) => actions::element_at_point(client, sid, x, y).await,
                 Err(e) => Err(e),
@@ -1437,12 +1448,16 @@ fn find_chrome_debug_port_for_pid(pid: u32) -> Option<u16> {
 fn find_chrome_debug_port_for_pid(pid: u32) -> Option<u16> {
     use windows_sys::Win32::Foundation::NO_ERROR;
     use windows_sys::Win32::NetworkManagement::IpHelper::{
-        GetExtendedTcpTable, MIB_TCPTABLE_OWNER_PID, TCP_TABLE_OWNER_PID_LISTENER,
+        GetExtendedTcpTable, MIB_TCPROW_OWNER_PID, MIB_TCPTABLE_OWNER_PID,
+        TCP_TABLE_OWNER_PID_LISTENER,
     };
     use windows_sys::Win32::Networking::WinSock::AF_INET;
 
+    // Use Vec<u32> so the buffer has 4-byte alignment, matching the DWORD
+    // fields in MIB_TCPTABLE_OWNER_PID. A Vec<u8> would be technically UB
+    // when cast to a struct pointer on a strict-aliasing-aware compiler.
     let mut size: u32 = 8192;
-    let mut buf = vec![0u8; size as usize];
+    let mut buf = vec![0u32; (size as usize + 3) / 4];
 
     loop {
         let ret = unsafe {
@@ -1458,15 +1473,20 @@ fn find_chrome_debug_port_for_pid(pid: u32) -> Option<u16> {
         if ret == NO_ERROR {
             break;
         }
-        if (size as usize) <= buf.len() {
+        // size is set to the required byte count by the API on buffer-too-small.
+        // If size hasn't grown past our current capacity (in bytes), something
+        // unexpected happened -- bail rather than loop forever.
+        if (size as usize) <= buf.len() * 4 {
             return None;
         }
-        buf.resize(size as usize, 0);
+        buf.resize((size as usize + 3) / 4, 0);
     }
 
     let table = unsafe { &*(buf.as_ptr() as *const MIB_TCPTABLE_OWNER_PID) };
     let count = table.dwNumEntries as usize;
-    let rows = unsafe { std::slice::from_raw_parts(table.table.as_ptr(), count) };
+    let rows = unsafe {
+        std::slice::from_raw_parts(table.table.as_ptr() as *const MIB_TCPROW_OWNER_PID, count)
+    };
 
     let mut candidates: Vec<u16> = rows
         .iter()
