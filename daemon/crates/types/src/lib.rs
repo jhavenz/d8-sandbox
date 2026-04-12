@@ -195,6 +195,62 @@ pub struct SourceLocation {
     pub function: Option<String>,
 }
 
+// ---------------------------------------------------------------------------
+// Capability gate types -- additive, never modify existing shapes above.
+// ---------------------------------------------------------------------------
+
+/// Which feature set this daemon instance can access.
+/// Computed once at startup from CapabilityGate and shared via Arc<Capability>.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CapabilityTier {
+    Free,
+    Pro,
+}
+
+/// Records why one specific gate check voted Free rather than Pro.
+/// `check` is a well-known compile-time label; `reason` is runtime detail.
+#[derive(Debug, Clone, Serialize)]
+pub struct GateFailure {
+    /// Which check failed: "binary_channel" | "config" | "entitlement" | "token_scope".
+    pub check: &'static str,
+    /// Human-readable explanation of why the check did not pass.
+    pub reason: String,
+}
+
+/// The resolved capability set for this daemon instance.
+/// Shared across the daemon lifetime via `Arc<Capability>`.
+/// Aggregation is pessimistic: any failing check lands tier at Free.
+#[derive(Debug, Clone, Serialize)]
+pub struct Capability {
+    pub tier: CapabilityTier,
+    /// Non-empty when `tier == Free`; explains which checks failed and why.
+    /// Downstream code (WARDEN spawn gates, FORGE tool registration) reads
+    /// this to emit useful `ProRequired` errors without re-running checks.
+    pub reasons: Vec<GateFailure>,
+}
+
+impl Capability {
+    pub fn is_pro(&self) -> bool {
+        self.tier == CapabilityTier::Pro
+    }
+}
+
+/// Returned by Pro-gated operations when `Capability::tier == Free`.
+/// `code` and `source` are compile-time constants; `message` and `feature`
+/// are populated by the caller with runtime context.
+///
+/// Valid `source` values: "chrome" | "adb" | "mcp_tool"
+/// Valid `code` values:   "pro_required"
+#[derive(Debug, Clone, Serialize)]
+pub struct ProRequired {
+    pub code: &'static str,
+    pub message: String,
+    pub feature: String,
+    /// Identifies which subsystem requires Pro: "chrome" | "adb" | "mcp_tool".
+    pub source: &'static str,
+}
+
 /// Monotonic sequence number. "I've seen everything up to this ID."
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,

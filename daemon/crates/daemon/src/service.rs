@@ -436,7 +436,14 @@ fn install_schtasks(binary: &str, chrome_endpoint: Option<&str>) -> Result<()> {
         .output();
 
     let create = std::process::Command::new("schtasks")
-        .args(["/Create", "/TN", "Daemon8", "/XML", &tmp.display().to_string(), "/F"])
+        .args([
+            "/Create",
+            "/TN",
+            "Daemon8",
+            "/XML",
+            &tmp.display().to_string(),
+            "/F",
+        ])
         .output()
         .context("failed to run schtasks /Create")?;
 

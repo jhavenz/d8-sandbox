@@ -315,6 +315,19 @@ pub fn parse_retention(s: &str) -> anyhow::Result<Duration> {
     }
 }
 
+/// Returns the platform `ProjectDirs` instance for daemon8, keyed on build profile.
+///
+/// Debug builds use the `daemon8-dev` app slug to isolate test/dev data from the
+/// production daemon's store. Release builds use the stable `daemon8` slug.
+fn project_dirs() -> Option<directories::ProjectDirs> {
+    let app = if cfg!(debug_assertions) {
+        "daemon8-dev"
+    } else {
+        "daemon8"
+    };
+    directories::ProjectDirs::from("dev", "daemon8", app)
+}
+
 /// Resolve the database file path. If the config value is empty, fall back
 /// to the platform-standard data directory (e.g. ~/Library/Application Support
 /// on macOS, ~/.local/share on Linux).
@@ -323,7 +336,7 @@ pub fn resolve_db_path(config_path: &str) -> PathBuf {
         return PathBuf::from(config_path);
     }
 
-    directories::ProjectDirs::from("dev", "daemon8", "daemon8")
+    project_dirs()
         .map(|d| d.data_dir().join("observations.db"))
         .unwrap_or_else(|| PathBuf::from("observations.db"))
 }
@@ -335,14 +348,13 @@ pub fn resolve_log_dir(config_path: &str) -> PathBuf {
         return PathBuf::from(config_path);
     }
 
-    directories::ProjectDirs::from("dev", "daemon8", "daemon8")
+    project_dirs()
         .map(|d| d.data_dir().join("logs"))
         .unwrap_or_else(|| PathBuf::from("logs"))
 }
 
-#[cfg_attr(debug_assertions, allow(dead_code))]
 pub fn config_dir() -> PathBuf {
-    directories::ProjectDirs::from("dev", "daemon8", "daemon8")
+    project_dirs()
         .map(|d| d.config_dir().to_path_buf())
         .unwrap_or_else(|| PathBuf::from("."))
 }
@@ -388,6 +400,23 @@ mod tests {
     fn resolve_db_path_default() {
         let p = resolve_db_path("");
         assert!(p.to_string_lossy().contains("observations.db"));
+    }
+
+    #[test]
+    fn resolve_db_path_default_uses_profile_tagged_slug() {
+        let p = resolve_db_path("");
+        let s = p.to_string_lossy();
+        #[cfg(debug_assertions)]
+        assert!(
+            s.contains("daemon8-dev"),
+            "debug build should use daemon8-dev slug, got {s}"
+        );
+        #[cfg(not(debug_assertions))]
+        assert!(
+            s.contains("daemon8") && !s.contains("daemon8-dev"),
+            "release build should use daemon8 slug (no -dev suffix), got {s}"
+        );
+        assert!(s.contains("observations.db"));
     }
 
     #[test]

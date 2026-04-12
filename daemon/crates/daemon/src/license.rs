@@ -60,59 +60,6 @@ struct LicensePayload {
     server_time: Option<String>,
 }
 
-#[cfg(feature = "dev")]
-pub fn quick_check() -> Result<()> {
-    Ok(())
-}
-
-#[cfg(not(feature = "dev"))]
-pub fn quick_check() -> Result<()> {
-    let config_dir = crate::config::config_dir();
-    let cache_path = config_dir.join("token.cache");
-
-    if !cache_path.exists() {
-        // Distinguish "key configured but not activated" from "no key at all"
-        // so the error message tells the user exactly what to do.
-        let config_path = config_dir.join("config.toml");
-        let has_key = config_path.exists()
-            && std::fs::read_to_string(&config_path)
-                .ok()
-                .and_then(|c| c.parse::<toml::Table>().ok())
-                .and_then(|t| {
-                    t.get("licensing")?
-                        .as_table()?
-                        .get("key")?
-                        .as_str()
-                        .map(|k| !k.is_empty())
-                })
-                .unwrap_or(false);
-
-        if has_key {
-            anyhow::bail!(
-                "License key found but not yet activated. \
-                 Run 'daemon8 license activate'."
-            );
-        }
-        anyhow::bail!(
-            "No license found. Run 'daemon8 setup' to activate.\n\
-             Purchase at https://daemon8.ai"
-        );
-    }
-
-    let token = std::fs::read_to_string(&cache_path).context("reading license cache")?;
-    let key = license_public_key();
-    let payload = verify_and_decode(&token, &key)
-        .context("License verification failed. Run 'daemon8 license activate' to re-validate.")?;
-
-    check_machine(&payload).context(
-        "License is bound to a different machine. Run 'daemon8 license activate' to rebind.",
-    )?;
-
-    check_valid_until(&payload, false)?;
-
-    Ok(())
-}
-
 pub struct LicenseGuard {
     state_tx: Arc<watch::Sender<LicenseInfo>>,
     config_dir: PathBuf,
@@ -165,7 +112,24 @@ impl LicenseGuard {
 #[cfg(not(feature = "dev"))]
 impl LicenseGuard {
     pub async fn initialize(config_dir: &Path) -> Result<Self> {
-        let key = obtain_license_key(config_dir)?;
+        // Free-boot: no license key configured → initialize with an expired
+        // state and return Ok. CapabilityGate already determined the tier at
+        // startup; this guard defaults to expired so MCP and downstream
+        // watchers see a consistent Free signal without blocking boot.
+        // start_periodic_check() will attempt online validation every 8h
+        // and simply warn on failure — no panic, no cancel.
+        let key = match obtain_license_key(config_dir) {
+            Ok(k) => k,
+            Err(_) => {
+                let (tx, _rx) = watch::channel(LicenseInfo::expired("no license".into()));
+                return Ok(Self {
+                    state_tx: Arc::new(tx),
+                    config_dir: config_dir.to_path_buf(),
+                    key: String::new(),
+                    clock_skew_detected: Arc::new(AtomicBool::new(false)),
+                });
+            }
+        };
         let cache_path = config_dir.join("token.cache");
 
         let payload = match validate_online(&key).await {
@@ -213,6 +177,13 @@ impl LicenseGuard {
     }
 
     pub fn start_periodic_check(&self, tasks: &mut JoinSet<()>, cancel: CancellationToken) {
+        // Free-tier daemons (no license key configured) skip the periodic check
+        // entirely — no network call, no warn-level noise, no JoinSet entry.
+        if self.key.is_empty() {
+            tracing::debug!("no license key configured, skipping periodic license check");
+            return;
+        }
+
         let state_tx = self.state_tx.clone();
         let config_dir = self.config_dir.clone();
         let key = self.key.clone();
@@ -622,6 +593,80 @@ fn parse_iso_timestamp_secs(s: &str) -> i64 {
     let sec: i64 = time_parts.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
 
     epoch_days * 86400 + h * 3600 + min * 60 + sec
+}
+
+// ---------------------------------------------------------------------------
+// CapabilityGate probe — used by crate::gate to avoid re-implementing crypto.
+// gate.rs handles checks 1 (binary_channel) and 2 (config) itself; this
+// function covers checks 3 (entitlement) and 4 (token_scope) atomically,
+// since both require loading and verifying the same cached token.
+// ---------------------------------------------------------------------------
+
+// Suppress dead_code warnings until gate.rs is wired in Phase 1.
+#[allow(dead_code)]
+/// Outcome of the entitlement + token-scope license checks.
+/// `None` on a field means that check passed; `Some(reason)` means it failed.
+pub(crate) struct LicenseProbe {
+    /// Check 3 — entitlement: token.cache exists, signature is valid, machine matches.
+    pub entitlement: Option<String>,
+    /// Check 4 — token_scope: valid_until and subscription expiry are in the future.
+    pub token_scope: Option<String>,
+}
+
+/// Dev builds: both checks always pass — no license file needed.
+#[cfg(feature = "dev")]
+pub(crate) fn probe() -> LicenseProbe {
+    LicenseProbe {
+        entitlement: None,
+        token_scope: None,
+    }
+}
+
+/// Release builds: load, verify, and inspect the cached token. Non-crashing —
+/// failures are returned as descriptive strings, never panics or hard errors.
+#[cfg(not(feature = "dev"))]
+pub(crate) fn probe() -> LicenseProbe {
+    let config_dir = crate::config::config_dir();
+    let cache_path = config_dir.join("token.cache");
+
+    // No cache file → both checks fail immediately.
+    let token_str = match std::fs::read_to_string(&cache_path) {
+        Ok(t) => t,
+        Err(_) => {
+            return LicenseProbe {
+                entitlement: Some("no license cache found".into()),
+                token_scope: Some("cannot check scope: no cached token".into()),
+            };
+        }
+    };
+
+    // Signature verification covers both structure and authenticity.
+    // A tampered or malformed token fails entitlement; token_scope is untrusted.
+    let payload = match verify_and_decode(&token_str, &license_public_key()) {
+        Ok(p) => p,
+        Err(e) => {
+            return LicenseProbe {
+                entitlement: Some(format!("license verification failed: {e}")),
+                token_scope: Some("cannot check scope: invalid token".into()),
+            };
+        }
+    };
+
+    // Machine binding is part of entitlement — a valid token for the wrong
+    // machine means this instance has no entitlement to Pro features.
+    let entitlement = check_machine(&payload).err().map(|e| e.to_string());
+
+    // Token scope is independent: even a machine-bound token can expire.
+    // We probe without clock-skew strictness here; strict skew enforcement
+    // remains in LicenseGuard's periodic check.
+    let token_scope = check_valid_until(&payload, false)
+        .err()
+        .map(|e| e.to_string());
+
+    LicenseProbe {
+        entitlement,
+        token_scope,
+    }
 }
 
 mod hex {
@@ -1370,11 +1415,23 @@ mod integration_tests {
         let result = LicenseGuard::initialize(tmp.path()).await;
         cleanup_test_env();
 
-        assert!(result.is_err(), "should fail when no license key is set");
-        let err = format!("{}", result.unwrap_err());
+        // v2 behavior: no license key configured → Ok with expired LicenseInfo,
+        // not Err. The daemon boots freely; capability gate resolves the tier.
         assert!(
-            err.contains("No license key") || err.contains("DAEMON8_LICENSE_KEY"),
-            "error should guide user to set license key: {err}"
+            result.is_ok(),
+            "v2: LicenseGuard::initialize() must return Ok when no license key is configured (free-boot)"
+        );
+        let guard = result.unwrap();
+        let rx = guard.state_rx();
+        let info = rx.borrow();
+        assert!(
+            !info.valid,
+            "LicenseInfo.valid should be false when initialized with no key"
+        );
+        assert_eq!(
+            info.message.as_deref(),
+            Some("no license"),
+            "LicenseInfo.message should be 'no license' for the no-key path"
         );
     }
 }
