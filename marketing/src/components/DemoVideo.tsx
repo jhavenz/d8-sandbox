@@ -9,6 +9,7 @@ interface DemoVideoProps {
   aspectRatio?: string;
   width?: number;
   height?: number;
+  muted?: boolean;
 }
 
 function placeholderUrl(width: number, height: number, label: string) {
@@ -24,6 +25,7 @@ export function DemoVideo({
   aspectRatio = '16/9',
   width = 960,
   height = 540,
+  muted = true,
 }: DemoVideoProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const [shouldLoad, setShouldLoad] = useState(false);
@@ -92,7 +94,7 @@ export function DemoVideo({
           <video
             poster={poster}
             preload="none"
-            muted
+            muted={muted}
             playsInline
             controls
             controlsList="nodownload noplaybackrate"

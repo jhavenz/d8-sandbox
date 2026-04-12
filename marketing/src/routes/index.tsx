@@ -336,15 +336,16 @@ function Hero() {
       <ScrollReveal delay={0.2} className="da-hero__video-col">
         <div className="da-hero__video">
           <p className="da-video-hint">
-            <span className="da-video-hint__label">Recursive Power</span>
-            Watch an agent deploy Daemon8 to production, while using Daemon8
-            to observe its own progress.
+            <span className="da-video-hint__label">Two-Minute Intro</span>
+            A quick walkthrough of what Daemon8 is, what it does, and why
+            your agents need it.
           </p>
           <DemoVideo
-            title="Daemon8: The Self-Deploy Demo"
-            description="VIDEO: A meta-demonstration where an AI agent uses Daemon8's runtime observation capabilities to deploy the very same Daemon8 platform to production. The video shows the agent interpreting logs, fixing environment mismatches, and verifying the live site in real-time."
+            title="Daemon8: What It Is and Why It Matters"
+            description="VIDEO: An audio-narrated introduction to Daemon8 — what the daemon captures, how agents connect to it, and what becomes possible when every agent shares the same runtime view."
             src="/vids/daemon8-self-deploy"
             poster="/poster.svg"
+            muted={false}
           />
         </div>
       </ScrollReveal>
