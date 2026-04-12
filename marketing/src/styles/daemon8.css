@@ -1097,22 +1097,38 @@
 /* --- Pricing --- */
 
 .da-pricing {
-  display: flex;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+  max-width: 900px;
+  margin-inline: auto;
 }
 
 .da-price-card {
-  background: #0D1117;
-  border: 1px solid rgba(48, 54, 61, 0.6);
+  background: var(--da-bg);
+  border: 1px solid var(--da-border);
   border-radius: 4px;
   padding: 3rem;
-  max-width: 420px;
   width: 100%;
   text-align: center;
   position: relative;
+  box-sizing: border-box;
   box-shadow:
-    0 0 0 1px rgba(47, 129, 247, 0.05),
-    0 0 60px rgba(47, 129, 247, 0.04);
+    0 0 0 1px rgba(88, 166, 255, 0.05),
+    0 0 60px rgba(88, 166, 255, 0.04);
+}
+
+/* Free tier — no accent border treatment */
+.da-price-card--free {
+  border-color: var(--da-border);
+}
+
+/* Pro tier — subtle blue accent to signal the upgrade path */
+.da-price-card--pro {
+  border-color: rgba(88, 166, 255, 0.25);
+  box-shadow:
+    0 0 0 1px rgba(88, 166, 255, 0.1),
+    0 0 80px rgba(88, 166, 255, 0.06);
 }
 
 .da-price-card__name {
@@ -1122,19 +1138,6 @@
   letter-spacing: 0.15em;
   color: var(--da-blue);
   margin-bottom: 1.5rem;
-}
-
-.da-price-card__trial-badge {
-  display: inline-block;
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--da-green);
-  border: 1px solid rgba(63, 185, 80, 0.3);
-  border-radius: 4px;
-  padding: 0.25rem 0.75rem;
-  margin-bottom: 1.25rem;
 }
 
 .da-price-card__amount {
@@ -1201,6 +1204,17 @@
   flex-shrink: 0;
 }
 
+/* Locked feature row — shown on Free tier for Pro-only capabilities */
+.da-price-card__features li.da-feature--locked {
+  color: var(--da-muted);
+  opacity: 0.5;
+}
+
+.da-price-card__features li.da-feature--locked::before {
+  background: var(--da-muted);
+  opacity: 0.4;
+}
+
 .da-price-card__cta {
   display: block;
   width: 100%;
@@ -1225,6 +1239,18 @@
   opacity: 0.85;
 }
 
+/* Free tier CTA — ghost style; no filled button for no-account path */
+.da-price-card--free .da-price-card__cta {
+  background: transparent;
+  color: var(--da-text);
+  border: 1px solid var(--da-border);
+}
+
+.da-price-card--free .da-price-card__cta:hover {
+  border-color: rgba(88, 166, 255, 0.3);
+  opacity: 1;
+}
+
 .da-price-card__cta-wrap {
   display: flex;
   flex-direction: column;
@@ -1240,11 +1266,47 @@
   line-height: 1.5;
 }
 
+/* Platform availability badges */
+.da-platform-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--da-muted);
+  border: 1px solid rgba(139, 148, 158, 0.2);
+  border-radius: 3px;
+  padding: 0.1875rem 0.5rem;
+}
+
+/* Experimental badge — Windows in-progress treatment */
+.da-platform-badge--experimental {
+  color: var(--da-warn);
+  border-color: rgba(210, 153, 34, 0.25);
+}
+
+.da-platform-badge--experimental::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--da-warn);
+  opacity: 0.7;
+}
+
+@media (max-width: 768px) {
+  .da-pricing {
+    grid-template-columns: 1fr;
+    max-width: 480px;
+  }
+}
+
 @media (max-width: 640px) {
   .da-price-card {
     padding: 1.5rem;
-    margin-inline: 0;
-    max-width: 100%;
     box-sizing: border-box;
   }
 
@@ -1362,6 +1424,15 @@
   background: var(--da-blue);
   opacity: 0.2;
   flex-shrink: 0;
+}
+
+/* --- Gradient Divider --- */
+
+.da-gradient-divider {
+  max-width: 1200px;
+  margin-inline: auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--basalt) 30%, var(--basalt) 70%, transparent);
 }
 
 /* --- Direction Indicators --- */
@@ -2236,6 +2307,21 @@
 }
 .efv-src-flash {
   pointer-events: none;
+}
+/* Pro source nodes: dimmed at rest — these sources require a Pro license.
+   The GSAP animation still runs through them at full opacity via particle
+   keyframes; this dim only affects the persistent glow + core dot state. */
+.efv-src-group--pro .efv-src-glow { opacity: 0.35; }
+.efv-src-group--pro .efv-src-core { opacity: 0.45; }
+.efv-src-group--pro .efv-label--src { opacity: 0.5; }
+
+/* PRO pill badge — rendered inside each pro source group as rect + text */
+.efv-pro-badge {
+  font-family: var(--font-mono);
+  font-size: 7px;
+  font-weight: 700;
+  fill: #0d1117;
+  letter-spacing: 0.06em;
 }
 
 /* Agent nodes */

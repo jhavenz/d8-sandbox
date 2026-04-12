@@ -6,10 +6,10 @@ const DCX = 450, DCY = 220;
 const DB_CX = 450, DB_CY = 382;
 
 const SOURCES = [
-  { id: 'myapp',   x: 85,  y: 90,  label: 'MY APP'  },
-  { id: 'chrome',  x: 85,  y: 190, label: 'CHROME'  },
-  { id: 'android', x: 85,  y: 290, label: 'ANDROID' },
-  { id: 'firetv',  x: 85,  y: 390, label: 'FIRE TV' },
+  { id: 'myapp',   x: 85,  y: 90,  label: 'MY APP',  pro: false },
+  { id: 'chrome',  x: 85,  y: 190, label: 'CHROME',  pro: true  },
+  { id: 'android', x: 85,  y: 290, label: 'ANDROID', pro: true  },
+  { id: 'firetv',  x: 85,  y: 390, label: 'FIRE TV', pro: true  },
 ] as const;
 
 const AGENTS = [
@@ -279,8 +279,10 @@ export function EventStreamVisualization() {
       </g>
 
       {/* ── Source nodes ── */}
+      {/* pro=true nodes (CHROME, ANDROID, FIRE TV) are dimmed at rest — they require Pro tier.
+          The PRO pill badge signals the gating without interrupting the animation flow. */}
       {SOURCES.map(s => (
-        <g key={s.id}>
+        <g key={s.id} className={s.pro ? 'efv-src-group efv-src-group--pro' : 'efv-src-group'}>
           <circle cx={s.x} cy={s.y} r={20} className="efv-src-glow" />
           <circle cx={s.x} cy={s.y} r={6}  className="efv-src-core" />
           <circle
@@ -291,6 +293,19 @@ export function EventStreamVisualization() {
           <text x={s.x} y={s.y + 26} textAnchor="middle" className="efv-label efv-label--src">
             {s.label}
           </text>
+          {s.pro && (
+            <>
+              <rect
+                x={s.x - 13} y={s.y + 31}
+                width={26} height={12}
+                rx={3}
+                fill={BLUE} opacity={0.9}
+              />
+              <text x={s.x} y={s.y + 40} textAnchor="middle" className="efv-pro-badge">
+                PRO
+              </text>
+            </>
+          )}
         </g>
       ))}
 
