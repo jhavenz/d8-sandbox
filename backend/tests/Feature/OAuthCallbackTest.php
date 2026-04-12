@@ -38,9 +38,9 @@ class OAuthCallbackTest extends TestCase
         Socialite::shouldReceive('driver')->andReturn($driver);
     }
 
-    // ---- New user branch: creates user, provider, trial license atomically ----
+    // ---- New user branch: creates user and provider atomically; no license (v2 Free model) ----
 
-    public function test_new_user_callback_creates_user_provider_and_trial_atomically(): void
+    public function test_new_user_callback_creates_user_and_provider_atomically(): void
     {
         $this->fakeSocialUser('new-user@example.com', 'google-abc-123');
 
@@ -58,7 +58,8 @@ class OAuthCallbackTest extends TestCase
             'user_id' => $user->id,
         ]);
 
-        $this->assertDatabaseHas('licenses', [
+        // v2: no trial license is created on signup; Free users have no license record.
+        $this->assertDatabaseMissing('licenses', [
             'user_id' => $user->id,
         ]);
 
@@ -68,7 +69,7 @@ class OAuthCallbackTest extends TestCase
 
     // ---- Existing user, new provider branch ----
 
-    public function test_existing_user_with_new_provider_links_without_trial_dup(): void
+    public function test_existing_user_with_new_provider_links_without_creating_duplicate_license(): void
     {
         $user = User::create([
             'email' => 'linker@example.com',
@@ -77,7 +78,7 @@ class OAuthCallbackTest extends TestCase
             'email_verified_at' => now(),
         ]);
 
-        // They already have a Google provider + trial from a prior signup
+        // They already have a Google provider + an existing Pro license
         UserProvider::create([
             'user_id' => $user->id,
             'provider' => 'google',
@@ -87,7 +88,7 @@ class OAuthCallbackTest extends TestCase
             'id' => 'k_existingtrialforlinkeruser',
             'user_id' => $user->id,
             'email' => $user->email,
-            'expires_at' => now()->addDays(7),
+            'expires_at' => now()->addDays(365),
         ]);
 
         // Now they sign in with GitHub (new provider, same email)
@@ -165,16 +166,16 @@ class OAuthCallbackTest extends TestCase
         );
     }
 
-    // ---- Transaction rollback: if trial creation fails, nothing persists ----
+    // ---- Transaction rollback: if provider-row creation fails, no orphan user persists ----
 
-    public function test_rollback_on_trial_failure_leaves_no_orphan_user(): void
+    public function test_rollback_on_provider_failure_leaves_no_orphan_user(): void
     {
         $this->fakeSocialUser('rollback@example.com', 'google-rollback');
 
-        // Sabotage the licenses table so trial creation throws.
-        // Drop the table mid-test; the DB::transaction around the new-user
-        // branch must roll back the user row and the user_providers row.
-        DB::statement('DROP TABLE licenses');
+        // Sabotage the user_providers table so UserProvider::createOrFirst throws.
+        // The DB::transaction around the new-user branch must roll back the
+        // user row so we don't create a half-linked account.
+        DB::statement('DROP TABLE user_providers');
 
         try {
             $this->get('/api/auth/callback/google');
@@ -182,9 +183,8 @@ class OAuthCallbackTest extends TestCase
             // Expected -- the transaction bubbles up the SQL error
         }
 
-        // User and provider rows must NOT exist (transaction rolled back)
+        // User row must NOT exist (transaction rolled back)
         $this->assertSame(0, User::where('email', 'rollback@example.com')->count());
-        $this->assertSame(0, UserProvider::where('provider_id', 'google-rollback')->count());
     }
 
     // ---- Race recovery: pre-existing user row with target email ----
@@ -247,9 +247,9 @@ class OAuthCallbackTest extends TestCase
         $response = $this->get('/api/auth/callback/google');
         $response->assertRedirect(config('daemon8.site_url').'/dashboard');
 
-        // Still only one user, one provider, one trial
+        // Still only one user, one provider; no license (v2 Free model — signup never creates one)
         $this->assertSame(1, User::count());
         $this->assertSame(1, UserProvider::count());
-        $this->assertSame(1, License::count());
+        $this->assertSame(0, License::count());
     }
 }

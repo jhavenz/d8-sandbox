@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\UserProvider;
-use App\Services\LicenseService;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -87,7 +86,6 @@ class AuthController extends Controller
     public function callback(
         Request $request,
         string $provider,
-        LicenseService $licenseService,
     ): RedirectResponse {
         $socialUser = Socialite::driver($provider)->stateless()->user();
 
@@ -99,7 +97,7 @@ class AuthController extends Controller
         // transaction so listener I/O doesn't hold row locks.
         $wasCreated = false;
 
-        $user = DB::transaction(function () use ($provider, $socialUser, $licenseService, &$wasCreated) {
+        $user = DB::transaction(function () use ($provider, $socialUser, &$wasCreated) {
             $existing = UserProvider::where('provider', $provider)
                 ->where('provider_id', $socialUser->getId())
                 ->lockForUpdate()
@@ -169,9 +167,8 @@ class AuthController extends Controller
                 ['user_id' => $user->id],
             );
 
-            if ($wasCreated) {
-                $licenseService->createTrialLicense($user);
-            }
+            // v2: no trial license is created on signup. Free users have no license
+            // record; a license row is only created on first Pro purchase.
 
             return $user;
         });
