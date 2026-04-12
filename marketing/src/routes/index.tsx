@@ -54,8 +54,8 @@ function Daemon8Page() {
    Horizontal infinity symbol (lemniscate of Bernoulli) as a looping energy
    path. Particles flow continuously around the figure-8.
 
-   Left lobe  = Observe (blue  #2f81f7) -- runtime data flowing in
-   Right lobe = Respond (green #3fb950) -- commands flowing out
+   Left lobe  = Observe (blue  #58A6FF) -- runtime data flowing in
+   Right lobe = Respond (green #7EE787) -- commands flowing out
    Crossing point = Daemon8, the meeting place, marked by a pulsing node.
 
    The shape is the "OBSERVE ∞ RESPOND" tagline made kinetic.
@@ -95,14 +95,23 @@ function HeroStream() {
       };
     }
 
+    // Read brand tokens from the CSS custom property system so the canvas
+    // always matches the theme without hardcoding color values here.
+    function hexToRgb(hex: string): [number, number, number] {
+      const h = hex.replace('#', '');
+      return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)];
+    }
+    const cs = getComputedStyle(document.documentElement);
+    const [blueR, blueG, blueB] = hexToRgb(cs.getPropertyValue('--da-blue').trim()  || '#58A6FF');
+    const [greenR, greenG, greenB] = hexToRgb(cs.getPropertyValue('--da-green').trim() || '#7EE787');
+
     // Interpolate blue (left/Observe) -> green (right/Respond) by x position.
-    // Blue: rgb(47, 129, 247)   Green: rgb(63, 185, 80)
     function lobeColor(px: number, opacity: number): string {
       const norm = Math.max(-1, Math.min(1, (px - cx) / a));
       const blend = (norm + 1) / 2;
-      const r = Math.round(47 + (63 - 47) * blend);
-      const g = Math.round(129 + (185 - 129) * blend);
-      const b = Math.round(247 + (80 - 247) * blend);
+      const r = Math.round(blueR + (greenR - blueR) * blend);
+      const g = Math.round(blueG + (greenG - blueG) * blend);
+      const b = Math.round(blueB + (greenB - blueB) * blend);
       return `rgba(${r},${g},${b},${opacity})`;
     }
 
@@ -184,9 +193,9 @@ function HeroStream() {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = '600 11px Inconsolata, monospace';
-      ctx.fillStyle = 'rgba(47, 129, 247, 0.75)';
+      ctx.fillStyle = `rgba(${blueR}, ${blueG}, ${blueB}, 0.75)`;
       ctx.fillText('OBSERVE', cx - a * 0.52, cy);
-      ctx.fillStyle = 'rgba(63, 185, 80, 0.75)';
+      ctx.fillStyle = `rgba(${greenR}, ${greenG}, ${greenB}, 0.75)`;
       ctx.fillText('RESPOND', cx + a * 0.52, cy);
 
       // Center crossing node -- Daemon8, where the loops meet
