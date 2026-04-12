@@ -1,18 +1,20 @@
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::Mutex as StdMutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 use base64::Engine;
 use ed25519_dalek::{PUBLIC_KEY_LENGTH, SIGNATURE_LENGTH, Signature, VerifyingKey};
+use rusqlite::Connection;
 use sha2::{Digest, Sha256};
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
-use daemon8_types::LicenseInfo;
+use daemon8_types::{LicenseInfo, LicenseStatus, LicenseStatusNotifier};
 
 const CLOCK_SKEW_THRESHOLD_SECS: i64 = 300; // 5 minutes
 const EXPECTED_KEY_V: u32 = 1;
@@ -58,13 +60,240 @@ struct LicensePayload {
     machine: String,
     valid_until: Option<String>,
     server_time: Option<String>,
+    // Q1A-1: subscription status and remaining days from backend Wave B.
+    // Both are optional -- older tokens and offline-fallback tokens may omit them.
+    #[serde(default)]
+    status: Option<String>,
+    #[serde(default)]
+    days_remaining: Option<i64>,
 }
+
+// ---------------------------------------------------------------------------
+// Status helpers -- Q1A-1
+// ---------------------------------------------------------------------------
+
+/// Parse a raw status string from the verify endpoint into [`LicenseStatus`].
+/// Unknown or missing values default to `Active` so the daemon never degrades
+/// on tokens from an older server version that pre-dates Wave B.
+fn parse_license_status(raw: Option<&str>) -> LicenseStatus {
+    match raw {
+        Some("active") => LicenseStatus::Active,
+        Some("expiring") => LicenseStatus::Expiring,
+        Some("expired") => LicenseStatus::Expired,
+        Some("past_due") => LicenseStatus::PastDue,
+        _ => LicenseStatus::Active,
+    }
+}
+
+fn license_status_to_str(status: LicenseStatus) -> &'static str {
+    match status {
+        LicenseStatus::Active => "active",
+        LicenseStatus::Expiring => "expiring",
+        LicenseStatus::Expired => "expired",
+        LicenseStatus::PastDue => "past_due",
+    }
+}
+
+// ---------------------------------------------------------------------------
+// License state DB -- Q1A-3
+// ---------------------------------------------------------------------------
+
+/// Single-row SQLite database for persisting license verification state across
+/// daemon restarts.
+///
+/// Tracks the last-known subscription status, the `valid_until` window from the
+/// most recent successful check, and timing metadata used by the Q1A-2 tool-call
+/// injection gate (Batch 4: `last_llm_notified`).
+///
+/// The singleton row (id = 1) is created on open. All writes go through
+/// [`persist_check_result`][LicenseStateDb::persist_check_result], which updates
+/// `last_status_change` only when the status actually changes -- preserving
+/// the exact moment of each tier transition.
+struct LicenseStateDb {
+    conn: StdMutex<Connection>,
+}
+
+/// Schema DDL shared between the on-disk and in-memory open paths.
+/// Contains the full column set including Q1A-7 `past_due_since`.
+const STATE_SCHEMA: &str = "
+    CREATE TABLE IF NOT EXISTS state (
+        id                 INTEGER PRIMARY KEY CHECK (id = 1),
+        cached_status      TEXT    NOT NULL DEFAULT 'active',
+        cached_valid_until TEXT,
+        last_status_change INTEGER,
+        last_llm_notified  INTEGER,
+        past_due_since     INTEGER
+    );
+    INSERT OR IGNORE INTO state (id, cached_status) VALUES (1, 'active');
+";
+
+impl LicenseStateDb {
+    fn open(config_dir: &Path) -> Result<Self> {
+        std::fs::create_dir_all(config_dir)
+            .with_context(|| format!("creating config dir {}", config_dir.display()))?;
+        let path = config_dir.join("license_state.db");
+        let conn = Connection::open(&path)
+            .with_context(|| format!("opening license state DB at {}", path.display()))?;
+        conn.execute_batch(&format!("PRAGMA journal_mode = WAL;{STATE_SCHEMA}"))?;
+        // Forward-migration: add past_due_since to existing DBs created before Q1A-7.
+        // The execute silently errors if the column already exists -- that is expected.
+        let _ = conn.execute("ALTER TABLE state ADD COLUMN past_due_since INTEGER", []);
+        Ok(Self {
+            conn: StdMutex::new(conn),
+        })
+    }
+
+    /// Open an in-memory DB. Used by dev builds and as a fallback when the
+    /// config directory is not writable.
+    fn open_in_memory() -> Result<Self> {
+        let conn = Connection::open_in_memory()?;
+        conn.execute_batch(STATE_SCHEMA)?;
+        Ok(Self {
+            conn: StdMutex::new(conn),
+        })
+    }
+
+    /// Persist a successful check result.
+    ///
+    /// - `last_status_change`: stamped only when the status actually changes,
+    ///   preserving the exact transition timestamp for Q1A-2 injection.
+    /// - `past_due_since` (Q1A-7): set to `now()` when status first transitions
+    ///   TO `PastDue`; cleared when it transitions AWAY from `PastDue`.
+    fn persist_check_result(
+        &self,
+        new_status: LicenseStatus,
+        valid_until: Option<&str>,
+    ) -> Result<()> {
+        let status_str = license_status_to_str(new_status);
+        let guard = self
+            .conn
+            .lock()
+            .map_err(|_| anyhow::anyhow!("license state DB lock poisoned"))?;
+
+        let prev_status: String = guard
+            .query_row("SELECT cached_status FROM state WHERE id = 1", [], |r| {
+                r.get(0)
+            })
+            .unwrap_or_else(|_| "active".to_string());
+
+        if prev_status != status_str {
+            let now_secs = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs() as i64;
+
+            // Compute past_due_since:
+            //   → transitioning TO past_due: stamp now (COALESCE keeps existing
+            //     timestamp if already set -- past_due_since is sticky, meaning
+            //     "when did PastDue first start?" never "when did this check see it?")
+            //   → transitioning AWAY from past_due: clear
+            //   → neither: leave as-is (handled via separate SET below)
+            let (pds_col, pds_val): (&str, Option<i64>) = if new_status == LicenseStatus::PastDue {
+                (
+                    "past_due_since = COALESCE(past_due_since, ?4),",
+                    Some(now_secs),
+                )
+            } else if prev_status == "past_due" {
+                ("past_due_since = NULL,", None)
+            } else {
+                ("", None) // unused placeholder; see query below
+            };
+
+            if new_status == LicenseStatus::PastDue || prev_status == "past_due" {
+                guard.execute(
+                    &format!(
+                        "UPDATE state
+                         SET cached_status = ?1, cached_valid_until = ?2,
+                             last_status_change = ?3, {pds_col}
+                             last_llm_notified = last_llm_notified
+                         WHERE id = 1"
+                    ),
+                    rusqlite::params![status_str, valid_until, now_secs, pds_val],
+                )?;
+            } else {
+                guard.execute(
+                    "UPDATE state
+                     SET cached_status = ?1, cached_valid_until = ?2, last_status_change = ?3
+                     WHERE id = 1",
+                    rusqlite::params![status_str, valid_until, now_secs],
+                )?;
+            }
+        } else {
+            guard.execute(
+                "UPDATE state
+                 SET cached_status = ?1, cached_valid_until = ?2
+                 WHERE id = 1",
+                rusqlite::params![status_str, valid_until],
+            )?;
+        }
+
+        Ok(())
+    }
+
+    /// Returns the last cached status, defaulting to `Active` if unavailable.
+    fn cached_status(&self) -> LicenseStatus {
+        let Ok(guard) = self.conn.lock() else {
+            return LicenseStatus::Active;
+        };
+        guard
+            .query_row("SELECT cached_status FROM state WHERE id = 1", [], |r| {
+                r.get::<_, String>(0)
+            })
+            .map(|s| parse_license_status(Some(&s)))
+            .unwrap_or(LicenseStatus::Active)
+    }
+
+    /// Returns the cached `valid_until` string from the last successful check.
+    /// Used by Q1A-5 to drive the offline countdown for `Expiring` subscriptions.
+    fn cached_valid_until(&self) -> Option<String> {
+        let Ok(guard) = self.conn.lock() else {
+            return None;
+        };
+        guard
+            .query_row(
+                "SELECT cached_valid_until FROM state WHERE id = 1",
+                [],
+                |r| r.get::<_, Option<String>>(0),
+            )
+            .ok()
+            .flatten()
+    }
+
+    /// Returns the Unix timestamp (seconds) when `PastDue` was first detected.
+    /// `None` means the status has never been `PastDue` on this machine.
+    /// Used by Q1A-7 to enforce the 72h grace window.
+    fn past_due_since(&self) -> Option<i64> {
+        let Ok(guard) = self.conn.lock() else {
+            return None;
+        };
+        guard
+            .query_row("SELECT past_due_since FROM state WHERE id = 1", [], |r| {
+                r.get::<_, Option<i64>>(0)
+            })
+            .ok()
+            .flatten()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// LicenseGuard
+// ---------------------------------------------------------------------------
 
 pub struct LicenseGuard {
     state_tx: Arc<watch::Sender<LicenseInfo>>,
     config_dir: PathBuf,
     key: String,
     clock_skew_detected: Arc<AtomicBool>,
+    /// Persistent license state DB. Records status changes for Q1A-2 injection.
+    state_db: Arc<LicenseStateDb>,
+    /// Set to true by the periodic check when a grace window expires and the
+    /// daemon must restart to boot as Free tier (Q1A-4).  Checked by main after
+    /// the graceful shutdown completes; if true, main calls `std::process::exit(1)`
+    /// so launchd/systemd restarts the process and CapabilityGate re-evaluates.
+    restart_requested: Arc<AtomicBool>,
+    /// Wakes the periodic-check loop immediately for an out-of-band re-verification
+    /// (Q1A-6).  `notifier().request_reverify()` calls `notify_one()` here.
+    reverify_notify: Arc<Notify>,
 }
 
 impl std::fmt::Debug for LicenseGuard {
@@ -76,16 +305,116 @@ impl std::fmt::Debug for LicenseGuard {
     }
 }
 
+impl LicenseGuard {
+    /// Returns true if a grace-window expiry triggered a restart request.
+    /// Main checks this after task drain and calls `std::process::exit(1)` when true.
+    pub fn restart_requested(&self) -> bool {
+        self.restart_requested.load(Ordering::Relaxed)
+    }
+
+    /// Returns the Q1A-2/Q1A-6 notifier for this guard.
+    /// FORGE stores the returned `Arc` and calls it on each Pro-tool response.
+    // allow: wired by FORGE in Batch 4 Part B; defined here to expose the contract.
+    #[allow(dead_code)]
+    pub fn notifier(&self) -> Arc<dyn LicenseStatusNotifier> {
+        Arc::new(LicenseNotifierImpl {
+            state_db: self.state_db.clone(),
+            reverify_notify: self.reverify_notify.clone(),
+        })
+    }
+}
+
+// ---------------------------------------------------------------------------
+// LicenseNotifierImpl — daemon-side implementation of LicenseStatusNotifier.
+// ---------------------------------------------------------------------------
+
+/// Wraps `LicenseStateDb` to implement the `LicenseStatusNotifier` contract
+/// defined in `crates/types`.  Each call is synchronous and non-blocking;
+/// SQLite operations are guarded by the existing `StdMutex<Connection>`.
+// allow: constructed via LicenseGuard::notifier(), called by FORGE in Batch 4 Part B.
+#[allow(dead_code)]
+struct LicenseNotifierImpl {
+    state_db: Arc<LicenseStateDb>,
+    reverify_notify: Arc<Notify>,
+}
+
+impl LicenseStatusNotifier for LicenseNotifierImpl {
+    /// Checks whether a status transition has occurred since the last LLM
+    /// notification.  If so, builds and returns the injection message.
+    fn pending_notification(&self) -> Option<String> {
+        let Ok(guard) = self.state_db.conn.lock() else {
+            return None;
+        };
+        let row: Option<(String, Option<i64>, Option<i64>)> = guard
+            .query_row(
+                "SELECT cached_status, last_status_change, last_llm_notified
+                  FROM state WHERE id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .ok();
+
+        let (status_str, last_change, last_notified) = row?;
+        let last_change = last_change?; // no transition recorded → nothing to notify
+
+        // Notification is pending when the transition timestamp is newer than
+        // the last-notified stamp (or when the daemon has never notified yet).
+        let needs_notify = match last_notified {
+            None => true,
+            Some(ln) => last_change > ln,
+        };
+        if !needs_notify {
+            return None;
+        }
+
+        let status = parse_license_status(Some(&status_str));
+        // Pass None for days -- the state DB does not cache days_remaining.
+        // The message text omits the "(N days remaining)" suffix gracefully.
+        Some(daemon8_types::license_status_notification_text(
+            status, None,
+        ))
+    }
+
+    /// Stamps `last_llm_notified = now()` so the same transition is not
+    /// injected into subsequent tool responses.
+    fn mark_notified(&self) {
+        let Ok(guard) = self.state_db.conn.lock() else {
+            return;
+        };
+        let now_secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs() as i64;
+        let _ = guard.execute(
+            "UPDATE state SET last_llm_notified = ?1 WHERE id = 1",
+            rusqlite::params![now_secs],
+        );
+    }
+
+    /// Wakes the periodic-check loop so it validates immediately rather than
+    /// waiting for the next 8 h interval tick.
+    fn request_reverify(&self) {
+        self.reverify_notify.notify_one();
+    }
+}
+
 fn info_from_payload(payload: &LicensePayload) -> LicenseInfo {
-    let days = days_until_expiry(&iso_today(), &payload.expires);
+    let status = parse_license_status(payload.status.as_deref());
+    // Prefer server-supplied days_remaining over local date arithmetic.
+    // The server value accounts for subscription grace periods and billing
+    // cycles that local date math cannot compute.
+    let days = payload
+        .days_remaining
+        .unwrap_or_else(|| days_until_expiry(&iso_today(), &payload.expires));
     LicenseInfo {
-        valid: true,
+        valid: !matches!(status, LicenseStatus::Expired),
         days_remaining: Some(days),
         message: if days <= 7 {
             Some(format!("{days} days remaining"))
         } else {
             None
         },
+        status,
     }
 }
 
@@ -94,11 +423,19 @@ impl LicenseGuard {
     pub async fn initialize(_config_dir: &Path) -> Result<Self> {
         tracing::debug!("license check skipped (dev build)");
         let (tx, _rx) = watch::channel(LicenseInfo::valid());
+        // Dev builds use an in-memory state DB -- no file I/O, no side effects.
+        let state_db = Arc::new(
+            LicenseStateDb::open_in_memory()
+                .unwrap_or_else(|e| panic!("could not open in-memory license state DB: {e}")),
+        );
         Ok(Self {
             state_tx: Arc::new(tx),
             config_dir: _config_dir.to_path_buf(),
             key: String::new(),
             clock_skew_detected: Arc::new(AtomicBool::new(false)),
+            state_db,
+            restart_requested: Arc::new(AtomicBool::new(false)),
+            reverify_notify: Arc::new(Notify::new()),
         })
     }
 
@@ -112,6 +449,15 @@ impl LicenseGuard {
 #[cfg(not(feature = "dev"))]
 impl LicenseGuard {
     pub async fn initialize(config_dir: &Path) -> Result<Self> {
+        // Open the persistent state DB first so both boot paths can use it.
+        // Falls back to an in-memory DB if the config dir is not writable,
+        // keeping the daemon functional even in constrained environments.
+        let state_db = Arc::new(LicenseStateDb::open(config_dir).unwrap_or_else(|e| {
+            tracing::warn!("could not open license state DB, using in-memory fallback: {e}");
+            LicenseStateDb::open_in_memory()
+                .expect("in-memory license state DB must always succeed")
+        }));
+
         // Free-boot: no license key configured → initialize with an expired
         // state and return Ok. CapabilityGate already determined the tier at
         // startup; this guard defaults to expired so MCP and downstream
@@ -127,6 +473,9 @@ impl LicenseGuard {
                     config_dir: config_dir.to_path_buf(),
                     key: String::new(),
                     clock_skew_detected: Arc::new(AtomicBool::new(false)),
+                    state_db,
+                    restart_requested: Arc::new(AtomicBool::new(false)),
+                    reverify_notify: Arc::new(Notify::new()),
                 });
             }
         };
@@ -162,6 +511,8 @@ impl LicenseGuard {
         check_valid_until(&payload, clock_skew)?;
 
         let info = info_from_payload(&payload);
+        // Persist initial status so Q1A-2 injection has a baseline at startup.
+        let _ = state_db.persist_check_result(info.status, payload.valid_until.as_deref());
         let (tx, _rx) = watch::channel(info);
 
         Ok(Self {
@@ -169,6 +520,9 @@ impl LicenseGuard {
             config_dir: config_dir.to_path_buf(),
             key,
             clock_skew_detected: Arc::new(AtomicBool::new(clock_skew)),
+            state_db,
+            restart_requested: Arc::new(AtomicBool::new(false)),
+            reverify_notify: Arc::new(Notify::new()),
         })
     }
 
@@ -188,6 +542,9 @@ impl LicenseGuard {
         let config_dir = self.config_dir.clone();
         let key = self.key.clone();
         let clock_skew_flag = self.clock_skew_detected.clone();
+        let state_db = self.state_db.clone();
+        let restart_flag = self.restart_requested.clone();
+        let reverify_notify = self.reverify_notify.clone();
 
         tasks.spawn(async move {
             let cache_path = config_dir.join("token.cache");
@@ -195,16 +552,77 @@ impl LicenseGuard {
             interval.tick().await; // skip immediate first tick
 
             loop {
+                // Wait for the next scheduled interval tick OR an immediate
+                // re-verification request (Q1A-6: user just reactivated).
+                // The check body lives after the select so it is never duplicated.
                 tokio::select! {
-                    _ = interval.tick() => {
-                        match validate_online(&key).await {
+                    _ = interval.tick() => {}
+                    _ = reverify_notify.notified() => {
+                        // Reset so the next scheduled tick is a full interval
+                        // from now, avoiding a double-check moments later.
+                        interval.reset();
+                    }
+                    () = cancel.cancelled() => return,
+                }
+
+                // --- check body (runs on every interval tick and every reverify) ---
+                match validate_online(&key).await {
                             Ok(token) => {
                                 let _ = std::fs::write(&cache_path, &token);
                                 match verify_and_decode(&token, &license_public_key()) {
                                     Ok(payload) => {
                                         let skew = detect_clock_skew(&payload);
                                         clock_skew_flag.store(skew, Ordering::Relaxed);
-                                        state_tx.send_replace(info_from_payload(&payload));
+
+                                        let new_info = info_from_payload(&payload);
+                                        let old_status = state_tx.borrow().status;
+
+                                        // Log tier transitions for observability and persist
+                                        // the updated status + valid_until for Q1A-2 injection.
+                                        if old_status != new_info.status {
+                                            tracing::info!(
+                                                old = ?old_status,
+                                                new = ?new_info.status,
+                                                "license status changed"
+                                            );
+                                        }
+                                        let _ = state_db.persist_check_result(
+                                            new_info.status,
+                                            payload.valid_until.as_deref(),
+                                        );
+
+                                        // Q1A-7: enforce the 72h PastDue grace window on each
+                                        // successful server check. `past_due_since` was just
+                                        // stamped (or already existed) inside persist_check_result.
+                                        // On first entry it is set to now → 0 h elapsed, no action.
+                                        // On subsequent checks it accumulates; >72h triggers Free.
+                                        if new_info.status == LicenseStatus::PastDue {
+                                            if let Some(pds) = state_db.past_due_since() {
+                                                let elapsed = SystemTime::now()
+                                                    .duration_since(UNIX_EPOCH)
+                                                    .unwrap_or_default()
+                                                    .as_secs() as i64
+                                                    - pds;
+                                                if elapsed > 72 * 3600 {
+                                                    tracing::warn!(
+                                                        elapsed_hours = elapsed / 3600,
+                                                        "payment past due exceeded 72h grace window \
+                                                         -- daemon will restart to boot as Free tier"
+                                                    );
+                                                    restart_flag
+                                                        .store(true, Ordering::Relaxed);
+                                                    state_tx.send_replace(LicenseInfo::expired(
+                                                        "Subscription payment failed. \
+                                                         Renew at https://daemon8.ai"
+                                                            .into(),
+                                                    ));
+                                                    cancel.cancel();
+                                                    return;
+                                                }
+                                            }
+                                        }
+
+                                        state_tx.send_replace(new_info);
                                         tracing::debug!("license re-validated");
                                     }
                                     Err(e) => {
@@ -232,6 +650,62 @@ impl LicenseGuard {
                                     return;
                                 }
 
+                                // Q1A-5: offline countdown for Expiring subscriptions.
+                                // ONLY fires when cached status is Expiring (cancel_at_period_end).
+                                // Active monthly subs must NOT trigger on valid_until alone --
+                                // their valid_until window rolls forward on each billing cycle, so
+                                // checking status prevents false-positive Free downgrades.
+                                if state_db.cached_status() == LicenseStatus::Expiring {
+                                    if let Some(vu) = state_db.cached_valid_until() {
+                                        let valid_until_secs = parse_iso_timestamp_secs(&vu);
+                                        let now_secs = SystemTime::now()
+                                            .duration_since(UNIX_EPOCH)
+                                            .unwrap_or_default()
+                                            .as_secs() as i64;
+                                        if now_secs > valid_until_secs {
+                                            tracing::warn!(
+                                                valid_until = %vu,
+                                                "Expiring subscription window closed offline \
+                                                 -- daemon will restart to boot as Free tier"
+                                            );
+                                            restart_flag.store(true, Ordering::Relaxed);
+                                            state_tx.send_replace(LicenseInfo::expired(format!(
+                                                "Subscription ended ({vu}). \
+                                                 Renew at https://daemon8.ai"
+                                            )));
+                                            cancel.cancel();
+                                            return;
+                                        }
+                                    }
+                                }
+
+                                // Q1A-7: offline grace enforcement for PastDue subscriptions.
+                                // If >72h have elapsed since first PastDue detection, downgrade.
+                                if state_db.cached_status() == LicenseStatus::PastDue {
+                                    if let Some(pds) = state_db.past_due_since() {
+                                        let elapsed = SystemTime::now()
+                                            .duration_since(UNIX_EPOCH)
+                                            .unwrap_or_default()
+                                            .as_secs() as i64
+                                            - pds;
+                                        if elapsed > 72 * 3600 {
+                                            tracing::warn!(
+                                                elapsed_hours = elapsed / 3600,
+                                                "payment past due exceeded 72h grace window offline \
+                                                 -- daemon will restart to boot as Free tier"
+                                            );
+                                            restart_flag.store(true, Ordering::Relaxed);
+                                            state_tx.send_replace(LicenseInfo::expired(
+                                                "Subscription payment failed. \
+                                                 Renew at https://daemon8.ai"
+                                                    .into(),
+                                            ));
+                                            cancel.cancel();
+                                            return;
+                                        }
+                                    }
+                                }
+
                                 if let Ok(Some(payload)) = load_cached_token(&cache_path)
                                     && let Err(reason) = check_valid_until(&payload, false) {
                                         tracing::error!("cached token expired: {reason}");
@@ -241,10 +715,7 @@ impl LicenseGuard {
                                     }
                             }
                         }
-                    }
-                    () = cancel.cancelled() => return,
                 }
-            }
         });
     }
 }
@@ -765,6 +1236,8 @@ mod tests {
             machine: "wrong-machine-hash".into(),
             valid_until: None,
             server_time: None,
+            status: None,
+            days_remaining: None,
         };
         let result = check_machine(&payload);
         assert!(result.is_err());
@@ -788,6 +1261,8 @@ mod tests {
             machine: machine_id(),
             valid_until: Some("2099-12-31T23:59:59Z".into()),
             server_time: None,
+            status: None,
+            days_remaining: None,
         };
         assert!(check_valid_until(&payload, false).is_ok());
     }
@@ -802,6 +1277,8 @@ mod tests {
             machine: machine_id(),
             valid_until: Some("2020-01-01T00:00:00Z".into()),
             server_time: None,
+            status: None,
+            days_remaining: None,
         };
         assert!(check_valid_until(&payload, false).is_err());
     }
@@ -816,6 +1293,8 @@ mod tests {
             machine: machine_id(),
             valid_until: None,
             server_time: Some("2020-01-01T00:00:00Z".into()),
+            status: None,
+            days_remaining: None,
         };
         assert!(detect_clock_skew(&payload));
     }
@@ -830,12 +1309,15 @@ mod tests {
             machine: machine_id(),
             valid_until: None,
             server_time: Some(iso_now()),
+            status: None,
+            days_remaining: None,
         };
         assert!(!detect_clock_skew(&payload));
     }
 
     #[test]
     fn test_license_info_from_payload() {
+        // No server-supplied status or days_remaining — falls back to date math
         let payload = LicensePayload {
             key_v: super::EXPECTED_KEY_V,
             key: "k_test".into(),
@@ -844,11 +1326,103 @@ mod tests {
             machine: machine_id(),
             valid_until: None,
             server_time: None,
+            status: None,
+            days_remaining: None,
         };
         let info = info_from_payload(&payload);
         assert!(info.valid);
+        assert_eq!(info.status, LicenseStatus::Active); // defaults when absent
         assert!(info.days_remaining.unwrap() > 365);
         assert!(info.message.is_none()); // far-future expiry, no message
+    }
+
+    // ------------------------------------------------------------------
+    // Q1A-1: status parsing and info_from_payload behaviour
+    // ------------------------------------------------------------------
+
+    #[test]
+    fn test_parse_license_status_all_variants() {
+        assert_eq!(parse_license_status(Some("active")), LicenseStatus::Active);
+        assert_eq!(
+            parse_license_status(Some("expiring")),
+            LicenseStatus::Expiring
+        );
+        assert_eq!(
+            parse_license_status(Some("expired")),
+            LicenseStatus::Expired
+        );
+        assert_eq!(
+            parse_license_status(Some("past_due")),
+            LicenseStatus::PastDue
+        );
+        // Unknown or absent status defaults to Active -- never degrades on
+        // older tokens from a server version that pre-dates Wave B.
+        assert_eq!(parse_license_status(None), LicenseStatus::Active);
+        assert_eq!(
+            parse_license_status(Some("future_unknown_value")),
+            LicenseStatus::Active
+        );
+    }
+
+    #[test]
+    fn test_info_from_payload_uses_server_status_and_days() {
+        // When the server provides status + days_remaining, prefer them over
+        // local date arithmetic.
+        let payload = LicensePayload {
+            key_v: super::EXPECTED_KEY_V,
+            key: "k_test".into(),
+            email: "test@test.com".into(),
+            expires: "2099-12-31".into(),
+            machine: machine_id(),
+            valid_until: None,
+            server_time: None,
+            status: Some("expiring".into()),
+            days_remaining: Some(25),
+        };
+        let info = info_from_payload(&payload);
+        assert_eq!(info.status, LicenseStatus::Expiring);
+        assert_eq!(info.days_remaining, Some(25));
+        assert!(
+            info.valid,
+            "Expiring is still valid -- Pro continues until period end"
+        );
+    }
+
+    #[test]
+    fn test_info_from_payload_expired_is_invalid() {
+        let payload = LicensePayload {
+            key_v: super::EXPECTED_KEY_V,
+            key: "k_test".into(),
+            email: "test@test.com".into(),
+            expires: "2099-12-31".into(),
+            machine: machine_id(),
+            valid_until: None,
+            server_time: None,
+            status: Some("expired".into()),
+            days_remaining: Some(0),
+        };
+        let info = info_from_payload(&payload);
+        assert_eq!(info.status, LicenseStatus::Expired);
+        assert!(!info.valid, "Expired status must produce valid=false");
+    }
+
+    #[test]
+    fn test_info_from_payload_past_due_is_still_valid() {
+        // past_due has a 72h grace window -- daemon stays Pro during grace.
+        let payload = LicensePayload {
+            key_v: super::EXPECTED_KEY_V,
+            key: "k_test".into(),
+            email: "test@test.com".into(),
+            expires: "2099-12-31".into(),
+            machine: machine_id(),
+            valid_until: None,
+            server_time: None,
+            status: Some("past_due".into()),
+            days_remaining: Some(3),
+        };
+        let info = info_from_payload(&payload);
+        assert_eq!(info.status, LicenseStatus::PastDue);
+        assert!(info.valid, "PastDue is valid during the 72h grace window");
     }
 
     #[test]
@@ -885,6 +1459,9 @@ mod integration_tests {
         ValidToken {
             valid_until: String,
             expires: String,
+            /// Q1A-1: optional status field. When None the payload omits the
+            /// field, exercising the backward-compatible default-to-Active path.
+            status: Option<String>,
         },
         Status(u16),
         Timeout,
@@ -928,6 +1505,7 @@ mod integration_tests {
             MockResponse::ValidToken {
                 valid_until,
                 expires,
+                status,
             } => {
                 let machine = body
                     .get("machine")
@@ -935,7 +1513,8 @@ mod integration_tests {
                     .unwrap_or("unknown")
                     .to_string();
 
-                let payload = serde_json::json!({
+                // Build the payload, optionally including Q1A-1 status fields.
+                let mut payload = serde_json::json!({
                     "key_v": super::EXPECTED_KEY_V,
                     "key": "k_testkey123456789012345",
                     "email": "test@example.com",
@@ -944,6 +1523,10 @@ mod integration_tests {
                     "valid_until": valid_until,
                     "server_time": iso_now(),
                 });
+                if let Some(ref s) = status {
+                    payload["status"] = serde_json::Value::String(s.clone());
+                    payload["days_remaining"] = serde_json::json!(30);
+                }
 
                 let token = sign_token(&state.signing_key, &payload);
                 (StatusCode::OK, token)
@@ -1019,6 +1602,7 @@ mod integration_tests {
         let (url, state) = start_license_server(vec![MockResponse::ValidToken {
             valid_until: "2099-12-31T23:59:59Z".into(),
             expires: "2099-12-31".into(),
+            status: None,
         }])
         .await;
 
@@ -1138,6 +1722,7 @@ mod integration_tests {
         let (url, state) = start_license_server(vec![MockResponse::ValidToken {
             valid_until: "2099-12-31T23:59:59Z".into(),
             expires: "2099-12-31".into(),
+            status: None,
         }])
         .await;
 
@@ -1265,10 +1850,12 @@ mod integration_tests {
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
                 expires: "2099-12-31".into(),
+                status: None,
             },
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
                 expires: "2099-06-15".into(), // different expiry to detect update
+                status: None,
             },
         ])
         .await;
@@ -1311,6 +1898,7 @@ mod integration_tests {
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
                 expires: "2099-12-31".into(),
+                status: None,
             },
             MockResponse::Status(402), // periodic check returns 402
         ])
@@ -1351,6 +1939,7 @@ mod integration_tests {
         let (url, state) = start_license_server(vec![MockResponse::ValidToken {
             valid_until: "2099-12-31T23:59:59Z".into(),
             expires: "2099-12-31".into(),
+            status: None,
         }])
         .await;
 
@@ -1391,6 +1980,377 @@ mod integration_tests {
             info.message.as_deref().unwrap_or("").contains("lock skew"),
             "message should mention clock skew: {:?}",
             info.message
+        );
+
+        while tasks.join_next().await.is_some() {}
+    }
+
+    // ------------------------------------------------------------------
+    // Q1A-3: periodic check detects and persists status changes
+    // ------------------------------------------------------------------
+
+    #[tokio::test]
+    async fn t13_periodic_check_detects_status_change() {
+        // Queue two responses: init as active, periodic check as expiring.
+        // Verifies the watch channel reflects the status transition and the
+        // state DB records it with a non-null last_status_change.
+        let (url, state) = start_license_server(vec![
+            MockResponse::ValidToken {
+                valid_until: "2099-12-31T23:59:59Z".into(),
+                expires: "2099-12-31".into(),
+                status: Some("active".into()),
+            },
+            MockResponse::ValidToken {
+                valid_until: "2099-12-31T23:59:59Z".into(),
+                expires: "2099-12-31".into(),
+                status: Some("expiring".into()),
+            },
+        ])
+        .await;
+
+        setup_test_env(&url, &state.verifying_key);
+        let tmp = tempfile::tempdir().unwrap();
+
+        let guard = LicenseGuard::initialize(tmp.path())
+            .await
+            .expect("init should succeed");
+
+        let initial_info = guard.state_rx().borrow().clone();
+        assert_eq!(
+            initial_info.status,
+            LicenseStatus::Active,
+            "initial status must be Active"
+        );
+
+        let mut rx = guard.state_rx();
+        let cancel = CancellationToken::new();
+        let mut tasks = JoinSet::new();
+        guard.start_periodic_check(&mut tasks, cancel.clone());
+
+        // Interval is 1s (DAEMON8_CHECK_INTERVAL_SECS=1 via setup_test_env).
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        cleanup_test_env();
+
+        let updated_info = rx.borrow_and_update().clone();
+        assert_eq!(
+            updated_info.status,
+            LicenseStatus::Expiring,
+            "periodic check must update status from Active to Expiring"
+        );
+        assert!(
+            updated_info.valid,
+            "Expiring is still valid -- Pro continues until period end"
+        );
+
+        // Verify last_status_change was persisted to the state DB.
+        let db_conn = rusqlite::Connection::open(tmp.path().join("license_state.db")).unwrap();
+        let last_change: Option<i64> = db_conn
+            .query_row(
+                "SELECT last_status_change FROM state WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(
+            last_change.is_some(),
+            "last_status_change must be recorded on status transition"
+        );
+
+        cancel.cancel();
+        while tasks.join_next().await.is_some() {}
+    }
+
+    #[tokio::test]
+    async fn t14_periodic_check_no_change_no_timestamp_update() {
+        // Same status on both calls -- last_status_change should remain NULL
+        // (never set) because no transition occurred.
+        let (url, state) = start_license_server(vec![
+            MockResponse::ValidToken {
+                valid_until: "2099-12-31T23:59:59Z".into(),
+                expires: "2099-12-31".into(),
+                status: Some("active".into()),
+            },
+            MockResponse::ValidToken {
+                valid_until: "2099-12-31T23:59:59Z".into(),
+                expires: "2099-12-31".into(),
+                status: Some("active".into()),
+            },
+        ])
+        .await;
+
+        setup_test_env(&url, &state.verifying_key);
+        let tmp = tempfile::tempdir().unwrap();
+
+        let guard = LicenseGuard::initialize(tmp.path())
+            .await
+            .expect("init should succeed");
+
+        let cancel = CancellationToken::new();
+        let mut tasks = JoinSet::new();
+        guard.start_periodic_check(&mut tasks, cancel.clone());
+
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        cleanup_test_env();
+
+        // Status unchanged -- last_status_change was set on init (active→active
+        // is not a change), so it should still be NULL from the periodic check.
+        // The init path sets it only if prev differs; both are 'active' here.
+        let db_conn = rusqlite::Connection::open(tmp.path().join("license_state.db")).unwrap();
+        let last_change: Option<i64> = db_conn
+            .query_row(
+                "SELECT last_status_change FROM state WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(
+            last_change.is_none(),
+            "last_status_change must stay NULL when status does not change"
+        );
+
+        cancel.cancel();
+        while tasks.join_next().await.is_some() {}
+    }
+
+    // ------------------------------------------------------------------
+    // Q1A-7: PastDue grace window enforcement (success path)
+    // ------------------------------------------------------------------
+
+    /// When a periodic server check returns `past_due` AND the state DB shows
+    /// `past_due_since` was stamped more than 72h ago, the daemon must cancel.
+    /// We pre-load `past_due_since` to 73h in the past to simulate exhausted grace.
+    #[tokio::test]
+    async fn t15_past_due_grace_expiry_cancels() {
+        let (url, state) = start_license_server(vec![
+            MockResponse::ValidToken {
+                valid_until: "2099-12-31T23:59:59Z".into(),
+                expires: "2099-12-31".into(),
+                status: Some("active".into()),
+            },
+            MockResponse::ValidToken {
+                valid_until: "2099-12-31T23:59:59Z".into(),
+                expires: "2099-12-31".into(),
+                status: Some("past_due".into()),
+            },
+        ])
+        .await;
+
+        setup_test_env(&url, &state.verifying_key);
+        let tmp = tempfile::tempdir().unwrap();
+
+        let guard = LicenseGuard::initialize(tmp.path())
+            .await
+            .expect("init should succeed");
+
+        // Pre-stamp past_due_since to 73h ago so grace appears exhausted on the
+        // first periodic check that returns past_due.
+        let seventy_three_hours_ago = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64
+            - (73 * 3600);
+        {
+            let db_conn = rusqlite::Connection::open(tmp.path().join("license_state.db")).unwrap();
+            db_conn
+                .execute(
+                    "UPDATE state SET past_due_since = ?1 WHERE id = 1",
+                    rusqlite::params![seventy_three_hours_ago],
+                )
+                .unwrap();
+        }
+
+        let rx = guard.state_rx();
+        let cancel = CancellationToken::new();
+        let mut tasks = JoinSet::new();
+        guard.start_periodic_check(&mut tasks, cancel.clone());
+
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        cleanup_test_env();
+
+        assert!(
+            cancel.is_cancelled(),
+            "cancel must fire when PastDue grace >72h"
+        );
+        assert!(
+            guard.restart_requested(),
+            "restart must be requested when PastDue grace expires (Q1A-4)"
+        );
+        let info = rx.borrow().clone();
+        assert!(!info.valid, "license must be invalid after grace expiry");
+
+        while tasks.join_next().await.is_some() {}
+    }
+
+    // ------------------------------------------------------------------
+    // Q1A-5: offline countdown -- status gate (error path)
+    // ------------------------------------------------------------------
+
+    /// Offline countdown MUST fire when cached_status is Expiring and
+    /// cached_valid_until has passed.  We init normally, patch the state DB
+    /// to Expiring + past valid_until, then make the server unreachable so
+    /// the periodic check hits the error path.
+    #[tokio::test]
+    async fn t16_offline_countdown_fires_for_expiring() {
+        let (url, state) = start_license_server(vec![MockResponse::ValidToken {
+            valid_until: "2099-12-31T23:59:59Z".into(),
+            expires: "2099-12-31".into(),
+            status: Some("active".into()),
+        }])
+        .await;
+
+        setup_test_env(&url, &state.verifying_key);
+        let tmp = tempfile::tempdir().unwrap();
+
+        let guard = LicenseGuard::initialize(tmp.path())
+            .await
+            .expect("init should succeed");
+
+        // Patch state DB: simulate a previously cached Expiring status whose
+        // valid_until window has now elapsed.
+        {
+            let db_conn = rusqlite::Connection::open(tmp.path().join("license_state.db")).unwrap();
+            db_conn
+                .execute(
+                    "UPDATE state \
+                     SET cached_status = 'expiring', \
+                         cached_valid_until = '2020-01-01T00:00:00Z' \
+                     WHERE id = 1",
+                    [],
+                )
+                .unwrap();
+        }
+
+        // Make the periodic check fail so it hits the error path.
+        unsafe {
+            std::env::set_var("DAEMON8_LICENSE_SERVER", "http://127.0.0.1:1/dead");
+        }
+
+        let rx = guard.state_rx();
+        let cancel = CancellationToken::new();
+        let mut tasks = JoinSet::new();
+        guard.start_periodic_check(&mut tasks, cancel.clone());
+
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        cleanup_test_env();
+
+        assert!(
+            cancel.is_cancelled(),
+            "cancel must fire when Expiring + valid_until passed offline"
+        );
+        assert!(
+            guard.restart_requested(),
+            "restart must be requested on Expiring offline countdown (Q1A-4)"
+        );
+        let info = rx.borrow().clone();
+        assert!(
+            !info.valid,
+            "license must be invalid after offline countdown"
+        );
+
+        while tasks.join_next().await.is_some() {}
+    }
+
+    /// The offline countdown must NOT fire for Active subscriptions even when
+    /// cached_valid_until is in the past.  Active monthly subs roll their
+    /// valid_until forward each billing cycle; triggering on it would
+    /// incorrectly downgrade users during transient network outages.
+    #[tokio::test]
+    async fn t17_offline_countdown_does_not_fire_for_active() {
+        let (url, state) = start_license_server(vec![MockResponse::ValidToken {
+            valid_until: "2099-12-31T23:59:59Z".into(),
+            expires: "2099-12-31".into(),
+            status: Some("active".into()),
+        }])
+        .await;
+
+        setup_test_env(&url, &state.verifying_key);
+        let tmp = tempfile::tempdir().unwrap();
+
+        let guard = LicenseGuard::initialize(tmp.path())
+            .await
+            .expect("init should succeed");
+
+        // Patch ONLY valid_until to the past; leave cached_status as 'active'.
+        // The Q1A-5 status gate must prevent any cancel.
+        {
+            let db_conn = rusqlite::Connection::open(tmp.path().join("license_state.db")).unwrap();
+            db_conn
+                .execute(
+                    "UPDATE state \
+                     SET cached_valid_until = '2020-01-01T00:00:00Z' \
+                     WHERE id = 1",
+                    [],
+                )
+                .unwrap();
+        }
+
+        // Dead server → error path runs.
+        unsafe {
+            std::env::set_var("DAEMON8_LICENSE_SERVER", "http://127.0.0.1:1/dead");
+        }
+
+        let cancel = CancellationToken::new();
+        let mut tasks = JoinSet::new();
+        guard.start_periodic_check(&mut tasks, cancel.clone());
+
+        // Wait for the periodic check to fire.  The cached token file still has
+        // valid_until=2099 so load_cached_token also passes -- nothing cancels.
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        cleanup_test_env();
+
+        assert!(
+            !cancel.is_cancelled(),
+            "Active status must NOT trigger offline countdown even with past valid_until"
+        );
+        assert!(
+            !guard.restart_requested(),
+            "restart must NOT be requested for Active status (Q1A-4 only fires on grace expiry)"
+        );
+
+        cancel.cancel();
+        while tasks.join_next().await.is_some() {}
+    }
+
+    // ------------------------------------------------------------------
+    // Q1A-4: hard rejection does NOT set restart_requested
+    // ------------------------------------------------------------------
+
+    /// A 402 hard rejection cancels (existing behaviour) but must NOT set
+    /// restart_requested.  Hard rejects are server-authoritative signals, not
+    /// grace-window expiries; triggering a restart loop would be harmful.
+    #[tokio::test]
+    async fn t18_hard_rejection_does_not_set_restart_flag() {
+        let (url, state) = start_license_server(vec![
+            MockResponse::ValidToken {
+                valid_until: "2099-12-31T23:59:59Z".into(),
+                expires: "2099-12-31".into(),
+                status: Some("active".into()),
+            },
+            MockResponse::Status(402),
+        ])
+        .await;
+
+        setup_test_env(&url, &state.verifying_key);
+        let tmp = tempfile::tempdir().unwrap();
+
+        let guard = LicenseGuard::initialize(tmp.path())
+            .await
+            .expect("init should succeed");
+
+        let cancel = CancellationToken::new();
+        let mut tasks = JoinSet::new();
+        guard.start_periodic_check(&mut tasks, cancel.clone());
+
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        cleanup_test_env();
+
+        assert!(
+            cancel.is_cancelled(),
+            "cancel must fire on 402 hard rejection"
+        );
+        assert!(
+            !guard.restart_requested(),
+            "restart must NOT be requested for hard 402 rejection (not a grace expiry)"
         );
 
         while tasks.join_next().await.is_some() {}

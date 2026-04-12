@@ -11,7 +11,17 @@ use std::sync::Arc;
 use daemon8_chrome::ConnectionState;
 use daemon8_mcp::DaemonMcp;
 use daemon8_store::MemoryStore;
-use daemon8_types::{Capability, CapabilityTier, LicenseInfo};
+use daemon8_types::{Capability, CapabilityTier, LicenseInfo, LicenseStatusNotifier};
+
+/// No-op notifier for tests: no DB, no state, notification never pending.
+struct NoopNotifier;
+impl LicenseStatusNotifier for NoopNotifier {
+    fn pending_notification(&self) -> Option<String> {
+        None
+    }
+    fn mark_notified(&self) {}
+    fn request_reverify(&self) {}
+}
 
 // The 6 tools that must always be present in Free mode.
 const FREE_TOOLS: [&str; 6] = [
@@ -58,6 +68,7 @@ fn make_mcp(tier: CapabilityTier) -> DaemonMcp {
         license_rx,
         sub_tx,
         capability,
+        Arc::new(NoopNotifier),
     )
 }
 

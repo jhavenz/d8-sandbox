@@ -424,6 +424,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
             license_state_rx.clone(),
             sub_tx.clone(),
             capability.clone(),
+            license_guard.notifier(),
         );
         let cancel_on_eof = cancel.clone();
         let channel_broadcast_rx = broadcast_tx.subscribe();
@@ -459,6 +460,8 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     let mcp_screenshot_fn = device_screenshot_fn.clone();
     let mcp_license_rx = license_state_rx.clone();
     let mcp_cancel = cancel.child_token();
+    // Notifier is Arc — cheap to clone into both the stdio and HTTP factory paths.
+    let mcp_notifier = license_guard.notifier();
 
     let mcp_capability = capability.clone();
     let mcp_http = rmcp::transport::streamable_http_server::StreamableHttpService::new(
@@ -473,6 +476,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
                 mcp_license_rx.clone(),
                 sub_tx.clone(),
                 mcp_capability.clone(),
+                mcp_notifier.clone(),
             ))
         },
         Arc::new(
@@ -542,6 +546,18 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         tracing::warn!("shutdown timed out after 5s, aborting remaining tasks");
         tasks.abort_all();
         while tasks.join_next().await.is_some() {}
+    }
+
+    // Q1A-4: if a grace-window expiry triggered a restart request, exit with
+    // code 1 so launchd/systemd KeepAlive restarts the daemon.  On the next
+    // boot CapabilityGate re-evaluates the license state and lands on Free.
+    // This path is NOT taken for hard rejections (402/403) or clock-skew
+    // cancellations -- only for Expiring-offline and PastDue-72h-grace expiry.
+    if license_guard.restart_requested() {
+        tracing::warn!(
+            "license grace period expired -- restarting daemon to boot as Free tier (exit 1)"
+        );
+        std::process::exit(1);
     }
 
     tracing::info!("daemon8 stopped");

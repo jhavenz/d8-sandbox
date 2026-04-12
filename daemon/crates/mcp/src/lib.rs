@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 
 use daemon8_store::StateModel;
 use daemon8_types::{
-    Capability, CapabilityTier, Checkpoint, DevicePlatform, Filter, LicenseInfo, Observation,
-    ObservationKindTag, OriginPattern, Severity,
+    Capability, CapabilityTier, Checkpoint, DevicePlatform, Filter, LicenseInfo, LicenseStatus,
+    LicenseStatusNotifier, Observation, ObservationKindTag, OriginPattern, Severity,
 };
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -288,6 +288,13 @@ pub struct DaemonMcp {
     // transitions require a daemon restart.
     tier: CapabilityTier,
     tool_router: ToolRouter<Self>,
+    // Q1A-2: injects one-shot license status notices into Pro tool responses when a
+    // status transition has occurred since the LLM was last notified.
+    // Q1A-6: triggers immediate re-verification when a reactivation is detected.
+    notifier: Arc<dyn LicenseStatusNotifier>,
+    // Tracks the most-recently-observed license status so we can detect transitions
+    // on each Pro tool call without spawning a background watcher.
+    last_known_status: Mutex<LicenseStatus>,
 }
 
 #[tool_router(vis = "pub")]
@@ -303,6 +310,7 @@ impl DaemonMcp {
         license_state: tokio::sync::watch::Receiver<LicenseInfo>,
         subscription_tx: Arc<tokio::sync::watch::Sender<Option<Filter>>>,
         capability: Arc<Capability>,
+        notifier: Arc<dyn LicenseStatusNotifier>,
     ) -> Self {
         // Build the base router with Free tools only, then conditionally add Pro tools.
         // Pro tools are completely absent from list_tools in Free mode — not gated, invisible.
@@ -310,6 +318,9 @@ impl DaemonMcp {
         if capability.is_pro() {
             router += Self::pro_tool_router();
         }
+        // Seed the reactivation tracker with the current license status so the first
+        // Pro tool call has a valid baseline for transition detection (Q1A-6).
+        let initial_status = license_state.borrow().status;
         Self {
             store,
             obs_tx,
@@ -322,6 +333,8 @@ impl DaemonMcp {
             subscription_tx,
             tier: capability.tier,
             tool_router: router,
+            notifier,
+            last_known_status: Mutex::new(initial_status),
         }
     }
 
@@ -594,6 +607,21 @@ impl DaemonMcp {
     #[doc = include_str!("../tool_descriptions/pro/debug_connect.txt")]
     #[tool(name = "debug_connect")]
     async fn debug_connect(&self, Parameters(params): Parameters<ConnectParams>) -> String {
+        let resp = self.debug_connect_inner(params).await;
+        self.inject_notice_and_check_reactivation(resp)
+    }
+
+    #[doc = include_str!("../tool_descriptions/pro/debug_act.txt")]
+    #[tool(name = "debug_act")]
+    async fn debug_act(&self, Parameters(params): Parameters<ActParams>) -> String {
+        let resp = self.debug_act_inner(params).await;
+        self.inject_notice_and_check_reactivation(resp)
+    }
+}
+
+// Pro tool handler implementations (inner methods, not registered with tool_router).
+impl DaemonMcp {
+    async fn debug_connect_inner(&self, params: ConnectParams) -> String {
         let endpoint = params.endpoint.clone();
         if let Ok(mut stored) = self.chrome_endpoint.lock() {
             *stored = Some(endpoint.clone());
@@ -610,9 +638,7 @@ impl DaemonMcp {
         }
     }
 
-    #[doc = include_str!("../tool_descriptions/pro/debug_act.txt")]
-    #[tool(name = "debug_act")]
-    async fn debug_act(&self, Parameters(params): Parameters<ActParams>) -> String {
+    async fn debug_act_inner(&self, params: ActParams) -> String {
         use daemon8_chrome::BrowserAction;
 
         // Device screenshot: bypass Chrome entirely
@@ -1008,6 +1034,60 @@ impl DaemonMcp {
             }
         }
     }
+
+    /// Q1A-2 + Q1A-6: post-process a Pro tool response.
+    ///
+    /// 1. Detects reactivation (expired/past_due → active) via lazy watch comparison.
+    ///    When detected, wakes the periodic-check loop immediately (request_reverify),
+    ///    so the LLM sees an up-to-date status without waiting for the next 8 h interval.
+    ///
+    /// 2. Injects a pending license status notification (if any) into the response JSON.
+    ///    The notification is appended as `"_daemon8_notice"` on the top-level JSON object.
+    ///    If the response is not a JSON object (error string, plain text), the notice is
+    ///    appended as a `\n_daemon8_notice: <msg>` suffix instead.
+    ///
+    /// Injection is exactly-once per status transition: mark_notified() is called
+    /// immediately after appending, so a second Pro tool call within the same transition
+    /// window returns the response unchanged.
+    fn inject_notice_and_check_reactivation(&self, response: String) -> String {
+        // Q1A-6: lazy reactivation detection — compare current watch value to last seen.
+        let current_status = self.license_state.borrow().status;
+        let prev_status = {
+            let mut guard = self
+                .last_known_status
+                .lock()
+                .expect("last_known_status poisoned");
+            let prev = *guard;
+            *guard = current_status;
+            prev
+        };
+        let was_inactive = matches!(prev_status, LicenseStatus::Expired | LicenseStatus::PastDue);
+        let now_active = matches!(current_status, LicenseStatus::Active);
+        if was_inactive && now_active {
+            // User renewed — kick the periodic-check loop so the DB reflects the new
+            // status on the next query rather than waiting up to 8 h.
+            self.notifier.request_reverify();
+        }
+
+        // Q1A-2: inject a one-shot status notice when a transition is pending.
+        if let Some(msg) = self.notifier.pending_notification() {
+            self.notifier.mark_notified();
+            // Prefer structural injection into a JSON object response.
+            if let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&response) {
+                if let Some(obj) = value.as_object_mut() {
+                    obj.insert(
+                        "_daemon8_notice".to_string(),
+                        serde_json::Value::String(msg),
+                    );
+                    return serde_json::to_string(&value).unwrap_or(response);
+                }
+            }
+            // Fallback for non-object responses (should not happen in practice).
+            return format!("{response}\n_daemon8_notice: {msg}");
+        }
+
+        response
+    }
 }
 
 fn screenshot_path(target: &str, label: Option<&str>) -> std::path::PathBuf {
@@ -1138,16 +1218,7 @@ impl ServerHandler for DaemonMcp {
             CapabilityTier::Free => FREE_INSTRUCTIONS,
             CapabilityTier::Pro => PRO_INSTRUCTIONS,
         };
-        let mut instructions = String::from(base);
-
-        let info = self.license_state.borrow();
-        if let Some(days) = info.days_remaining
-            && days <= 7
-        {
-            instructions.push_str(&format!(
-                "\n\nTrial: {days} days remaining. Upgrade at https://daemon8.ai"
-            ));
-        }
+        let instructions = String::from(base);
 
         let mut capabilities = ServerCapabilities::builder().enable_tools().build();
         capabilities.experimental = Some(std::collections::BTreeMap::from([(

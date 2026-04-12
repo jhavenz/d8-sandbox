@@ -10,7 +10,17 @@ use tokio::net::TcpListener;
 use tokio::sync::{broadcast, mpsc};
 
 use daemon8_store::{MemoryStore, SqliteStore, StateModel};
-use daemon8_types::{Capability, CapabilityTier, LicenseInfo, Observation};
+use daemon8_types::{Capability, CapabilityTier, LicenseInfo, LicenseStatusNotifier, Observation};
+
+/// No-op notifier for integration tests: no DB, notification never pending.
+struct NoopNotifier;
+impl LicenseStatusNotifier for NoopNotifier {
+    fn pending_notification(&self) -> Option<String> {
+        None
+    }
+    fn mark_notified(&self) {}
+    fn request_reverify(&self) {}
+}
 
 // Spin up the full HTTP stack (ingest + api) on a random port.
 // Returns the base URL and a cancellation handle.
@@ -502,6 +512,7 @@ fn create_mcp(
         license_rx,
         sub_tx,
         capability,
+        Arc::new(NoopNotifier),
     )
 }
 
@@ -608,26 +619,10 @@ async fn mcp_tools_not_gated_by_runtime_license_state() {
     server_handle.abort();
 }
 
-#[tokio::test]
-async fn mcp_get_info_shows_trial_days() {
-    use rmcp::ServerHandler;
-
-    let store: Arc<dyn StateModel> = Arc::new(MemoryStore::new());
-
-    let (_tx, rx) = tokio::sync::watch::channel(LicenseInfo {
-        valid: true,
-        days_remaining: Some(3),
-        message: Some("3 days remaining".into()),
-    });
-    let mcp = create_mcp(store.clone(), rx);
-
-    let info = mcp.get_info();
-    let instructions = info.instructions.unwrap_or_default();
-    assert!(
-        instructions.contains("Trial: 3 days remaining"),
-        "expected trial notice, got: {instructions}"
-    );
-}
+// mcp_get_info_shows_trial_days removed: the stale trial-days push_str in
+// get_info() was deleted as part of Q1A-6 (Batch 4).  License status
+// notifications are now injected per-tool-call via LicenseStatusNotifier
+// (defined in crates/types) rather than baked into server instructions.
 
 #[tokio::test]
 async fn mcp_get_info_hides_trial_for_paid() {
@@ -639,6 +634,7 @@ async fn mcp_get_info_hides_trial_for_paid() {
         valid: true,
         days_remaining: Some(365),
         message: None,
+        status: daemon8_types::LicenseStatus::Active,
     });
     let mcp = create_mcp(store, rx);
 
