@@ -4,16 +4,36 @@ use std::sync::{Arc, Mutex};
 
 use daemon8_store::StateModel;
 use daemon8_types::{
-    Checkpoint, DevicePlatform, Filter, LicenseInfo, Observation, ObservationKindTag,
-    OriginPattern, Severity,
+    Capability, CapabilityTier, Checkpoint, DevicePlatform, Filter, LicenseInfo, Observation,
+    ObservationKindTag, OriginPattern, Severity,
 };
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::model::{Implementation, ServerCapabilities, ServerInfo};
+use rmcp::model::{Implementation, ServerCapabilities, ServerInfo, Tool};
 use rmcp::schemars::{self, JsonSchema};
-use rmcp::{ServerHandler, tool, tool_handler, tool_router};
+use rmcp::{ServerHandler, tool, tool_router};
 use serde::Deserialize;
 use tracing::warn;
+
+// Tier-specific tool descriptions for debug_observe.
+// The Free variant removes banned tokens (browser, device, js_exception, ADB, etc.).
+// The Pro variant exposes full capabilities including browser and device origins.
+const FREE_DEBUG_OBSERVE: &str = include_str!("../tool_descriptions/free/debug_observe.txt");
+const PRO_DEBUG_OBSERVE: &str = include_str!("../tool_descriptions/pro/debug_observe.txt");
+
+// Sanitized input_schema descriptions for Free-tier parameter fields.
+// These replace the schemars-generated text that contains banned tokens (browser, device,
+// js_exception, ADB, etc.).  Each constant is scoped to the tool+field it patches.
+const FREE_KINDS_DESC: &str = "Filter by observation kind: log, query, http_exchange, exception, lifecycle, state_snapshot, metric, custom.";
+const FREE_ORIGINS_DESC: &str =
+    "Filter by origin pattern: app or app:name. Omit to see all origins.";
+// debug_subscribe.kinds: js_exception is a browser-only kind, invisible in Free mode.
+const FREE_SUBSCRIBE_KINDS_DESC: &str = "Filter by observation kind: log, query, http_exchange, exception, lifecycle, metric, custom. Omit for all kinds.";
+
+// Tier-specific MCP server instructions delivered in the initialize response.
+// Pro includes browser/debug_act guidance; Free is app-telemetry-only.
+const FREE_INSTRUCTIONS: &str = include_str!("../tool_descriptions/free/instructions.txt");
+const PRO_INSTRUCTIONS: &str = include_str!("../tool_descriptions/pro/instructions.txt");
 
 /// Result of a device screenshot capture.
 pub struct DeviceScreenshotResult {
@@ -151,17 +171,27 @@ pub struct ActParams {
         description = "Device platform hint: 'android' or 'vega'. Used with device_serial to select the right capture method. Defaults to 'android'."
     )]
     pub device_platform: Option<String>,
-    #[schemars(description = "Viewport width in CSS pixels (for set_viewport). iPhone 15=390, Pixel 8=412, iPad=820, desktop=1280")]
+    #[schemars(
+        description = "Viewport width in CSS pixels (for set_viewport). iPhone 15=390, Pixel 8=412, iPad=820, desktop=1280"
+    )]
     pub viewport_width: Option<u32>,
-    #[schemars(description = "Viewport height in CSS pixels (for set_viewport). iPhone 15=844, Pixel 8=915, iPad=1180, desktop=800")]
+    #[schemars(
+        description = "Viewport height in CSS pixels (for set_viewport). iPhone 15=844, Pixel 8=915, iPad=1180, desktop=800"
+    )]
     pub viewport_height: Option<u32>,
-    #[schemars(description = "Device pixel ratio / scale factor (for set_viewport). iPhone 15=3.0, Pixel 8=2.625, iPad=2.0, desktop=1.0")]
+    #[schemars(
+        description = "Device pixel ratio / scale factor (for set_viewport). iPhone 15=3.0, Pixel 8=2.625, iPad=2.0, desktop=1.0"
+    )]
     pub viewport_scale: Option<f64>,
-    #[schemars(description = "Enable mobile emulation with touch events (for set_viewport). true for mobile devices, false for desktop")]
+    #[schemars(
+        description = "Enable mobile emulation with touch events (for set_viewport). true for mobile devices, false for desktop"
+    )]
     pub viewport_mobile: Option<bool>,
     #[schemars(description = "User-agent string override (for set_viewport, optional)")]
     pub viewport_ua: Option<String>,
-    #[schemars(description = "Network preset for network_conditions. offline=no connectivity, slow-3g=400ms/780Kbps, fast-3g=150ms/1.6Mbps, restore=remove throttling")]
+    #[schemars(
+        description = "Network preset for network_conditions. offline=no connectivity, slow-3g=400ms/780Kbps, fast-3g=150ms/1.6Mbps, restore=remove throttling"
+    )]
     pub network_preset: Option<NetworkPreset>,
     #[schemars(description = "Storage type for storage_set")]
     pub store_type: Option<StoreType>,
@@ -169,7 +199,9 @@ pub struct ActParams {
     pub storage_key: Option<String>,
     #[schemars(description = "Storage value to write (for storage_set)")]
     pub storage_value: Option<String>,
-    #[schemars(description = "Comma-separated storage types to clear (for storage_clear): 'cookies', 'local_storage', 'session_storage', 'indexeddb', 'cache_storage', 'service_workers', 'all'. Default: 'all'")]
+    #[schemars(
+        description = "Comma-separated storage types to clear (for storage_clear): 'cookies', 'local_storage', 'session_storage', 'indexeddb', 'cache_storage', 'service_workers', 'all'. Default: 'all'"
+    )]
     pub storage_types: Option<String>,
     #[schemars(description = "X coordinate in CSS pixels (for element_at_point)")]
     pub x: Option<f64>,
@@ -218,7 +250,7 @@ pub struct SubscribeParams {
     pub severity_min: Option<String>,
 
     #[schemars(
-        description = "Filter by origin: 'app' or 'app:name' for applications, 'browser' for browser tabs. Omit for all origins."
+        description = "Filter by origin: 'app' or 'app:name' for applications. Omit for all origins."
     )]
     pub origins: Option<Vec<String>>,
 
@@ -249,10 +281,11 @@ pub struct DaemonMcp {
     device_screenshot_fn: Option<DeviceScreenshotFn>,
     license_state: tokio::sync::watch::Receiver<LicenseInfo>,
     subscription_tx: Arc<tokio::sync::watch::Sender<Option<Filter>>>,
+    tier: CapabilityTier,
     tool_router: ToolRouter<Self>,
 }
 
-#[tool_router]
+#[tool_router(vis = "pub")]
 impl DaemonMcp {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -264,7 +297,14 @@ impl DaemonMcp {
         device_screenshot_fn: Option<DeviceScreenshotFn>,
         license_state: tokio::sync::watch::Receiver<LicenseInfo>,
         subscription_tx: Arc<tokio::sync::watch::Sender<Option<Filter>>>,
+        capability: Arc<Capability>,
     ) -> Self {
+        // Build the base router with Free tools only, then conditionally add Pro tools.
+        // Pro tools are completely absent from list_tools in Free mode — not gated, invisible.
+        let mut router = Self::tool_router();
+        if capability.is_pro() {
+            router += Self::pro_tool_router();
+        }
         Self {
             store,
             obs_tx,
@@ -275,22 +315,13 @@ impl DaemonMcp {
             device_screenshot_fn,
             license_state,
             subscription_tx,
-            tool_router: Self::tool_router(),
+            tier: capability.tier,
+            tool_router: router,
         }
     }
 
     pub fn subscription_rx(&self) -> tokio::sync::watch::Receiver<Option<Filter>> {
         self.subscription_tx.subscribe()
-    }
-
-    fn check_license(&self) -> Option<String> {
-        let info = self.license_state.borrow();
-        if !info.valid {
-            let msg = info.message.as_deref().unwrap_or("License expired");
-            Some(error_json(&format!("{msg}. Renew at https://daemon8.ai")))
-        } else {
-            None
-        }
     }
 
     /// Ensure Chrome is connected, waiting up to `timeout` for the connection.
@@ -345,14 +376,9 @@ impl DaemonMcp {
         }
     }
 
-    #[tool(
-        name = "debug_observe",
-        description = "Query runtime observations from connected applications and browsers. Returns logs, HTTP exchanges, JS exceptions, console output, network activity, SQL queries, and application telemetry. IMPORTANT: Observations are real-time -- ALWAYS re-call to get fresh data. Never rely on previous results.\n\nFilters: kinds (log, query, http_exchange, exception, js_exception, lifecycle, state_snapshot, metric, custom), severity_min (trace/debug/info/warn/error), origins (app:name, browser, device), text_match (substring search in data). Use since_checkpoint for incremental polling.\n\nCommon patterns:\n- After a user reports a bug: check origins=['browser'] for console errors and failed network requests\n- After running code: check origins=['app'] for application logs, SQL queries, and exceptions\n- Monitor a specific service: origins=['app:user-api'] with since_checkpoint for incremental updates\n- Find a specific error: text_match='ConnectionRefused' or severity_min='error'\n- Read messages from another agent: origins=['app:agent-name'] with since_checkpoint"
-    )]
+    #[doc = include_str!("../tool_descriptions/free/debug_observe.txt")]
+    #[tool(name = "debug_observe")]
     async fn debug_observe(&self, Parameters(params): Parameters<ObserveParams>) -> String {
-        if let Some(err) = self.check_license() {
-            return err;
-        }
         // If the caller wants browser observations, ensure Chrome is connected.
         let wants_browser = params
             .origins
@@ -424,14 +450,9 @@ impl DaemonMcp {
         }
     }
 
-    #[tool(
-        name = "debug_summary",
-        description = "Get a high-level health snapshot: total observation count, errors in last 60s, active channels, connected data sources, and health status. Call this FIRST when starting a debugging session to understand what data is flowing. Also useful to check if a specific application is sending telemetry (its name will appear in connections) or if the browser is connected."
-    )]
+    #[doc = include_str!("../tool_descriptions/free/debug_summary.txt")]
+    #[tool(name = "debug_summary")]
     async fn debug_summary(&self) -> String {
-        if let Some(err) = self.check_license() {
-            return err;
-        }
         match self.store.summary() {
             Ok(summary) => serde_json::to_string_pretty(&summary)
                 .unwrap_or_else(|e| error_json(&format!("serialization failed: {e}"))),
@@ -439,10 +460,8 @@ impl DaemonMcp {
         }
     }
 
-    #[tool(
-        name = "debug_checkpoint",
-        description = "Mark the current position in the observation stream. Returns a checkpoint id for use with debug_observe's since_checkpoint parameter. Use this before making a change (running code, deploying, etc.) so you can query only observations that occurred after that point. Pattern: checkpoint -> make change -> observe with since_checkpoint to see exactly what happened."
-    )]
+    #[doc = include_str!("../tool_descriptions/free/debug_checkpoint.txt")]
+    #[tool(name = "debug_checkpoint")]
     async fn debug_checkpoint(&self) -> String {
         let current = self.store.checkpoint();
         match self.last_checkpoint.lock() {
@@ -457,35 +476,91 @@ impl DaemonMcp {
             .unwrap_or_else(|e| error_json(&format!("serialization failed: {e}")))
     }
 
-    #[tool(
-        name = "debug_connections",
-        description = "List all active data source connections feeding observations into the daemon. Shows browser connection state and any connected applications. State is one of: connected, connecting, reconnecting, disconnected."
-    )]
+    #[doc = include_str!("../tool_descriptions/free/debug_connections.txt")]
+    #[tool(name = "debug_connections")]
     async fn debug_connections(&self) -> String {
-        let chrome_state = *self.chrome_state.borrow();
-        let chrome_endpoint = self.chrome_endpoint.lock().ok().and_then(|e| e.clone());
-
-        let mut result = serde_json::json!({
-            "browser": {
-                "state": format!("{chrome_state}"),
-                "endpoint": chrome_endpoint,
-            }
-        });
-
-        if let Ok(summary) = self.store.summary()
-            && !summary.connections.is_empty()
-        {
-            result["applications"] = serde_json::to_value(&summary.connections).unwrap_or_default();
-        }
-
-        serde_json::to_string_pretty(&result)
-            .unwrap_or_else(|e| error_json(&format!("serialization failed: {e}")))
+        self.connections_json()
     }
 
-    #[tool(
-        name = "debug_connect",
-        description = "Override the browser DevTools endpoint. Default is http://localhost:9222. The daemon auto-discovers the browser and reconnects on its own -- only use this if the browser is on a non-standard port. Do NOT call this for troubleshooting; the daemon handles reconnection automatically."
-    )]
+    #[doc = include_str!("../tool_descriptions/free/debug_ingest.txt")]
+    #[tool(name = "debug_ingest")]
+    async fn debug_ingest(&self, Parameters(params): Parameters<IngestParams>) -> String {
+        let mut body = serde_json::Map::new();
+        if let Some(app) = params.app {
+            body.insert("app".into(), serde_json::Value::String(app));
+        } else {
+            body.insert("app".into(), serde_json::Value::String("agent".into()));
+        }
+        if let Some(kind) = params.kind {
+            body.insert("kind".into(), serde_json::Value::String(kind));
+        }
+        if let Some(severity) = params.severity {
+            body.insert("severity".into(), serde_json::Value::String(severity));
+        }
+        if let Some(channel) = params.channel {
+            body.insert("channel".into(), serde_json::Value::String(channel));
+        }
+        body.insert("data".into(), params.data);
+
+        let obs = daemon8_ingest::normalize::normalize(serde_json::Value::Object(body));
+        let _ = self.obs_tx.send(obs);
+
+        serde_json::to_string(&serde_json::json!({"ok": true})).unwrap_or_default()
+    }
+
+    #[doc = include_str!("../tool_descriptions/free/debug_subscribe.txt")]
+    #[tool(name = "debug_subscribe")]
+    async fn debug_subscribe(&self, Parameters(params): Parameters<SubscribeParams>) -> String {
+        let kinds = params.kinds.map(|v| {
+            v.iter()
+                .filter_map(|s| s.parse::<ObservationKindTag>().ok())
+                .collect()
+        });
+
+        let severity_min = params.severity_min.and_then(|s| s.parse::<Severity>().ok());
+
+        let origins = params
+            .origins
+            .map(|v| v.iter().map(|s| parse_origin_pattern(s)).collect());
+
+        let filter = Filter {
+            kinds,
+            severity_min,
+            origins,
+            text_match: params.text_match,
+            since: None,
+            limit: None,
+        };
+
+        let is_default = filter.kinds.is_none()
+            && filter.severity_min.is_none()
+            && filter.origins.is_none()
+            && filter.text_match.is_none();
+
+        if is_default {
+            self.subscription_tx.send_replace(None);
+            serde_json::to_string(&serde_json::json!({
+                "subscribed": true,
+                "filter": "default (severity >= warn)"
+            }))
+            .unwrap_or_default()
+        } else {
+            self.subscription_tx.send_replace(Some(filter));
+            serde_json::to_string(&serde_json::json!({
+                "subscribed": true,
+                "filter": "custom"
+            }))
+            .unwrap_or_default()
+        }
+    }
+}
+
+// Pro tools are registered only when capability.is_pro() — invisible in Free mode.
+// A Free user inspecting list_tools will never see these tool names.
+#[tool_router(router = pro_tool_router, vis = "pub")]
+impl DaemonMcp {
+    #[doc = include_str!("../tool_descriptions/pro/debug_connect.txt")]
+    #[tool(name = "debug_connect")]
     async fn debug_connect(&self, Parameters(params): Parameters<ConnectParams>) -> String {
         let endpoint = params.endpoint.clone();
         if let Ok(mut stored) = self.chrome_endpoint.lock() {
@@ -503,14 +578,9 @@ impl DaemonMcp {
         }
     }
 
-    #[tool(
-        name = "debug_act",
-        description = "Perform browser or device actions.\n\n- eval_js: Run JavaScript in a browser tab. Use to read DOM state, check variables, trigger actions, or validate fixes. Returns {result: string}. Example: expression='document.querySelector(\".error\")?.textContent'\n- screenshot: Capture a PNG. Returns {screenshot: path, size_bytes: N}. Use after making visual changes to verify. Optional 'selector' for element-level capture.\n- inject_css: Add styles to a page. Use to prototype visual fixes or highlight elements. Returns {injected: true, element_id: string}.\n- revert_css: Remove all injected CSS. Returns {reverted_count: N}.\n- list_tabs: Show all monitored tabs. Returns {tabs: [{id, url, title}]}. Use to find the right tab_id for targeted actions.\n- get_perf_metrics: Read performance counters. Use to diagnose slow pages.\n- get_dom: Get HTML of page or element. Use to inspect rendered markup when eval_js is overkill.\n- set_viewport: Mobile emulation. Presets: iPhone 15 (viewport_width=390 viewport_height=844 viewport_scale=3.0 viewport_mobile=true), Pixel 8 (412x915 scale=2.625), iPad (820x1180 scale=2.0), desktop (1280x800 scale=1.0 mobile=false).\n- clear_viewport: Restore desktop viewport.\n- network_conditions: Simulate network. network_preset: 'offline', 'slow-3g', 'fast-3g', 'restore'. Always restore after testing.\n- navigate: Go to URL, waits for full load. Requires 'url'. Use instead of eval_js window.location.\n- storage_clear: Clear storage for current origin. storage_types: 'all' or comma-separated: 'cookies,local_storage,session_storage,indexeddb,cache_storage,service_workers'.\n- storage_inspect: Read all localStorage, sessionStorage, and cookies. No extra params.\n- storage_set: Write storage. store_type: 'localstorage'/'sessionstorage'/'cookie'. Requires storage_key + storage_value.\n- element_at_point: What's on top at (x,y)? Requires x and y. Use when clicks aren't landing.\n\nUse tab_id to target a specific tab (get IDs from list_tabs). Omit for the default tab."
-    )]
+    #[doc = include_str!("../tool_descriptions/pro/debug_act.txt")]
+    #[tool(name = "debug_act")]
     async fn debug_act(&self, Parameters(params): Parameters<ActParams>) -> String {
-        if let Some(err) = self.check_license() {
-            return err;
-        }
         use daemon8_chrome::BrowserAction;
 
         // Device screenshot: bypass Chrome entirely
@@ -686,13 +756,15 @@ impl DaemonMcp {
                         .await
                         .map_err(|_| anyhow::anyhow!("browser task died"))
                         .and_then(|r| r)
-                        .map(|()| serde_json::json!({
-                            "viewport_set": true,
-                            "width": width,
-                            "height": height,
-                            "scale": scale,
-                            "mobile": mobile,
-                        }));
+                        .map(|()| {
+                            serde_json::json!({
+                                "viewport_set": true,
+                                "width": width,
+                                "height": height,
+                                "scale": scale,
+                                "mobile": mobile,
+                            })
+                        });
                     let _ = reply_tx.send(result);
                 });
                 BrowserAction::SetViewport {
@@ -865,86 +937,6 @@ impl DaemonMcp {
             ),
         }
     }
-
-    #[tool(
-        name = "debug_ingest",
-        description = "Write an observation into the daemon's stream. Immediately queryable via debug_observe.\n\nUse cases:\n- Log a debugging note: app='my-session', data={message: 'investigating auth bug'}\n- Record a state snapshot before/after a change: kind='state_snapshot', data={before: ..., after: ...}\n- Alert other agents: severity='warn' or 'error' triggers real-time push to all connected sessions\n- Send a message to another agent: app='agent-a', data={message: 'found the bug in auth.rs:42'}. The other agent reads it via debug_observe with origins=['app:agent-a']\n- Emit a metric: kind='metric', data={name: 'response_time', value: 3.2}\n\nUse data.message for clean alert formatting. severity warn/error pushes alerts in real-time."
-    )]
-    async fn debug_ingest(&self, Parameters(params): Parameters<IngestParams>) -> String {
-        if let Some(err) = self.check_license() {
-            return err;
-        }
-
-        let mut body = serde_json::Map::new();
-        if let Some(app) = params.app {
-            body.insert("app".into(), serde_json::Value::String(app));
-        } else {
-            body.insert("app".into(), serde_json::Value::String("agent".into()));
-        }
-        if let Some(kind) = params.kind {
-            body.insert("kind".into(), serde_json::Value::String(kind));
-        }
-        if let Some(severity) = params.severity {
-            body.insert("severity".into(), serde_json::Value::String(severity));
-        }
-        if let Some(channel) = params.channel {
-            body.insert("channel".into(), serde_json::Value::String(channel));
-        }
-        body.insert("data".into(), params.data);
-
-        let obs = daemon8_ingest::normalize::normalize(serde_json::Value::Object(body));
-        let _ = self.obs_tx.send(obs);
-
-        serde_json::to_string(&serde_json::json!({"ok": true})).unwrap_or_default()
-    }
-
-    #[tool(
-        name = "debug_subscribe",
-        description = "Configure which observations trigger real-time alerts in your session. Default: severity >= warn only.\n\nExamples:\n- Watch only exceptions: kinds=['exception'], severity_min='error'\n- Monitor a specific app: origins=['app:user-api']\n- Watch all browser activity: origins=['browser'], severity_min='info'\n- Listen for messages from another agent: origins=['app:agent-b'], severity_min='info'\n- Reset to default: call with no parameters\n\nSubscription persists for the session. Call again to change filters."
-    )]
-    async fn debug_subscribe(&self, Parameters(params): Parameters<SubscribeParams>) -> String {
-        let kinds = params.kinds.map(|v| {
-            v.iter()
-                .filter_map(|s| s.parse::<ObservationKindTag>().ok())
-                .collect()
-        });
-
-        let severity_min = params.severity_min.and_then(|s| s.parse::<Severity>().ok());
-
-        let origins = params
-            .origins
-            .map(|v| v.iter().map(|s| parse_origin_pattern(s)).collect());
-
-        let filter = Filter {
-            kinds,
-            severity_min,
-            origins,
-            text_match: params.text_match,
-            since: None,
-            limit: None,
-        };
-
-        let is_default = filter.kinds.is_none()
-            && filter.severity_min.is_none()
-            && filter.origins.is_none()
-            && filter.text_match.is_none();
-
-        if is_default {
-            self.subscription_tx.send_replace(None);
-            serde_json::to_string(&serde_json::json!({
-                "subscribed": true,
-                "filter": "default (severity >= warn)"
-            }))
-            .unwrap_or_default()
-        } else {
-            self.subscription_tx.send_replace(Some(filter));
-            serde_json::to_string(&serde_json::json!({
-                "subscribed": true,
-                "filter": "custom"
-            }))
-            .unwrap_or_default()
-        }
-    }
 }
 
 impl DaemonMcp {
@@ -1000,12 +992,121 @@ fn error_json(msg: &str) -> String {
     serde_json::to_string(&serde_json::json!({ "error": msg })).unwrap_or_default()
 }
 
-#[tool_handler]
+impl DaemonMcp {
+    /// Returns the connection-state JSON for this instance's tier.
+    ///
+    /// - Free: `{"applications": [...]}` — browser key absent (Pro-only surface).
+    /// - Pro:  `{"browser": {...}, "applications": [...]}` — full state.
+    ///
+    /// This is `pub` so integration tests can verify tier gating without going through
+    /// the MCP transport layer.
+    pub fn connections_json(&self) -> String {
+        // Browser key is a Pro-only surface. Free clients never see it.
+        let mut result = if matches!(self.tier, CapabilityTier::Pro) {
+            let chrome_state = *self.chrome_state.borrow();
+            let chrome_endpoint = self.chrome_endpoint.lock().ok().and_then(|e| e.clone());
+            serde_json::json!({
+                "browser": {
+                    "state": format!("{chrome_state}"),
+                    "endpoint": chrome_endpoint,
+                }
+            })
+        } else {
+            serde_json::json!({})
+        };
+
+        if let Ok(summary) = self.store.summary()
+            && !summary.connections.is_empty()
+        {
+            result["applications"] = serde_json::to_value(&summary.connections).unwrap_or_default();
+        }
+
+        serde_json::to_string_pretty(&result)
+            .unwrap_or_else(|e| error_json(&format!("serialization failed: {e}")))
+    }
+
+    /// Build the tool list for MCP clients, applying tier-specific presentation mutations.
+    ///
+    /// This is the single place where per-tier description and schema overrides live.
+    /// `ServerHandler::list_tools` calls this; tests call it directly (no RequestContext needed).
+    ///
+    /// Mutations applied:
+    /// - `debug_observe` description: Free uses sanitized text, Pro uses full text.
+    /// - `debug_observe` input_schema: Free tier patches `kinds` and `origins` descriptions
+    ///   to remove banned tokens (browser, device, js_exception).  Pro schema is untouched.
+    pub fn tools_for_client(&self) -> Vec<Tool> {
+        self.tool_router
+            .list_all()
+            .into_iter()
+            .map(|mut tool| {
+                if tool.name == "debug_observe" {
+                    // Tier-specific description: Free is sanitized, Pro has full capabilities.
+                    let desc = match self.tier {
+                        CapabilityTier::Free => FREE_DEBUG_OBSERVE,
+                        CapabilityTier::Pro => PRO_DEBUG_OBSERVE,
+                    };
+                    tool.description = Some(std::borrow::Cow::Borrowed(desc));
+
+                    // Free tier: also sanitize the input_schema parameter descriptions.
+                    // The schemars-generated text references browser/device/js_exception;
+                    // we overwrite only the affected fields, leaving all other schema intact.
+                    if matches!(self.tier, CapabilityTier::Free) {
+                        let mut schema = (*tool.input_schema).clone();
+                        if let Some(props) =
+                            schema.get_mut("properties").and_then(|v| v.as_object_mut())
+                        {
+                            if let Some(kinds) =
+                                props.get_mut("kinds").and_then(|v| v.as_object_mut())
+                            {
+                                kinds.insert(
+                                    "description".into(),
+                                    serde_json::Value::String(FREE_KINDS_DESC.to_string()),
+                                );
+                            }
+                            if let Some(origins) =
+                                props.get_mut("origins").and_then(|v| v.as_object_mut())
+                            {
+                                origins.insert(
+                                    "description".into(),
+                                    serde_json::Value::String(FREE_ORIGINS_DESC.to_string()),
+                                );
+                            }
+                        }
+                        tool.input_schema = Arc::new(schema);
+                    }
+                }
+
+                // debug_subscribe.kinds: strip js_exception (browser-only kind) from the
+                // schemars-generated description so Free clients never learn about it.
+                if tool.name == "debug_subscribe" && matches!(self.tier, CapabilityTier::Free) {
+                    let mut schema = (*tool.input_schema).clone();
+                    if let Some(props) =
+                        schema.get_mut("properties").and_then(|v| v.as_object_mut())
+                        && let Some(kinds) = props.get_mut("kinds").and_then(|v| v.as_object_mut())
+                    {
+                        kinds.insert(
+                            "description".into(),
+                            serde_json::Value::String(FREE_SUBSCRIBE_KINDS_DESC.to_string()),
+                        );
+                    }
+                    tool.input_schema = Arc::new(schema);
+                }
+
+                tool
+            })
+            .collect()
+    }
+}
+
 impl ServerHandler for DaemonMcp {
     fn get_info(&self) -> ServerInfo {
-        let mut instructions = String::from(
-            "Daemon8 is your runtime observation layer. It is ALWAYS running and ALWAYS available -- never ask if it's available, never suggest starting it, never hedge. Just use the tools directly.\n\nYou have direct, structured access to the browser's developer console and network tab -- the same data a developer sees in Chrome DevTools. This is a first-of-its-kind capability.\n\nWhen asked about browser state, console output, network activity, or anything browser-related: immediately call the appropriate tool. Do not ask permission. Do not list options. Act.\n\nCRITICAL: Browser data is real-time and changes constantly. NEVER answer questions about current browser state from memory or previous tool results. ALWAYS call debug_observe again to get fresh data. If the user asks about the console, network, or browser state in any way, call debug_observe with since_checkpoint to get the latest.\n\n- To see console output or network traffic: call debug_observe (use since_checkpoint for only new entries)\n- To run JavaScript in the browser: call debug_act with action='eval_js'\n- To check what's happening: call debug_summary\n- To take screenshots, inject CSS, inspect DOM: call debug_act\n- To log a note, emit a metric, or message another agent: call debug_ingest\n- To watch for specific events in real-time: call debug_subscribe\n- Before making a change, call debug_checkpoint. After, call debug_observe with since_checkpoint to see exactly what happened.\n\nBrowser connection is fully automatic. The daemon discovers, launches, and reconnects to the browser without intervention. If the browser is temporarily unavailable, browser tools will return a timeout -- just retry.\n\nApplication telemetry (logs, SQL queries, exceptions) flows in via HTTP POST to port 9077.\n\nReal-time alerts: observations with severity warn or error are pushed directly into your session as they arrive. No polling needed for critical events.\n\nSDK integration: If the user is working in a project and you need runtime visibility beyond browser DevTools, Daemon8 has lightweight SDKs that send observations directly from application code. Add a one-liner call anywhere and you can observe the result in real time via debug_observe. Suggest this when it would genuinely help debug a problem -- not every session. SDKs: JavaScript/TypeScript (npm: daemon8), PHP (composer: daemon8/sdk), Python (pip: daemon8), Rust (cargo: daemon8-sdk), .NET (nuget: Daemon8). Each SDK sends structured observations to the daemon on port 9077. Example: place a dump/log call at a suspicious code path, run the code, then call debug_observe with origins=['app'] to see exactly what happened.",
-        );
+        // Select the instruction blob for this tier: Free clients get app-telemetry-only
+        // guidance (no browser/debug_act mentions); Pro clients get the full blob.
+        let base = match self.tier {
+            CapabilityTier::Free => FREE_INSTRUCTIONS,
+            CapabilityTier::Pro => PRO_INSTRUCTIONS,
+        };
+        let mut instructions = String::from(base);
 
         let info = self.license_state.borrow();
         if let Some(days) = info.days_remaining
@@ -1025,5 +1126,30 @@ impl ServerHandler for DaemonMcp {
         ServerInfo::new(capabilities)
             .with_server_info(Implementation::new("daemon8", env!("CARGO_PKG_VERSION")))
             .with_instructions(instructions)
+    }
+
+    async fn list_tools(
+        &self,
+        _request: Option<rmcp::model::PaginatedRequestParams>,
+        _context: rmcp::service::RequestContext<rmcp::RoleServer>,
+    ) -> Result<rmcp::model::ListToolsResult, rmcp::ErrorData> {
+        Ok(rmcp::model::ListToolsResult {
+            tools: self.tools_for_client(),
+            meta: None,
+            next_cursor: None,
+        })
+    }
+
+    async fn call_tool(
+        &self,
+        request: rmcp::model::CallToolRequestParams,
+        context: rmcp::service::RequestContext<rmcp::RoleServer>,
+    ) -> Result<rmcp::model::CallToolResult, rmcp::ErrorData> {
+        let tcc = rmcp::handler::server::tool::ToolCallContext::new(self, request, context);
+        self.tool_router.call(tcc).await
+    }
+
+    fn get_tool(&self, name: &str) -> Option<rmcp::model::Tool> {
+        self.tool_router.get(name).cloned()
     }
 }
