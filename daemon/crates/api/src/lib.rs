@@ -529,7 +529,8 @@ async fn handle_chrome_act(State(state): State<ApiState>, Json(req): Json<ActReq
             match tokio::time::timeout(Duration::from_secs(30), rx).await {
                 Err(_) => error_json(StatusCode::GATEWAY_TIMEOUT, "timed out"),
                 Ok(reply) => match reply {
-                    Ok(Ok(())) => (StatusCode::OK, Json(serde_json::json!({ "status": "ok" }))).into_response(),
+                    Ok(Ok(())) => (StatusCode::OK, Json(serde_json::json!({ "status": "ok" })))
+                        .into_response(),
                     Ok(Err(e)) => error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
                     Err(_) => error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed"),
                 },
@@ -551,7 +552,8 @@ async fn handle_chrome_act(State(state): State<ApiState>, Json(req): Json<ActReq
             match tokio::time::timeout(Duration::from_secs(30), rx).await {
                 Err(_) => error_json(StatusCode::GATEWAY_TIMEOUT, "timed out"),
                 Ok(reply) => match reply {
-                    Ok(Ok(())) => (StatusCode::OK, Json(serde_json::json!({ "cleared": true }))).into_response(),
+                    Ok(Ok(())) => (StatusCode::OK, Json(serde_json::json!({ "cleared": true })))
+                        .into_response(),
                     Ok(Err(e)) => error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
                     Err(_) => error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed"),
                 },
@@ -596,7 +598,9 @@ async fn handle_chrome_act(State(state): State<ApiState>, Json(req): Json<ActReq
             match tokio::time::timeout(Duration::from_secs(30), rx).await {
                 Err(_) => error_json(StatusCode::GATEWAY_TIMEOUT, "timed out"),
                 Ok(reply) => match reply {
-                    Ok(Ok(())) => (StatusCode::OK, Json(serde_json::json!({ "set": true }))).into_response(),
+                    Ok(Ok(())) => {
+                        (StatusCode::OK, Json(serde_json::json!({ "set": true }))).into_response()
+                    }
                     Ok(Err(e)) => error_json(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
                     Err(_) => error_json(StatusCode::INTERNAL_SERVER_ERROR, "reply channel closed"),
                 },

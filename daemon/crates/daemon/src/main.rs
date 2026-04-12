@@ -1,7 +1,7 @@
 mod channel;
 mod client;
 mod config;
-#[cfg_attr(feature = "dev", allow(dead_code, unused_imports))]
+mod gate;
 mod license;
 mod screenshot;
 mod service;
@@ -19,7 +19,7 @@ use tokio_util::sync::CancellationToken;
 
 use daemon8_mcp::ChromeCommand;
 use daemon8_store::{SqliteStore, StateModel};
-use daemon8_types::Observation;
+use daemon8_types::{Capability, Observation};
 
 #[derive(Parser)]
 #[command(
@@ -153,19 +153,6 @@ async fn main() -> Result<()> {
         }
     };
 
-    // Only daemon startup requires a locally cached license. All CLI client
-    // commands hit an already-running daemon that validated its own license at
-    // startup -- double-checking here produces misleading errors and blocks
-    // legitimate operations (status, logs, install) during setup flows.
-    let license_exempt = !matches!(&command, Commands::Serve(_));
-    if !license_exempt && let Err(e) = license::quick_check() {
-        eprintln!("License error: {e:#}");
-        eprintln!();
-        eprintln!("  Run 'daemon8 setup' to configure your license.");
-        eprintln!("  Run 'daemon8 license status' to check license state.");
-        std::process::exit(1);
-    }
-
     match command {
         Commands::Serve(args) => cmd_serve(cli.config, args).await,
         Commands::Status(args) => client::cmd_status(args).await,
@@ -274,6 +261,17 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         cfg.browser.endpoint = endpoint.clone();
     }
 
+    // Evaluate capability tier once at startup. The daemon boots freely at
+    // Free tier when no valid license is present -- no hard error, no exit.
+    // Arc<Capability> is threaded to MCP (Phase 2 / FORGE) and Pro source
+    // spawns (Phase 3b / WARDEN) so they share the same evaluated instance.
+    let capability: Arc<Capability> = gate::evaluate(&cfg);
+    tracing::info!(
+        tier = ?capability.tier,
+        reasons = capability.reasons.len(),
+        "capability gate evaluated"
+    );
+
     let db_path = config::resolve_db_path(&cfg.storage.path);
     if let Some(parent) = db_path.parent() {
         std::fs::create_dir_all(parent)
@@ -333,6 +331,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         obs_tx.clone(),
         browser_binary,
         cancel.clone(),
+        capability.clone(),
     );
 
     // Store the chrome endpoint for lazy connection (triggered on first tool use).
@@ -343,23 +342,26 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         None
     };
 
-    let device_screenshot_fn: Option<daemon8_mcp::DeviceScreenshotFn> = if cfg.adb.enabled {
-        let addr: std::net::SocketAddrV4 =
-            cfg.adb.server_addr.parse().unwrap_or_else(|_| {
+    let device_screenshot_fn: Option<daemon8_mcp::DeviceScreenshotFn> =
+        if cfg.adb.enabled && capability.is_pro() {
+            let addr: std::net::SocketAddrV4 = cfg.adb.server_addr.parse().unwrap_or_else(|_| {
                 std::net::SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, 5037)
             });
-        let scan_interval = cfg.adb.scan_interval_secs;
-        let tx = obs_tx.clone();
-        let ct = cancel.clone();
-        tasks.spawn(async move {
-            if let Err(e) = daemon8_adb::connect_and_monitor(addr, scan_interval, tx, ct).await {
-                tracing::error!("ADB device monitor error: {e}");
-            }
-        });
-        Some(screenshot::build_screenshot_fn(addr))
-    } else {
-        None
-    };
+            let scan_interval = cfg.adb.scan_interval_secs;
+            let tx = obs_tx.clone();
+            let ct = cancel.clone();
+            let cap = capability.clone();
+            tasks.spawn(async move {
+                if let Err(e) =
+                    daemon8_adb::connect_and_monitor(addr, scan_interval, tx, ct, cap).await
+                {
+                    tracing::error!("ADB device monitor error: {e}");
+                }
+            });
+            Some(screenshot::build_screenshot_fn(addr))
+        } else {
+            None
+        };
 
     if cfg.ingestion.udp.enabled {
         let bind = cfg.ingestion.udp.bind.clone();
@@ -414,6 +416,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
             device_screenshot_fn.clone(),
             license_state_rx.clone(),
             sub_tx.clone(),
+            capability.clone(),
         );
         let cancel_on_eof = cancel.clone();
         let channel_broadcast_rx = broadcast_tx.subscribe();
@@ -450,6 +453,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     let mcp_license_rx = license_state_rx.clone();
     let mcp_cancel = cancel.child_token();
 
+    let mcp_capability = capability.clone();
     let mcp_http = rmcp::transport::streamable_http_server::StreamableHttpService::new(
         move || {
             Ok(daemon8_mcp::DaemonMcp::new(
@@ -461,6 +465,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
                 mcp_screenshot_fn.clone(),
                 mcp_license_rx.clone(),
                 sub_tx.clone(),
+                mcp_capability.clone(),
             ))
         },
         Arc::new(
@@ -975,6 +980,7 @@ fn spawn_chrome_command_handler(
     obs_tx: mpsc::UnboundedSender<Observation>,
     browser_path: Option<String>,
     cancel: CancellationToken,
+    capability: Arc<Capability>,
 ) -> tokio::sync::watch::Receiver<daemon8_chrome::ConnectionState> {
     let (status, state_rx) = daemon8_chrome::ConnectionStatus::new();
 
@@ -987,17 +993,27 @@ fn spawn_chrome_command_handler(
                 cmd = rx.recv() => {
                     match cmd {
                         Some(ChromeCommand::Connect { endpoint }) => {
+                            // Call-site gate: Chrome monitor requires Pro tier. The internal
+                            // gate in connect_and_monitor is defense-in-depth; this is the
+                            // primary check so no empty task is ever spawned in Free mode.
+                            if !capability.is_pro() {
+                                tracing::debug!("Chrome Connect ignored: Pro tier required");
+                                drop(action_tx.take());
+                                continue;
+                            }
+
                             let tx = obs_tx.clone();
                             let token = cancel.clone();
                             let (atx, action_rx) = mpsc::unbounded_channel();
                             let task_status = status.clone();
                             let bp = browser_path.clone();
                             let endpoint_for_task = endpoint.clone();
+                            let cap = capability.clone();
 
                             let spawned = handler.handle_connect(&endpoint, status.current(), || {
                                 tokio::spawn(async move {
                                     if let Err(e) = daemon8_chrome::connect_and_monitor(
-                                        endpoint_for_task, tx, action_rx, token, task_status, bp,
+                                        endpoint_for_task, tx, action_rx, token, task_status, bp, cap,
                                     ).await {
                                         tracing::error!("chrome monitor exited with error: {e}");
                                     }

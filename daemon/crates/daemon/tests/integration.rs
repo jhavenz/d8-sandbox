@@ -10,7 +10,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{broadcast, mpsc};
 
 use daemon8_store::{MemoryStore, SqliteStore, StateModel};
-use daemon8_types::{LicenseInfo, Observation};
+use daemon8_types::{Capability, CapabilityTier, LicenseInfo, Observation};
 
 // Spin up the full HTTP stack (ingest + api) on a random port.
 // Returns the base URL and a cancellation handle.
@@ -488,6 +488,10 @@ fn create_mcp(
         tokio::sync::watch::channel(daemon8_chrome::ConnectionState::Disconnected);
     let (sub_tx, _) = tokio::sync::watch::channel(None);
     let sub_tx = std::sync::Arc::new(sub_tx);
+    let capability = Arc::new(Capability {
+        tier: CapabilityTier::Pro,
+        reasons: vec![],
+    });
     daemon8_mcp::DaemonMcp::new(
         store,
         obs_tx,
@@ -497,11 +501,16 @@ fn create_mcp(
         None,
         license_rx,
         sub_tx,
+        capability,
     )
 }
 
+/// v2 session continuity invariant: runtime license state changes do NOT gate
+/// tool calls. Tools registered at startup (based on CapabilityGate tier at boot)
+/// continue to function for the full lifetime of a running session. License revocation
+/// is handled at the NEXT boot via CapabilityGate::evaluate() — not mid-session.
 #[tokio::test]
-async fn mcp_tools_gated_by_license_state() {
+async fn mcp_tools_not_gated_by_runtime_license_state() {
     use rmcp::ServiceExt;
     use rmcp::model::CallToolRequestParams;
 
@@ -550,10 +559,11 @@ async fn mcp_tools_gated_by_license_state() {
         "expected summary JSON, got: {text}"
     );
 
-    // Revoke the license
+    // Simulate license revocation mid-session via the watch channel.
+    // v2: this must NOT interrupt active tool calls — the session continues.
     license_tx.send_replace(LicenseInfo::expired("subscription expired".into()));
 
-    // debug_summary should now return license error
+    // debug_summary must still return valid summary data (runtime state not consulted).
     let result = client
         .call_tool(CallToolRequestParams::new("debug_summary"))
         .await
@@ -566,11 +576,15 @@ async fn mcp_tools_gated_by_license_state() {
         .map(|t| t.text.as_str())
         .unwrap_or("");
     assert!(
-        text.contains("subscription expired"),
-        "expected license error, got: {text}"
+        text.contains("observation_count"),
+        "v2: debug_summary must return valid data after license state change, got: {text}"
+    );
+    assert!(
+        !text.contains("subscription expired"),
+        "v2: debug_summary must NOT return a license error at runtime, got: {text}"
     );
 
-    // debug_observe should also be gated
+    // debug_observe must also continue functioning — tool registration is not revoked mid-session.
     let result = client
         .call_tool(
             CallToolRequestParams::new("debug_observe")
@@ -586,8 +600,8 @@ async fn mcp_tools_gated_by_license_state() {
         .map(|t| t.text.as_str())
         .unwrap_or("");
     assert!(
-        text.contains("subscription expired"),
-        "expected license error on observe, got: {text}"
+        !text.contains("subscription expired"),
+        "v2: debug_observe must NOT return a license error after runtime state change, got: {text}"
     );
 
     client.cancel().await.ok();
