@@ -7,7 +7,6 @@ use App\Models\ProcessedStripeEvent;
 use App\Models\User;
 use App\Services\EmailService;
 use App\Services\LicenseService;
-use App\Services\ReferralService;
 use App\Services\StripeService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -17,7 +16,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Stripe\Checkout\Session;
 use Stripe\Event;
-use Stripe\Exception\InvalidRequestException;
 use Stripe\Exception\SignatureVerificationException;
 use Stripe\Invoice;
 use Stripe\Subscription;
@@ -27,52 +25,10 @@ class StripeController extends Controller
     public function checkout(Request $request, StripeService $stripe): JsonResponse
     {
         $user = $request->user();
-        $trialLicense = $user->licenses()
-            ->whereNull('stripe_subscription_id')
-            ->whereNull('stripe_customer_id')
-            ->orderBy('created_at', 'desc')
-            ->first();
 
-        $discounts = [];
-        $extraMetadata = [];
-
-        $referralCode = strtoupper((string) $request->input('referral_code', ''));
-        if ($referralCode) {
-            $referrer = User::where('referral_code', $referralCode)->first();
-
-            $eligibleForDiscount = $referrer
-                && $referrer->id !== $user->id
-                && ! $user->referral_discount_used_at;
-
-            if ($eligibleForDiscount) {
-                $discounts[] = ['coupon' => config('services.stripe.referral_coupon')];
-                $extraMetadata['referrer_user_id'] = $referrer->id;
-                $extraMetadata['referral_coupon_id'] = config('services.stripe.referral_coupon');
-            }
-        }
-
-        try {
-            $session = $stripe->createCheckoutSession(
-                $user->email,
-                $trialLicense?->id,
-                $discounts,
-                $extraMetadata,
-            );
-        } catch (InvalidRequestException $e) {
-            // Stripe rejected the session due to a discount conflict (e.g. customer
-            // already has a coupon). Retry without the referral discount so the
-            // purchase is never blocked by a referral code.
-            if (! empty($discounts) && (str_contains($e->getMessage(), 'discount') || str_contains($e->getMessage(), 'coupon'))) {
-                Log::warning('referral_coupon_rejected_by_stripe', [
-                    'user_id' => $user->id,
-                    'coupon' => config('services.stripe.referral_coupon'),
-                    'error' => $e->getMessage(),
-                ]);
-                $session = $stripe->createCheckoutSession($user->email, $trialLicense?->id);
-            } else {
-                throw $e;
-            }
-        }
+        // v2: Free users have no license record; pass null so the webhook
+        // creates a new paid license via createPaidLicense() on completion.
+        $session = $stripe->createCheckoutSession($user->email, null);
 
         if (! $session->url) {
             return response()->json(['error' => 'failed to create checkout session'], 500);
@@ -100,7 +56,6 @@ class StripeController extends Controller
         StripeService $stripe,
         LicenseService $licenseService,
         EmailService $emailService,
-        ReferralService $referralService,
     ): JsonResponse {
         $signature = $request->header('Stripe-Signature');
 
@@ -144,7 +99,6 @@ class StripeController extends Controller
                         $event->data->object,
                         $licenseService,
                         $emailService,
-                        $referralService,
                         $checkoutQuantity,
                     ),
                     'invoice.paid' => $this->handleInvoicePaid(
@@ -182,7 +136,6 @@ class StripeController extends Controller
         Session $session,
         LicenseService $licenseService,
         EmailService $emailService,
-        ReferralService $referralService,
         int $quantity,
     ): void {
         $email = $session->customer_email ?? $session->customer_details?->email;
@@ -204,6 +157,7 @@ class StripeController extends Controller
             : null;
 
         if ($license) {
+            // Direct metadata-bound path: existing license ID was in checkout metadata.
             $license->update([
                 'stripe_customer_id' => $customerId,
                 'stripe_subscription_id' => $subscriptionId,
@@ -219,7 +173,24 @@ class StripeController extends Controller
                     'email' => $email,
                 ]);
             }
-            $licenseService->upgrade($email, $customerId, $subscriptionId);
+
+            // Try the email-based upgrade path first. Under v2 this will throw
+            // ModelNotFoundException for any user who has no existing license record
+            // (i.e. all Free users). The catch below handles that as the normal path.
+            // Log the branch so we can measure how often v1-style records are still
+            // being hit in production; when the count reaches zero we can delete upgrade().
+            try {
+                Log::info('stripe.checkout_upgrade_v1_path', [
+                    'session_id' => $session->id,
+                    'email' => $email,
+                ]);
+                $licenseService->upgrade($email, $customerId, $subscriptionId);
+            } catch (ModelNotFoundException) {
+                // v2 normal case: Free user has no existing license record.
+                // Lookup the user by email and create the first paid license.
+                $user = User::where('email', $email)->firstOrFail();
+                $licenseService->createPaidLicense($user, $customerId, $subscriptionId);
+            }
         }
 
         // Every license on this subscription shares the same
@@ -231,29 +202,9 @@ class StripeController extends Controller
             }
         }
 
-        // Sync user-level stripe_customer_id so the rewards job can post balance credits.
+        // Sync user-level stripe_customer_id.
         if ($user && ! $user->stripe_customer_id) {
             $user->update(['stripe_customer_id' => $customerId]);
-        }
-
-        // Attribute referral if a coupon was applied via a referral code.
-        $referrerUserId = $session->metadata['referrer_user_id'] ?? null;
-        $couponApplied = isset($session->metadata['referral_coupon_id']);
-
-        if ($user && $referrerUserId && $couponApplied) {
-            $referrer = User::find($referrerUserId);
-
-            if ($referrer && $referrer->id !== $user->id) {
-                $user->update(['referral_discount_used_at' => now()]);
-
-                // UNIQUE on stripe_event_key prevents double-creation on
-                // duplicate webhook deliveries.
-                $referralService->createHoldRecord($referrer, $user, $session->id);
-
-                if (! $user->referred_by_user_id) {
-                    $user->update(['referred_by_user_id' => $referrer->id]);
-                }
-            }
         }
 
         $emailService->sendPurchaseConfirmation($email);

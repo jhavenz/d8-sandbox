@@ -33,17 +33,19 @@ return new class extends Migration
         });
 
         // Backfill stripe_customer_id from each user's most recent paid license.
+        // Note: no table alias on UPDATE — SQLite does not support UPDATE with alias.
+        // Correlated subquery using unqualified `users.id` works on both SQLite and Postgres.
         DB::statement('
-            UPDATE users u
+            UPDATE users
             SET stripe_customer_id = (
                 SELECT l.stripe_customer_id
                 FROM licenses l
-                WHERE l.user_id = u.id
+                WHERE l.user_id = users.id
                   AND l.stripe_customer_id IS NOT NULL
                 ORDER BY l.created_at DESC
                 LIMIT 1
             )
-            WHERE u.stripe_customer_id IS NULL
+            WHERE stripe_customer_id IS NULL
         ');
 
         // Now safe to add NOT NULL constraint on referral_code.

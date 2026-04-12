@@ -19,24 +19,18 @@ class StripeService
         Stripe::setApiKey(config('services.stripe.secret'));
     }
 
-    /**
-     * @param  array<array{coupon: string}>  $discounts
-     * @param  array<string, string>  $extraMetadata
-     */
     public function createCheckoutSession(
         string $email,
         ?string $licenseId,
-        array $discounts = [],
-        array $extraMetadata = [],
     ): Session {
         $siteUrl = config('daemon8.site_url');
 
-        $metadata = $extraMetadata;
+        $metadata = [];
         if ($licenseId) {
             $metadata['license_id'] = $licenseId;
         }
 
-        $params = [
+        return Session::create([
             'mode' => 'subscription',
             'customer_email' => $email,
             'line_items' => [[
@@ -49,15 +43,9 @@ class StripeService
                 ],
             ]],
             'metadata' => $metadata,
-            'success_url' => "{$siteUrl}/dashboard?upgrade=success",
+            'success_url' => "{$siteUrl}/dashboard?checkout=success",
             'cancel_url' => "{$siteUrl}/dashboard",
-        ];
-
-        if (! empty($discounts)) {
-            $params['discounts'] = $discounts;
-        }
-
-        return Session::create($params);
+        ]);
     }
 
     public function createPortalSession(string $customerId): PortalSession

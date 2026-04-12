@@ -112,10 +112,55 @@ class StripeWebhookTest extends TestCase
     }
 
     // =====================================================================
-    // checkout.session.completed: trial -> paid upgrade
+    // checkout.session.completed: v2 Free -> Pro (no existing license record)
     // =====================================================================
 
-    public function test_checkout_completed_upgrades_trial_license_by_license_id(): void
+    public function test_checkout_completed_creates_new_license_for_free_user(): void
+    {
+        Queue::fake();
+
+        // v2 Free user: has an account but zero license records.
+        $user = $this->makeUser('free-user@example.com');
+        $this->assertSame(0, License::where('user_id', $user->id)->count());
+
+        $event = [
+            'id' => 'evt_checkout_free_'.uniqid(),
+            'type' => 'checkout.session.completed',
+            'data' => [
+                'object' => [
+                    'id' => 'cs_test_free_'.uniqid(),
+                    'object' => 'checkout.session',
+                    'customer_email' => $user->email,
+                    'customer' => 'cus_test_free',
+                    'subscription' => 'sub_test_free',
+                    'metadata' => [],
+                ],
+            ],
+        ];
+
+        $this->signedPost($event)->assertOk()->assertJson(['received' => true]);
+
+        // A brand-new license must have been created via createPaidLicense()
+        $license = License::where('user_id', $user->id)->first();
+        $this->assertNotNull($license, 'createPaidLicense() should create a license for a Free user');
+        $this->assertSame('cus_test_free', $license->stripe_customer_id);
+        $this->assertSame('sub_test_free', $license->stripe_subscription_id);
+        $this->assertTrue(
+            $license->expires_at->greaterThan(now()->addDays(360)),
+            'new paid license should expire approximately one year from now'
+        );
+
+        Queue::assertPushed(
+            SendPurchaseConfirmationEmail::class,
+            fn ($job) => $job->email === $user->email
+        );
+    }
+
+    // =====================================================================
+    // checkout.session.completed: v1 upgrade paths (license-id metadata + email fallback)
+    // =====================================================================
+
+    public function test_checkout_completed_upgrades_existing_license_by_license_id(): void
     {
         Queue::fake();
 
