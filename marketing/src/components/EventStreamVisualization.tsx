@@ -222,6 +222,7 @@ export function EventStreamVisualization() {
   const RING_PTS = hexPts(DCX, DCY, 50);
 
   return (
+    <>
     <svg
       ref={ref}
       className="efv-svg"
@@ -356,5 +357,7 @@ export function EventStreamVisualization() {
         ))}
       </g>
     </svg>
+    <p className="da-efv-legend">PRO unlocks browser CDP + device sources.</p>
+    </>
   );
 }
