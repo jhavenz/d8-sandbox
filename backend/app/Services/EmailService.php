@@ -39,6 +39,34 @@ class EmailService
         SendReferralCreditEmail::dispatch($email, $name, $totalCreditCents);
     }
 
+    /**
+     * Send the 48-hour expiry warning directly (not queued).
+     *
+     * Inline delivery is intentional: if Resend fails, the caller logs and
+     * continues. The expiry_warning_sent_at flag on the license ensures this
+     * email fires exactly once per lapse cycle regardless of retry behavior.
+     */
+    public function sendExpiryWarning(string $email): void
+    {
+        $siteUrl = config('daemon8.site_url');
+
+        $this->resend->emails->send([
+            'from' => 'Daemon8 <mail@havy.tech>',
+            'to' => [$email],
+            'subject' => 'Your Daemon8 Pro subscription expires in 48 hours',
+            'text' => implode("\n", [
+                'Your Daemon8 Pro subscription is ending. Browser and device',
+                'observation will stop working when it expires.',
+                '',
+                'Renew now to keep Pro features active:',
+                "  {$siteUrl}/dashboard",
+                '',
+                "You're receiving this because you have an active Daemon8 Pro",
+                'subscription at daemon8.ai.',
+            ]),
+        ]);
+    }
+
     public function doSendPurchaseConfirmation(string $email): void
     {
         $this->resend->emails->send([

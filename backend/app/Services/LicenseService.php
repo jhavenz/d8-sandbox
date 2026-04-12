@@ -78,6 +78,9 @@ class LicenseService
         foreach ($licenses as $license) {
             $license->update([
                 'expires_at' => $this->stackYear($license->expires_at),
+                // Clear the 48h warning flag so the next expiry cycle can
+                // trigger a fresh warning if the user schedules cancellation again.
+                'expiry_warning_sent_at' => null,
             ]);
         }
 

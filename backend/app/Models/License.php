@@ -27,6 +27,7 @@ class License extends Model
         'expires_at',
         'cancelled_at',
         'past_due_since',
+        'expiry_warning_sent_at',
         'activated_at',
         'last_verified_at',
     ];
@@ -37,6 +38,7 @@ class License extends Model
             'expires_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'past_due_since' => 'datetime',
+            'expiry_warning_sent_at' => 'datetime',
             'activated_at' => 'datetime',
             'last_verified_at' => 'datetime',
         ];

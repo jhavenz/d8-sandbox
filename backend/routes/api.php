@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountSummaryController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\LicenseController;
 use App\Http\Controllers\ReferralController;
+use App\Http\Controllers\ReVerifyController;
 use App\Http\Controllers\StripeController;
 use App\Http\Controllers\ValidateController;
 use App\Http\Controllers\WaitlistController;
@@ -45,6 +46,13 @@ Route::middleware(['auth', 'origin'])->group(function () {
     Route::post('/licenses/{license}/deactivate', [LicenseController::class, 'deactivate']);
     Route::post('/licenses/{license}/remove', [LicenseController::class, 'remove']);
     Route::get('/licenses/{license}/stripe-customer', [LicenseController::class, 'stripeCustomer']);
+
+    // Re-verify: literal route before wildcard to prevent 're-verify' being
+    // treated as a license model ID in the {license} binding below.
+    // session_id path: resolves Stripe checkout session → license for the
+    // Pro activation banner (webhook may not have fired yet → 404 is safe).
+    Route::post('/licenses/re-verify', [ReVerifyController::class, 'bySessionId']);
+    Route::post('/licenses/{license}/re-verify', [ReVerifyController::class, 'byLicenseId']);
 });
 
 // Daemon-facing: no session auth (license key is its auth). Throttled + no origin check.

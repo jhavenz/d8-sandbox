@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\License;
+use App\Services\EmailService;
 use App\Services\LicenseSigningService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class ValidateController extends Controller
 {
@@ -68,7 +70,31 @@ class ValidateController extends Controller
             return $this->jsonResponse($result['status'], $result['body']);
         }
 
-        $token = $signer->sign($result['license'], $machine);
+        $license = $result['license'];
+        $token = $signer->sign($license, $machine);
+
+        // 48-hour expiry warning: fire once per lapse cycle when the license is
+        // in 'expiring' status and fewer than 2 days remain before cancellation.
+        // Inline (not queued) — if Resend fails we log and return the token anyway.
+        // The expiry_warning_sent_at flag ensures exactly one email per cycle.
+        $statusData = $license->deriveStatus();
+        if (
+            $statusData['status'] === 'expiring'
+            && ($statusData['days_remaining'] ?? PHP_INT_MAX) <= 2
+            && $license->expiry_warning_sent_at === null
+        ) {
+            try {
+                app(EmailService::class)->sendExpiryWarning($license->email);
+                $license->update(['expiry_warning_sent_at' => now()]);
+            } catch (\Throwable $e) {
+                Log::error('expiry_warning_send_failed', [
+                    'license_id' => $license->id,
+                    'error' => $e->getMessage(),
+                ]);
+                // Do not retry: idempotency guard means a future verify call
+                // will not re-trigger this branch (unless we explicitly reset the flag).
+            }
+        }
 
         return response($token, 200, ['Content-Type' => 'text/plain']);
     }

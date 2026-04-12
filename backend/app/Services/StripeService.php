@@ -71,7 +71,14 @@ class StripeService
     }
 
     // Caller passes the result into the webhook handler so we don't make
-    // a Stripe round-trip while holding row locks. Returns 1 on any failure.
+    // a Stripe round-trip while holding row locks. Returns an object with at
+    // least a ->subscription property (string|StripeObject|null). Typed as
+    // object (not Session) so test mocks can return stdClass without a TypeError.
+    public function retrieveCheckoutSession(string $sessionId): object
+    {
+        return Session::retrieve($sessionId);
+    }
+
     public function retrieveCheckoutQuantity(string $sessionId): int
     {
         try {
