@@ -196,6 +196,158 @@ class ValidateTest extends TestCase
         $response->assertStatus(429);
     }
 
+    // ---- v2 Signed token: status + days_remaining field coverage ----
+
+    private function decodeTokenPayload(string $token): array
+    {
+        [$payloadB64] = explode('.', $token, 2);
+
+        return json_decode(base64_decode($payloadB64), true);
+    }
+
+    // Active subscription: status=active, days_remaining=null
+    public function test_validate_token_carries_active_status_for_active_subscription(): void
+    {
+        $license = $this->makeLicense([
+            'stripe_subscription_id' => 'sub_active_test',
+            'stripe_customer_id' => 'cus_active_test',
+            'expires_at' => now()->addYear(),
+        ]);
+        RateLimiter::clear('validate-key:'.$license->id);
+
+        $response = $this->postJson('/api/validate', [
+            'key' => $license->id,
+            'machine' => self::VALID_MACHINE,
+        ]);
+
+        $response->assertOk();
+        $payload = $this->decodeTokenPayload($response->getContent());
+
+        $this->assertSame('active', $payload['status']);
+        $this->assertNull($payload['days_remaining']);
+    }
+
+    // cancel_at_period_end: status=expiring, days_remaining > 0
+    public function test_validate_token_carries_expiring_status_when_cancel_at_period_end(): void
+    {
+        $license = $this->makeLicense([
+            'stripe_subscription_id' => 'sub_expiring_test',
+            'stripe_customer_id' => 'cus_expiring_test',
+            'cancelled_at' => now(),
+            'expires_at' => now()->addDays(5),
+        ]);
+        RateLimiter::clear('validate-key:'.$license->id);
+
+        $response = $this->postJson('/api/validate', [
+            'key' => $license->id,
+            'machine' => self::VALID_MACHINE,
+        ]);
+
+        $response->assertOk();
+        $payload = $this->decodeTokenPayload($response->getContent());
+
+        $this->assertSame('expiring', $payload['status']);
+        $this->assertGreaterThan(0, $payload['days_remaining']);
+        $this->assertLessThanOrEqual(5, $payload['days_remaining']);
+    }
+
+    // past_due within 72h grace window: status=past_due, days_remaining in [1,3]
+    public function test_validate_token_carries_past_due_status_within_grace_window(): void
+    {
+        $license = $this->makeLicense([
+            'stripe_subscription_id' => 'sub_pastdue_test',
+            'stripe_customer_id' => 'cus_pastdue_test',
+            'past_due_since' => now()->subHours(24),
+        ]);
+        RateLimiter::clear('validate-key:'.$license->id);
+
+        $response = $this->postJson('/api/validate', [
+            'key' => $license->id,
+            'machine' => self::VALID_MACHINE,
+        ]);
+
+        $response->assertOk();
+        $payload = $this->decodeTokenPayload($response->getContent());
+
+        $this->assertSame('past_due', $payload['status']);
+        // 24h elapsed of 72h grace → 48h remaining → 2 days remaining
+        $this->assertGreaterThanOrEqual(1, $payload['days_remaining']);
+        $this->assertLessThanOrEqual(3, $payload['days_remaining']);
+    }
+
+    // past_due > 72h: deriveStatus returns expired, token carries status=expired
+    public function test_validate_token_carries_expired_status_when_past_due_exceeds_grace(): void
+    {
+        $license = $this->makeLicense([
+            'stripe_subscription_id' => 'sub_overdue_test',
+            'stripe_customer_id' => 'cus_overdue_test',
+            'past_due_since' => now()->subHours(73),
+        ]);
+        RateLimiter::clear('validate-key:'.$license->id);
+
+        $response = $this->postJson('/api/validate', [
+            'key' => $license->id,
+            'machine' => self::VALID_MACHINE,
+        ]);
+
+        // hasPaidSubscription()=true (sub ID still set) → 402 guard bypassed → 200 with expired token
+        $response->assertOk();
+        $payload = $this->decodeTokenPayload($response->getContent());
+
+        $this->assertSame('expired', $payload['status']);
+        $this->assertSame(0, $payload['days_remaining']);
+    }
+
+    // Subscription nullified (cancel_immediately): status=expired in token but 200 returned.
+    // The user retains access until expires_at (already paid); the daemon reads status=expired
+    // in the token and surfaces "subscription canceled" to the user.
+    public function test_validate_token_carries_expired_status_for_nullified_subscription(): void
+    {
+        // Simulate nullifySubscription() outcome: stripe IDs cleared but expires_at preserved.
+        $license = $this->makeLicense([
+            'stripe_subscription_id' => null,
+            'stripe_customer_id' => null,
+            'expires_at' => now()->addYear(),
+        ]);
+        RateLimiter::clear('validate-key:'.$license->id);
+
+        // isExpired()=false (expires_at future) → 402 guard does NOT fire → 200 issued.
+        // Token payload carries status=expired so the daemon can tell the user.
+        $response = $this->postJson('/api/validate', [
+            'key' => $license->id,
+            'machine' => self::VALID_MACHINE,
+        ]);
+
+        $response->assertOk();
+        $payload = $this->decodeTokenPayload($response->getContent());
+
+        $this->assertSame('expired', $payload['status']);
+        $this->assertSame(0, $payload['days_remaining']);
+    }
+
+    // Recovery: past_due cleared → status=active
+    public function test_validate_token_shows_active_after_past_due_cleared(): void
+    {
+        $license = $this->makeLicense([
+            'stripe_subscription_id' => 'sub_recovered_test',
+            'stripe_customer_id' => 'cus_recovered_test',
+            'past_due_since' => null, // already cleared by recovery webhook
+            'expires_at' => now()->addYear(),
+        ]);
+        RateLimiter::clear('validate-key:'.$license->id);
+
+        $response = $this->postJson('/api/validate', [
+            'key' => $license->id,
+            'machine' => self::VALID_MACHINE,
+        ]);
+
+        $response->assertOk();
+        $payload = $this->decodeTokenPayload($response->getContent());
+
+        $this->assertSame('active', $payload['status']);
+        $this->assertNull($payload['days_remaining']);
+    }
+
     // Dead routes deleted: all three /licenses/by-key/* endpoints now 404
     public function test_deleted_license_routes_return_404(): void
     {

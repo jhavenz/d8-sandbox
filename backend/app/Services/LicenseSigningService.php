@@ -10,14 +10,20 @@ class LicenseSigningService
 
     public function sign(License $license, string $machine): string
     {
+        $statusData = $license->deriveStatus();
+
         $payload = json_encode([
             'key_v' => config('daemon8.license_key_v'),
             'key' => $license->id,
             'email' => $license->email,
-            'expires' => $license->expires_at->format('Y-m-d'),
+            'expires' => $license->expires_at?->format('Y-m-d'),
             'machine' => $machine,
             'valid_until' => now()->addHours(config('daemon8.token_validity_hours'))->toISOString(),
             'server_time' => now()->toISOString(),
+            // v2: status and days_remaining let the daemon surface renewal context
+            // to the LLM via get_info() without a separate API call.
+            'status' => $statusData['status'],
+            'days_remaining' => $statusData['days_remaining'],
         ]);
 
         $signature = sodium_crypto_sign_detached($payload, $this->getSecretKey());

@@ -558,8 +558,10 @@ class StripeWebhookTest extends TestCase
         $this->assertSame(1, ProcessedStripeEvent::where('event_id', $event['id'])->count());
     }
 
-    public function test_subscription_updated_is_acknowledged_without_side_effects(): void
+    public function test_subscription_updated_irrelevant_status_is_silently_acknowledged(): void
     {
+        // Statuses other than past_due and active (e.g. trialing, incomplete)
+        // are silently acked without any database side effects.
         $event = [
             'id' => 'evt_subupdate_'.uniqid(),
             'type' => 'customer.subscription.updated',
@@ -567,6 +569,7 @@ class StripeWebhookTest extends TestCase
                 'object' => [
                     'id' => 'sub_test_update',
                     'object' => 'subscription',
+                    'status' => 'trialing',
                 ],
             ],
         ];
@@ -574,5 +577,148 @@ class StripeWebhookTest extends TestCase
         $this->signedPost($event)->assertOk()->assertJson(['received' => true]);
 
         $this->assertSame(1, ProcessedStripeEvent::where('event_id', $event['id'])->count());
+    }
+
+    // =====================================================================
+    // customer.subscription.updated: past_due grace window tracking
+    // =====================================================================
+
+    public function test_subscription_updated_past_due_sets_past_due_since(): void
+    {
+        $user = $this->makeUser('pastdue@example.com');
+        $license = License::create([
+            'id' => app(LicenseService::class)->generateKey(),
+            'user_id' => $user->id,
+            'email' => $user->email,
+            'stripe_customer_id' => 'cus_pastdue',
+            'stripe_subscription_id' => 'sub_pastdue',
+            'expires_at' => now()->addYear(),
+        ]);
+
+        $this->assertNull($license->past_due_since);
+
+        $event = [
+            'id' => 'evt_pastdue_'.uniqid(),
+            'type' => 'customer.subscription.updated',
+            'data' => [
+                'object' => [
+                    'id' => 'sub_pastdue',
+                    'object' => 'subscription',
+                    'status' => 'past_due',
+                ],
+            ],
+        ];
+
+        $this->signedPost($event)->assertOk()->assertJson(['received' => true]);
+
+        $license->refresh();
+        $this->assertNotNull($license->past_due_since, 'past_due_since should be set when Stripe reports past_due');
+        $this->assertTrue(
+            $license->past_due_since->diffInSeconds(now(), true) < 5,
+            'past_due_since should be approximately now()'
+        );
+    }
+
+    public function test_subscription_updated_past_due_is_idempotent_and_does_not_overwrite_timestamp(): void
+    {
+        $user = $this->makeUser('pastdue-idem@example.com');
+        $originalPastDue = now()->subHours(10);
+        $license = License::create([
+            'id' => app(LicenseService::class)->generateKey(),
+            'user_id' => $user->id,
+            'email' => $user->email,
+            'stripe_customer_id' => 'cus_pastdue_idem',
+            'stripe_subscription_id' => 'sub_pastdue_idem',
+            'expires_at' => now()->addYear(),
+            'past_due_since' => $originalPastDue,
+        ]);
+
+        $event = [
+            'id' => 'evt_pastdue_idem_'.uniqid(),
+            'type' => 'customer.subscription.updated',
+            'data' => [
+                'object' => [
+                    'id' => 'sub_pastdue_idem',
+                    'object' => 'subscription',
+                    'status' => 'past_due',
+                ],
+            ],
+        ];
+
+        $this->signedPost($event)->assertOk()->assertJson(['received' => true]);
+
+        $license->refresh();
+        // The original timestamp must NOT be overwritten — grace window is
+        // anchored to the first past_due event, not the most recent retry.
+        $this->assertTrue(
+            $license->past_due_since->diffInSeconds($originalPastDue, true) < 2,
+            'past_due_since must not be overwritten on a repeat past_due event'
+        );
+    }
+
+    public function test_subscription_updated_active_recovery_clears_past_due_since(): void
+    {
+        $user = $this->makeUser('recovery@example.com');
+        $license = License::create([
+            'id' => app(LicenseService::class)->generateKey(),
+            'user_id' => $user->id,
+            'email' => $user->email,
+            'stripe_customer_id' => 'cus_recovery',
+            'stripe_subscription_id' => 'sub_recovery',
+            'expires_at' => now()->addYear(),
+            'past_due_since' => now()->subHours(48),
+        ]);
+
+        $this->assertNotNull($license->past_due_since);
+
+        $event = [
+            'id' => 'evt_recovery_'.uniqid(),
+            'type' => 'customer.subscription.updated',
+            'data' => [
+                'object' => [
+                    'id' => 'sub_recovery',
+                    'object' => 'subscription',
+                    'status' => 'active',
+                ],
+            ],
+        ];
+
+        $this->signedPost($event)->assertOk()->assertJson(['received' => true]);
+
+        $license->refresh();
+        $this->assertNull($license->past_due_since, 'payment recovery must clear past_due_since');
+    }
+
+    public function test_subscription_updated_active_with_no_past_due_is_a_noop(): void
+    {
+        // active status on a license that was never past_due should not error
+        $user = $this->makeUser('clean-renewal@example.com');
+        $license = License::create([
+            'id' => app(LicenseService::class)->generateKey(),
+            'user_id' => $user->id,
+            'email' => $user->email,
+            'stripe_customer_id' => 'cus_clean',
+            'stripe_subscription_id' => 'sub_clean',
+            'expires_at' => now()->addYear(),
+            'past_due_since' => null,
+        ]);
+
+        $event = [
+            'id' => 'evt_clean_'.uniqid(),
+            'type' => 'customer.subscription.updated',
+            'data' => [
+                'object' => [
+                    'id' => 'sub_clean',
+                    'object' => 'subscription',
+                    'status' => 'active',
+                ],
+            ],
+        ];
+
+        $this->signedPost($event)->assertOk()->assertJson(['received' => true]);
+
+        $license->refresh();
+        // Still null — no error, no spurious side effects
+        $this->assertNull($license->past_due_since);
     }
 }

@@ -110,7 +110,9 @@ class StripeController extends Controller
                         $licenseService,
                         $emailService,
                     ),
-                    'customer.subscription.updated' => null, // silent ack; cancelled_at is set at request time, renewal stacking handles quantity changes
+                    'customer.subscription.updated' => $this->handleSubscriptionUpdated(
+                        $event->data->object,
+                    ),
                     default => null,
                 };
             });
@@ -226,6 +228,35 @@ class StripeController extends Controller
         }
 
         $licenseService->extend($subscriptionId);
+    }
+
+    /**
+     * Track Stripe past_due status changes for the 72-hour grace window.
+     *
+     * On past_due: record past_due_since if not already set (idempotent — never
+     * overwrite the original timestamp so the grace window is anchored correctly).
+     *
+     * On recovery to active: clear past_due_since so deriveStatus() returns active
+     * on the next license verification call.
+     *
+     * All other subscription statuses (trialing, incomplete, unpaid, etc.) are
+     * silently acknowledged — our model does not track them.
+     */
+    private function handleSubscriptionUpdated(Subscription $subscription): void
+    {
+        $subscriptionId = $subscription->id;
+
+        if ($subscription->status === 'past_due') {
+            License::where('stripe_subscription_id', $subscriptionId)
+                ->whereNull('past_due_since')
+                ->update(['past_due_since' => now()]);
+        } elseif ($subscription->status === 'active') {
+            // Payment recovered. Clear the grace timer so the signed token
+            // returns status=active on the daemon's next re-verify call.
+            License::where('stripe_subscription_id', $subscriptionId)
+                ->whereNotNull('past_due_since')
+                ->update(['past_due_since' => null]);
+        }
     }
 
     private function handleSubscriptionDeleted(
