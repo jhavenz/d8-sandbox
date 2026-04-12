@@ -128,3 +128,123 @@ fn has_license_key_in_config() -> bool {
             })
             .unwrap_or(false)
 }
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use std::env;
+    use std::sync::Mutex;
+
+    use daemon8_types::CapabilityTier;
+
+    use super::*;
+    use crate::config::Config;
+
+    // Tests that mutate env vars must run serially.  `cargo test` runs tests
+    // in parallel by default; this Mutex forces gate tests to sequence so one
+    // test's env state does not bleed into another.
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    // Case 1 — dev feature gate.  Only compiled with `--features dev`.
+    // In dev builds every check is a no-op; the tier must be Pro with no failures.
+    #[cfg(feature = "dev")]
+    #[test]
+    fn dev_feature_always_pro() {
+        let cap = evaluate(&Config::default());
+        assert_eq!(cap.tier, CapabilityTier::Pro);
+        assert!(
+            cap.reasons.is_empty(),
+            "dev feature should produce zero gate failures, got: {:#?}",
+            cap.reasons
+        );
+    }
+
+    // Case 2 — DAEMON8_FORCE_FREE=1 forces a binary_channel failure.
+    // Other checks may also fail; the assertion only requires binary_channel
+    // to be present, confirming the env-override path fires.
+    // Safety: serial (ENV_LOCK) and single-threaded test executor.
+    #[cfg(not(feature = "dev"))]
+    #[test]
+    fn force_free_env_produces_binary_channel_failure() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        // SAFETY: tests run serially via ENV_LOCK; no other thread reads these vars.
+        unsafe {
+            env::set_var("DAEMON8_FORCE_FREE", "1");
+            env::remove_var("DAEMON8_LICENSE_KEY");
+        }
+        let cap = evaluate(&Config::default());
+        // SAFETY: same as above.
+        unsafe { env::remove_var("DAEMON8_FORCE_FREE") };
+
+        assert_eq!(cap.tier, CapabilityTier::Free);
+        assert!(
+            cap.reasons.iter().any(|f| f.check == "binary_channel"),
+            "expected binary_channel in reasons, got: {:#?}",
+            cap.reasons
+        );
+    }
+
+    // Case 3 — no license key triggers a config failure.
+    // Assumes no DAEMON8_LICENSE_KEY env var and no config.toml on disk
+    // (reliably true in CI; local runs with an installed license will have
+    // the config check pass, but the tier will still be Free due to
+    // entitlement/token_scope failures from the missing token cache).
+    // Safety: serial (ENV_LOCK) and single-threaded test executor.
+    #[cfg(not(feature = "dev"))]
+    #[test]
+    fn no_license_key_produces_config_failure() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        // SAFETY: tests run serially via ENV_LOCK; no other thread reads these vars.
+        unsafe {
+            env::remove_var("DAEMON8_FORCE_FREE");
+            env::remove_var("DAEMON8_LICENSE_KEY");
+        }
+        let cap = evaluate(&Config::default());
+
+        assert_eq!(cap.tier, CapabilityTier::Free);
+        assert!(
+            cap.reasons.iter().any(|f| f.check == "config"),
+            "expected config failure in reasons, got: {:#?}",
+            cap.reasons
+        );
+    }
+
+    // Case 4 — multiple independent failures are all recorded (pessimistic aggregation).
+    // FORCE_FREE=1 produces binary_channel; missing key produces config.
+    // Both must appear in reasons, proving the gate accumulates all failures
+    // rather than short-circuiting after the first.
+    // Safety: serial (ENV_LOCK) and single-threaded test executor.
+    #[cfg(not(feature = "dev"))]
+    #[test]
+    fn multiple_failures_all_recorded() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        // SAFETY: tests run serially via ENV_LOCK; no other thread reads these vars.
+        unsafe {
+            env::set_var("DAEMON8_FORCE_FREE", "1");
+            env::remove_var("DAEMON8_LICENSE_KEY");
+        }
+        let cap = evaluate(&Config::default());
+        // SAFETY: same as above.
+        unsafe { env::remove_var("DAEMON8_FORCE_FREE") };
+
+        assert_eq!(cap.tier, CapabilityTier::Free);
+        assert!(
+            cap.reasons.iter().any(|f| f.check == "binary_channel"),
+            "binary_channel missing from: {:#?}",
+            cap.reasons
+        );
+        assert!(
+            cap.reasons.iter().any(|f| f.check == "config"),
+            "config missing from: {:#?}",
+            cap.reasons
+        );
+        assert!(
+            cap.reasons.len() >= 2,
+            "expected ≥ 2 failures, got: {:#?}",
+            cap.reasons
+        );
+    }
+}

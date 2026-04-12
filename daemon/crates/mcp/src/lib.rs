@@ -281,6 +281,11 @@ pub struct DaemonMcp {
     device_screenshot_fn: Option<DeviceScreenshotFn>,
     license_state: tokio::sync::watch::Receiver<LicenseInfo>,
     subscription_tx: Arc<tokio::sync::watch::Sender<Option<Filter>>>,
+    // Tier is frozen per daemon process lifetime.  The tool_router is composed once at
+    // construction: Free tools are always registered; Pro tools are added only when
+    // capability.is_pro().  license_state is a watch receiver that may detect license
+    // changes at runtime, but it never triggers a router rebuild.  Free→Pro or Pro→Free
+    // transitions require a daemon restart.
     tier: CapabilityTier,
     tool_router: ToolRouter<Self>,
 }

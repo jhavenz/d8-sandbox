@@ -310,7 +310,7 @@ pub async fn connect_and_monitor(
             .first()
             .map(|f| f.reason.as_str())
             .unwrap_or("not entitled to Pro features");
-        tracing::debug!("Chrome monitor not started: Pro tier required ({reason})");
+        tracing::debug!("Browser monitor not started: Pro tier required ({reason})");
         return Ok(());
     }
 
@@ -339,12 +339,12 @@ pub async fn connect_and_monitor(
                             continue;
                         }
                         Err(launch_err) => {
-                            tracing::warn!("Chrome auto-launch failed: {launch_err}");
+                            tracing::warn!("Browser auto-launch failed: {launch_err}");
                         }
                     }
                 }
                 tracing::warn!(
-                    "Chrome not reachable: {e}, retrying in {}s...",
+                    "Browser not reachable: {e}, retrying in {}s...",
                     backoff.as_secs()
                 );
                 wait_or_cancel(backoff, &cancel).await;
@@ -358,7 +358,7 @@ pub async fn connect_and_monitor(
         match CdpClient::connect(&ws_url).await {
             Ok(client) => {
                 backoff = Duration::from_secs(5);
-                tracing::info!("Connected to Chrome at {endpoint}");
+                tracing::info!("Connected to browser at {endpoint}");
                 let client = Arc::new(client);
                 status.transition(ConnectionState::Connected);
 
@@ -378,13 +378,13 @@ pub async fn connect_and_monitor(
 
                 status.transition(ConnectionState::Reconnecting);
                 tracing::warn!(
-                    "Chrome disconnected, reconnecting in {}s...",
+                    "Browser disconnected, reconnecting in {}s...",
                     backoff.as_secs()
                 );
             }
             Err(e) => {
                 tracing::warn!(
-                    "Chrome connect failed: {e}, retrying in {}s...",
+                    "Browser connect failed: {e}, retrying in {}s...",
                     backoff.as_secs()
                 );
             }
@@ -461,7 +461,7 @@ async fn monitor_browser(
     let mut health_timer = tokio::time::interval(Duration::from_secs(20));
     health_timer.tick().await;
 
-    let mut sweep_timer = tokio::time::interval(Duration::from_secs(60));
+    let mut sweep_timer = tokio::time::interval(Duration::from_secs(10));
     sweep_timer.tick().await;
 
     loop {
@@ -470,7 +470,7 @@ async fn monitor_browser(
                 let before = pending_requests.len();
                 if before > 0 {
                     let now = std::time::Instant::now();
-                    pending_requests.retain(|_, v| now.duration_since(v.wall_clock).as_secs() < 60);
+                    pending_requests.retain(|_, v| now.duration_since(v.wall_clock).as_secs() < 10);
                     let removed = before - pending_requests.len();
                     if removed > 0 {
                         tracing::debug!(removed, remaining = pending_requests.len(), "swept stale pending requests");
@@ -537,7 +537,7 @@ async fn monitor_browser(
                 }
             }
             () = cancel.cancelled() => {
-                tracing::debug!("Chrome monitor cancelled");
+                tracing::debug!("Browser monitor cancelled");
                 return;
             }
         }
@@ -1587,8 +1587,8 @@ async fn launch_chrome(configured_path: Option<&str>) -> Result<String> {
             }
         }
         anyhow::bail!(
-            "Chrome is already running with user-data-dir {} (PID {pid}) but its DevTools \
-             port could not be discovered. Quit that Chrome instance and retry.",
+            "The browser is already running with user-data-dir {} (PID {pid}) but its DevTools \
+             port could not be discovered. Quit that browser instance and retry.",
             user_data_dir.display()
         );
     }
@@ -1605,7 +1605,7 @@ async fn launch_chrome(configured_path: Option<&str>) -> Result<String> {
         }
     };
 
-    tracing::info!("Launching Chrome (random debug port)...");
+    tracing::info!("Launching browser (random debug port)...");
 
     let mut cmd = std::process::Command::new(&chrome);
     cmd.arg("--remote-debugging-port=0")
@@ -1627,7 +1627,7 @@ async fn launch_chrome(configured_path: Option<&str>) -> Result<String> {
     }
 
     cmd.spawn()
-        .map_err(|e| anyhow::anyhow!("failed to launch Chrome: {e}"))?;
+        .map_err(|e| anyhow::anyhow!("failed to launch browser: {e}"))?;
 
     // Chrome writes DevToolsActivePort once the debug server is ready.
     // First line: port number. Second line: browser WebSocket path.
@@ -1640,12 +1640,12 @@ async fn launch_chrome(configured_path: Option<&str>) -> Result<String> {
             {
                 let endpoint = format!("http://127.0.0.1:{port}");
                 if cdp_client::discover_ws_url(&endpoint).await.is_ok() {
-                    tracing::info!("Chrome debug instance ready on port {port}");
+                    tracing::info!("Browser debug instance ready on port {port}");
                     return Ok(endpoint);
                 }
             }
         }
     }
 
-    anyhow::bail!("Chrome launched but DevToolsActivePort not found after 5s")
+    anyhow::bail!("Browser launched but DevToolsActivePort not found after 5s")
 }

@@ -283,6 +283,13 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
             .with_context(|| format!("opening database: {}", db_path.display()))?,
     );
 
+    // Unbounded channel — deliberate policy.  The daemon captures observations
+    // best-effort and losslessly: callers POST and return immediately; the store
+    // writer drains the receiver without backpressure.  Switching to a bounded
+    // channel would introduce dropped observations under burst load and change
+    // the data-contract that agents depend on.  Do not change to bounded without
+    // measuring the real burst profile, choosing a drop strategy (oldest vs
+    // newest), and documenting the trade-offs here.
     let (obs_tx, obs_rx) = mpsc::unbounded_channel::<Observation>();
     let (broadcast_tx, _broadcast_rx) = broadcast::channel::<String>(1000);
     let cancel = CancellationToken::new();
@@ -997,7 +1004,7 @@ fn spawn_chrome_command_handler(
                             // gate in connect_and_monitor is defense-in-depth; this is the
                             // primary check so no empty task is ever spawned in Free mode.
                             if !capability.is_pro() {
-                                tracing::debug!("Chrome Connect ignored: Pro tier required");
+                                tracing::debug!("Browser connect ignored: Pro tier required");
                                 drop(action_tx.take());
                                 continue;
                             }
@@ -1015,7 +1022,7 @@ fn spawn_chrome_command_handler(
                                     if let Err(e) = daemon8_chrome::connect_and_monitor(
                                         endpoint_for_task, tx, action_rx, token, task_status, bp, cap,
                                     ).await {
-                                        tracing::error!("chrome monitor exited with error: {e}");
+                                        tracing::error!("browser monitor exited with error: {e}");
                                     }
                                 })
                             });
@@ -1036,11 +1043,11 @@ fn spawn_chrome_command_handler(
                         Some(ChromeCommand::Action(browser_action)) => {
                             if let Some(ref atx) = action_tx {
                                 if atx.send(browser_action).is_err() {
-                                    tracing::warn!("Chrome action channel closed (browser disconnected?)");
+                                    tracing::warn!("Browser action channel closed (browser disconnected?)");
                                     action_tx = None;
                                 }
                             } else {
-                                tracing::warn!("Chrome action received but no active connection");
+                                tracing::warn!("Browser action received but no active connection");
                                 browser_action.reply_error("Browser not connected");
                             }
                         }

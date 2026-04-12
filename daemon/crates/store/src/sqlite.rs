@@ -188,6 +188,16 @@ impl StateModel for SqliteStore {
             param_values.push(Box::new(format!("%{text}%")));
         }
 
+        // Origin filter uses SQLite LIKE patterns against the origin_json column,
+        // e.g. "origin_json LIKE '%\"type\":\"application\"%'".  Each predicate is
+        // a full table scan — SQLite cannot use a B-tree index to accelerate
+        // substring LIKE matches.  This is acceptable in practice because the
+        // observation table is bounded by the TTL retention window (default 1 h,
+        // configurable via storage.retention in config.toml).  The TTL cleanup task
+        // runs every 60 s and enforces the ceiling via cleanup_before().  If
+        // retention is extended to multi-hour or multi-day windows in a high-volume
+        // deployment, consider adding a generated column or FTS5 table for origin
+        // filtering to avoid O(n) scans on large observation sets.
         if let Some(ref origins) = filter.origins {
             let mut origin_clauses = Vec::new();
             for origin in origins {
