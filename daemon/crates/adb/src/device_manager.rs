@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use anyhow::Result;
-use daemon8_types::{DevicePlatform, Observation, ObservationKind, Origin, Severity};
+use daemon8_types::{Capability, DevicePlatform, Observation, ObservationKind, Origin, Severity};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 
@@ -25,6 +25,7 @@ pub struct DeviceManager {
     obs_tx: UnboundedSender<Observation>,
     cancel: CancellationToken,
     scan_interval: std::time::Duration,
+    capability: Arc<Capability>,
 }
 
 impl DeviceManager {
@@ -33,6 +34,7 @@ impl DeviceManager {
         obs_tx: UnboundedSender<Observation>,
         cancel: CancellationToken,
         scan_interval_secs: u64,
+        capability: Arc<Capability>,
     ) -> Self {
         Self {
             transport: AdbTransport::new(addr),
@@ -40,10 +42,26 @@ impl DeviceManager {
             obs_tx,
             cancel,
             scan_interval: std::time::Duration::from_secs(scan_interval_secs),
+            capability,
         }
     }
 
     pub async fn run(&mut self) -> Result<()> {
+        // Pro source gate — checked at spawn entry before the device scan loop starts.
+        // If the daemon is running Free tier, return immediately without scanning for
+        // ADB devices. Loggingctl/Vega detection and logcat parser logic below are
+        // unreachable in Free mode.
+        if !self.capability.is_pro() {
+            let reason = self
+                .capability
+                .reasons
+                .first()
+                .map(|f| f.reason.as_str())
+                .unwrap_or("not entitled to Pro features");
+            tracing::debug!("ADB device manager not started: Pro tier required ({reason})");
+            return Ok(());
+        }
+
         tracing::info!("device manager started");
 
         loop {

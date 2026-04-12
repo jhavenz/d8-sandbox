@@ -543,12 +543,22 @@ pub(crate) async fn storage_set(
         "localstorage" | "localStorage" => {
             let k = key.replace('\'', "\\'");
             let v = value.replace('\'', "\\'");
-            eval_js(client, session_id, &format!("localStorage.setItem('{k}', '{v}')")).await?;
+            eval_js(
+                client,
+                session_id,
+                &format!("localStorage.setItem('{k}', '{v}')"),
+            )
+            .await?;
         }
         "sessionstorage" | "sessionStorage" => {
             let k = key.replace('\'', "\\'");
             let v = value.replace('\'', "\\'");
-            eval_js(client, session_id, &format!("sessionStorage.setItem('{k}', '{v}')")).await?;
+            eval_js(
+                client,
+                session_id,
+                &format!("sessionStorage.setItem('{k}', '{v}')"),
+            )
+            .await?;
         }
         "cookie" => {
             client
@@ -602,7 +612,10 @@ pub(crate) async fn element_at_point(
         .unwrap_or(json!({}));
 
     let node = &desc["node"];
-    let tag = node["localName"].as_str().unwrap_or("unknown").to_uppercase();
+    let tag = node["localName"]
+        .as_str()
+        .unwrap_or("unknown")
+        .to_uppercase();
 
     // Attributes are flattened pairs: [name0, val0, name1, val1, ...]
     let mut attrs = serde_json::Map::new();
@@ -683,7 +696,9 @@ mod tests {
     #[ignore = "requires Chrome with --remote-debugging-port=9222"]
     async fn integration_set_and_clear_viewport() {
         let (client, sid) = connect_to_chrome().await.expect("chrome connect");
-        set_viewport(&client, &sid, 390, 844, 3.0, true, Some("iPhone")).await.expect("set_viewport");
+        set_viewport(&client, &sid, 390, 844, 3.0, true, Some("iPhone"))
+            .await
+            .expect("set_viewport");
         clear_viewport(&client, &sid).await.expect("clear_viewport");
     }
 
@@ -691,15 +706,21 @@ mod tests {
     #[ignore = "requires Chrome with --remote-debugging-port=9222"]
     async fn integration_network_conditions() {
         let (client, sid) = connect_to_chrome().await.expect("chrome connect");
-        set_network_conditions(&client, &sid, "slow-3g").await.expect("slow-3g");
-        set_network_conditions(&client, &sid, "restore").await.expect("restore");
+        set_network_conditions(&client, &sid, "slow-3g")
+            .await
+            .expect("slow-3g");
+        set_network_conditions(&client, &sid, "restore")
+            .await
+            .expect("restore");
     }
 
     #[tokio::test]
     #[ignore = "requires Chrome with --remote-debugging-port=9222"]
     async fn integration_navigate() {
         let (client, sid) = connect_to_chrome().await.expect("chrome connect");
-        let title = navigate(&client, &sid, "https://example.com").await.expect("navigate");
+        let title = navigate(&client, &sid, "https://example.com")
+            .await
+            .expect("navigate");
         assert!(!title.is_empty(), "expected a page title");
     }
 
@@ -707,22 +728,39 @@ mod tests {
     #[ignore = "requires Chrome with --remote-debugging-port=9222"]
     async fn integration_storage_roundtrip() {
         let (client, sid) = connect_to_chrome().await.expect("chrome connect");
-        navigate(&client, &sid, "https://example.com").await.expect("navigate");
-        storage_set(&client, &sid, "localstorage", "d8_test_key", "hello").await.expect("storage_set");
-        let data = storage_inspect(&client, &sid).await.expect("storage_inspect");
+        navigate(&client, &sid, "https://example.com")
+            .await
+            .expect("navigate");
+        storage_set(&client, &sid, "localstorage", "d8_test_key", "hello")
+            .await
+            .expect("storage_set");
+        let data = storage_inspect(&client, &sid)
+            .await
+            .expect("storage_inspect");
         let val = data["local_storage"]["d8_test_key"].as_str().unwrap_or("");
         assert_eq!(val, "hello", "localStorage roundtrip failed");
-        storage_clear(&client, &sid, "local_storage").await.expect("storage_clear");
-        let after = storage_inspect(&client, &sid).await.expect("storage_inspect after");
-        assert!(after["local_storage"]["d8_test_key"].is_null(), "key should be gone");
+        storage_clear(&client, &sid, "local_storage")
+            .await
+            .expect("storage_clear");
+        let after = storage_inspect(&client, &sid)
+            .await
+            .expect("storage_inspect after");
+        assert!(
+            after["local_storage"]["d8_test_key"].is_null(),
+            "key should be gone"
+        );
     }
 
     #[tokio::test]
     #[ignore = "requires Chrome with --remote-debugging-port=9222"]
     async fn integration_element_at_point() {
         let (client, sid) = connect_to_chrome().await.expect("chrome connect");
-        navigate(&client, &sid, "https://example.com").await.expect("navigate");
-        let el = element_at_point(&client, &sid, 100.0, 100.0).await.expect("element_at_point");
+        navigate(&client, &sid, "https://example.com")
+            .await
+            .expect("navigate");
+        let el = element_at_point(&client, &sid, 100.0, 100.0)
+            .await
+            .expect("element_at_point");
         assert!(el.get("tag").is_some(), "expected tag field");
     }
 }
