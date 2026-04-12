@@ -230,13 +230,16 @@ function HeroStream() {
       }
     };
 
-    gsap.ticker.add(tick);
+    // Respect prefers-reduced-motion: skip the animation entirely.
+    // The canvas is aria-hidden, so no content is lost for motion-sensitive users.
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!prefersReducedMotion) gsap.ticker.add(tick);
 
     const ro = new ResizeObserver(resize);
     ro.observe(wrap);
 
     return () => {
-      gsap.ticker.remove(tick);
+      if (!prefersReducedMotion) gsap.ticker.remove(tick);
       ro.disconnect();
     };
   }, []);

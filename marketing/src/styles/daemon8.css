@@ -3721,3 +3721,17 @@
     text-align: left;
   }
 }
+
+/* ═══════════════════════════════════════════
+   Reduced-motion accessibility overrides
+   ═══════════════════════════════════════════ */
+
+/* ScrollReveal: collapse the JS-applied inline transition so content
+   appears immediately when the user prefers reduced motion.
+   The JS effect also short-circuits to instant reveal, but this CSS
+   guard covers any edge case where the JS fires after the first paint. */
+@media (prefers-reduced-motion: reduce) {
+  .da-scroll-reveal {
+    transition: none !important;
+  }
+}

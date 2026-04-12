@@ -18,7 +18,10 @@ export function ScrollReveal({
     const el = ref.current;
     if (!el) return;
 
-    if (revealedRef.current) {
+    // Users who prefer reduced motion see content immediately — no scroll animation.
+    // The .da-scroll-reveal CSS class also collapses the transition to none via @media.
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || revealedRef.current) {
+      revealedRef.current = true;
       setVisible(true);
       return;
     }
@@ -48,7 +51,7 @@ export function ScrollReveal({
   return (
     <div
       ref={ref}
-      className={className || undefined}
+      className={className ? `da-scroll-reveal ${className}` : 'da-scroll-reveal'}
       style={{
         opacity: visible ? 1 : 0,
         transform: visible ? 'translateY(0)' : 'translateY(24px)',

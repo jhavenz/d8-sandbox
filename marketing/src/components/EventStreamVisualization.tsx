@@ -60,6 +60,11 @@ export function EventStreamVisualization() {
   useGSAP(() => {
     const svg = ref.current!;
 
+    // Respect prefers-reduced-motion: skip all animation when the user opts out.
+    // The SVG renders statically (source nodes, paths, labels) — content is preserved.
+    const mm = gsap.matchMedia();
+    mm.add('(prefers-reduced-motion: no-preference)', () => {
+
     const P = gsap.utils.toArray<SVGCircleElement>('.efv-p', svg);
     const dots = gsap.utils.toArray<SVGCircleElement>('.efv-db-dot', svg);
     let dotIdx = 0;
@@ -210,6 +215,7 @@ export function EventStreamVisualization() {
       ease: 'none',
     });
 
+    }); // end mm.add — reduced-motion guard
   }, { scope: ref });
 
   const HEX_PTS  = hexPts(DCX, DCY, 50);
