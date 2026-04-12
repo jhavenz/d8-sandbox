@@ -459,8 +459,35 @@ impl DaemonMcp {
     #[tool(name = "debug_summary")]
     async fn debug_summary(&self) -> String {
         match self.store.summary() {
-            Ok(summary) => serde_json::to_string_pretty(&summary)
-                .unwrap_or_else(|e| error_json(&format!("serialization failed: {e}"))),
+            Ok(summary) => {
+                // Augment the store-derived summary with daemon identity fields so callers
+                // can confirm which binary and tier they are talking to.
+                match serde_json::to_value(&summary) {
+                    Ok(mut val) => {
+                        if let Some(obj) = val.as_object_mut() {
+                            #[cfg(feature = "dev")]
+                            let version = concat!(env!("CARGO_PKG_VERSION"), "-dev");
+                            #[cfg(not(feature = "dev"))]
+                            let version = env!("CARGO_PKG_VERSION");
+                            obj.insert(
+                                "daemon_version".into(),
+                                serde_json::Value::String(version.to_string()),
+                            );
+                            let tier = match self.tier {
+                                CapabilityTier::Pro => "Pro",
+                                CapabilityTier::Free => "Free",
+                            };
+                            obj.insert(
+                                "capability_tier".into(),
+                                serde_json::Value::String(tier.to_string()),
+                            );
+                        }
+                        serde_json::to_string_pretty(&val)
+                            .unwrap_or_else(|e| error_json(&format!("serialization failed: {e}")))
+                    }
+                    Err(e) => error_json(&format!("serialization failed: {e}")),
+                }
+            }
             Err(e) => error_json(&format!("summary failed: {e}")),
         }
     }

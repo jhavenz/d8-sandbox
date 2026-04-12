@@ -54,7 +54,7 @@ image = { version = "0.25", optional = true, default-features = false, features 
 
 [features]
 default = []
-dev = ["xcap"]
+dev = ["xcap", "daemon8-mcp/dev"]
 xcap = ["dep:xcap", "dep:image"]
 
 [dev-dependencies]
