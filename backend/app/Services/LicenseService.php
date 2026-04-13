@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class LicenseService
 {
@@ -20,6 +21,16 @@ class LicenseService
         }
 
         return $key;
+    }
+
+    public function createFreeLicense(User $user): License
+    {
+        return License::create([
+            'id' => 'f_'.Str::random(24),
+            'user_id' => $user->id,
+            'email' => $user->email,
+            'tier' => 'free',
+        ]);
     }
 
     public function createTrialLicense(User $user): License

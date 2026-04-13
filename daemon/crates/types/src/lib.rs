@@ -212,10 +212,33 @@ pub enum CapabilityTier {
 /// `check` is a well-known compile-time label; `reason` is runtime detail.
 #[derive(Debug, Clone, Serialize)]
 pub struct GateFailure {
-    /// Which check failed: "binary_channel" | "config" | "entitlement" | "token_scope".
-    pub check: &'static str,
-    /// Human-readable explanation of why the check did not pass.
+    pub check: GateCheck,
     pub reason: String,
+}
+
+/// Which specific gate evaluation voted Free rather than Pro.
+/// Snake-case serialization matches the existing wire format exactly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GateCheck {
+    BinaryChannel,
+    Config,
+    Entitlement,
+    TokenScope,
+    TokenTier,
+}
+
+impl fmt::Display for GateCheck {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let s = match self {
+            Self::BinaryChannel => "binary_channel",
+            Self::Config => "config",
+            Self::Entitlement => "entitlement",
+            Self::TokenScope => "token_scope",
+            Self::TokenTier => "token_tier",
+        };
+        f.write_str(s)
+    }
 }
 
 /// The resolved capability set for this daemon instance.
@@ -429,7 +452,8 @@ pub struct RuntimeSummary {
 /// the server. Defaults to [`Active`][LicenseStatus::Active] when no server-supplied
 /// status is available (dev builds, first boot before the initial check, tokens from
 /// older server versions that pre-date Wave B).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum LicenseStatus {
     /// Subscription active and in good standing.
     #[default]
@@ -505,6 +529,83 @@ pub fn license_status_notification_text(status: LicenseStatus, days: Option<i64>
              Update your payment method at https://daemon8.ai \
              to avoid service interruption."
             .into(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ToolCallCounters — tracks MCP tool invocation frequency and daemon uptime.
+// Lives here so both crates/mcp and crates/daemon can reference it without
+// introducing a circular dependency.
+// ---------------------------------------------------------------------------
+
+pub struct ToolCallCounters {
+    counts: std::sync::Mutex<HashMap<String, u64>>,
+    started_at: std::time::Instant,
+}
+
+impl Default for ToolCallCounters {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl std::fmt::Debug for ToolCallCounters {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let count = self.counts.lock().map(|m| m.len()).unwrap_or(0);
+        f.debug_struct("ToolCallCounters")
+            .field("distinct_tools", &count)
+            .field("uptime_hours", &self.uptime_hours())
+            .finish()
+    }
+}
+
+impl ToolCallCounters {
+    pub fn new() -> Self {
+        Self {
+            counts: std::sync::Mutex::new(HashMap::new()),
+            started_at: std::time::Instant::now(),
+        }
+    }
+
+    pub fn increment(&self, tool_name: &str) {
+        let mut m = match self.counts.lock() {
+            Ok(g) => g,
+            Err(e) => e.into_inner(),
+        };
+        if let Some(count) = m.get_mut(tool_name) {
+            *count += 1;
+        } else {
+            m.insert(tool_name.to_owned(), 1);
+        }
+    }
+
+    /// Drain all counters, returning bucketed strings and resetting to zero.
+    /// Buckets: "1-20", "21-100", "100+". Tools with zero calls are omitted.
+    pub fn drain_and_bucket(&self) -> HashMap<String, &'static str> {
+        let mut m = match self.counts.lock() {
+            Ok(g) => g,
+            Err(e) => e.into_inner(),
+        };
+        let result = m
+            .iter()
+            .filter(|(_, v)| **v > 0)
+            .map(|(k, v)| {
+                let bucket = match *v {
+                    1..=20 => "1-20",
+                    21..=100 => "21-100",
+                    _ => "100+",
+                };
+                (k.clone(), bucket)
+            })
+            .collect();
+        m.clear();
+        result
+    }
+
+    /// Elapsed hours since daemon start, rounded to one decimal place.
+    pub fn uptime_hours(&self) -> f64 {
+        let secs = self.started_at.elapsed().as_secs_f64();
+        (secs / 3600.0 * 10.0).round() / 10.0
     }
 }
 

@@ -1,4 +1,3 @@
-use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex as StdMutex;
@@ -14,46 +13,23 @@ use tokio::sync::{Notify, watch};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
-use daemon8_types::{LicenseInfo, LicenseStatus, LicenseStatusNotifier};
+use daemon8_types::{CapabilityTier, LicenseInfo, LicenseStatus, LicenseStatusNotifier, ToolCallCounters};
+
+use crate::license_key::LicenseKey;
 
 const CLOCK_SKEW_THRESHOLD_SECS: i64 = 300; // 5 minutes
 const EXPECTED_KEY_V: u32 = 1;
 
-pub(crate) fn license_server_url() -> String {
-    std::env::var("DAEMON8_LICENSE_SERVER")
-        .unwrap_or_else(|_| "https://daemon8.ai/api/validate".to_string())
-}
-
-fn check_interval() -> Duration {
-    std::env::var("DAEMON8_CHECK_INTERVAL_SECS")
-        .ok()
-        .and_then(|s| s.parse::<u64>().ok())
-        .map(Duration::from_secs)
-        .unwrap_or_else(|| Duration::from_secs(8 * 3600))
-}
-
 // Embedded public key -- production builds use the real key.
-// Tests can override via DAEMON8_LICENSE_PUBLIC_KEY env var (base64-encoded).
+// Integration tests override via LicensingConfig.verifying_key_override.
 #[cfg(not(feature = "dev"))]
 const EMBEDDED_PUBLIC_KEY: [u8; PUBLIC_KEY_LENGTH] = *include_bytes!("../keys/public.key");
-
-#[cfg(not(feature = "dev"))]
-fn license_public_key() -> [u8; PUBLIC_KEY_LENGTH] {
-    if let Ok(b64) = std::env::var("DAEMON8_LICENSE_PUBLIC_KEY") {
-        let bytes = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &b64)
-            .expect("DAEMON8_LICENSE_PUBLIC_KEY must be valid base64");
-        let mut key = [0u8; PUBLIC_KEY_LENGTH];
-        key.copy_from_slice(&bytes[..PUBLIC_KEY_LENGTH]);
-        return key;
-    }
-    EMBEDDED_PUBLIC_KEY
-}
 
 #[derive(Debug, serde::Deserialize, Clone)]
 struct LicensePayload {
     key_v: u32,
     #[allow(dead_code)]
-    key: String,
+    key: LicenseKey,
     #[allow(dead_code)]
     email: String,
     expires: String,
@@ -63,7 +39,7 @@ struct LicensePayload {
     // Q1A-1: subscription status and remaining days from backend Wave B.
     // Both are optional -- older tokens and offline-fallback tokens may omit them.
     #[serde(default)]
-    status: Option<String>,
+    status: Option<LicenseStatus>,
     #[serde(default)]
     days_remaining: Option<i64>,
 }
@@ -75,7 +51,7 @@ struct LicensePayload {
 /// Parse a raw status string from the verify endpoint into [`LicenseStatus`].
 /// Unknown or missing values default to `Active` so the daemon never degrades
 /// on tokens from an older server version that pre-dates Wave B.
-fn parse_license_status(raw: Option<&str>) -> LicenseStatus {
+fn status_from_db_str(raw: Option<&str>) -> LicenseStatus {
     match raw {
         Some("active") => LicenseStatus::Active,
         Some("expiring") => LicenseStatus::Expiring,
@@ -239,7 +215,7 @@ impl LicenseStateDb {
             .query_row("SELECT cached_status FROM state WHERE id = 1", [], |r| {
                 r.get::<_, String>(0)
             })
-            .map(|s| parse_license_status(Some(&s)))
+            .map(|s| status_from_db_str(Some(&s)))
             .unwrap_or(LicenseStatus::Active)
     }
 
@@ -283,6 +259,10 @@ pub struct LicenseGuard {
     state_tx: Arc<watch::Sender<LicenseInfo>>,
     config_dir: PathBuf,
     key: String,
+    machine_id: String,
+    server_url: String,
+    check_interval_secs: u64,
+    verifying_key_bytes: [u8; PUBLIC_KEY_LENGTH],
     clock_skew_detected: Arc<AtomicBool>,
     /// Persistent license state DB. Records status changes for Q1A-2 injection.
     state_db: Arc<LicenseStateDb>,
@@ -294,6 +274,7 @@ pub struct LicenseGuard {
     /// Wakes the periodic-check loop immediately for an out-of-band re-verification
     /// (Q1A-6).  `notifier().request_reverify()` calls `notify_one()` here.
     reverify_notify: Arc<Notify>,
+    counters: Arc<ToolCallCounters>,
 }
 
 impl std::fmt::Debug for LicenseGuard {
@@ -314,8 +295,6 @@ impl LicenseGuard {
 
     /// Returns the Q1A-2/Q1A-6 notifier for this guard.
     /// FORGE stores the returned `Arc` and calls it on each Pro-tool response.
-    // allow: wired by FORGE in Batch 4 Part B; defined here to expose the contract.
-    #[allow(dead_code)]
     pub fn notifier(&self) -> Arc<dyn LicenseStatusNotifier> {
         Arc::new(LicenseNotifierImpl {
             state_db: self.state_db.clone(),
@@ -367,7 +346,7 @@ impl LicenseStatusNotifier for LicenseNotifierImpl {
             return None;
         }
 
-        let status = parse_license_status(Some(&status_str));
+        let status = status_from_db_str(Some(&status_str));
         // Pass None for days -- the state DB does not cache days_remaining.
         // The message text omits the "(N days remaining)" suffix gracefully.
         Some(daemon8_types::license_status_notification_text(
@@ -399,7 +378,7 @@ impl LicenseStatusNotifier for LicenseNotifierImpl {
 }
 
 fn info_from_payload(payload: &LicensePayload) -> LicenseInfo {
-    let status = parse_license_status(payload.status.as_deref());
+    let status = payload.status.unwrap_or_default();
     // Prefer server-supplied days_remaining over local date arithmetic.
     // The server value accounts for subscription grace periods and billing
     // cycles that local date math cannot compute.
@@ -420,7 +399,7 @@ fn info_from_payload(payload: &LicensePayload) -> LicenseInfo {
 
 #[cfg(feature = "dev")]
 impl LicenseGuard {
-    pub async fn initialize(_config_dir: &Path) -> Result<Self> {
+    pub async fn initialize(_config: &crate::config::Config, counters: Arc<ToolCallCounters>) -> Result<Self> {
         tracing::debug!("license check skipped (dev build)");
         let (tx, _rx) = watch::channel(LicenseInfo::valid());
         // Dev builds use an in-memory state DB -- no file I/O, no side effects.
@@ -430,12 +409,17 @@ impl LicenseGuard {
         );
         Ok(Self {
             state_tx: Arc::new(tx),
-            config_dir: _config_dir.to_path_buf(),
+            config_dir: _config.config_dir.clone(),
             key: String::new(),
+            machine_id: String::new(),
+            server_url: _config.licensing.server_url.clone(),
+            check_interval_secs: _config.licensing.check_interval_secs,
+            verifying_key_bytes: [0u8; PUBLIC_KEY_LENGTH],
             clock_skew_detected: Arc::new(AtomicBool::new(false)),
             state_db,
             restart_requested: Arc::new(AtomicBool::new(false)),
             reverify_notify: Arc::new(Notify::new()),
+            counters,
         })
     }
 
@@ -443,12 +427,16 @@ impl LicenseGuard {
         self.state_tx.subscribe()
     }
 
-    pub fn start_periodic_check(&self, _tasks: &mut JoinSet<()>, _cancel: CancellationToken) {}
+    pub fn start_periodic_check(&self, _tasks: &mut JoinSet<()>, _cancel: CancellationToken, _telemetry_extended: bool) {}
 }
+
+// End of cfg(feature = "dev") LicenseGuard impl.
 
 #[cfg(not(feature = "dev"))]
 impl LicenseGuard {
-    pub async fn initialize(config_dir: &Path) -> Result<Self> {
+    pub async fn initialize(config: &crate::config::Config, counters: Arc<ToolCallCounters>) -> Result<Self> {
+        let config_dir = &config.config_dir;
+
         // Open the persistent state DB first so both boot paths can use it.
         // Falls back to an in-memory DB if the config dir is not writable,
         // keeping the daemon functional even in constrained environments.
@@ -458,38 +446,50 @@ impl LicenseGuard {
                 .expect("in-memory license state DB must always succeed")
         }));
 
-        // Free-boot: no license key configured → initialize with an expired
-        // state and return Ok. CapabilityGate already determined the tier at
-        // startup; this guard defaults to expired so MCP and downstream
-        // watchers see a consistent Free signal without blocking boot.
-        // start_periodic_check() will attempt online validation every 8h
-        // and simply warn on failure — no panic, no cancel.
-        let key = match obtain_license_key(config_dir) {
-            Ok(k) => k,
-            Err(_) => {
-                let (tx, _rx) = watch::channel(LicenseInfo::expired("no license".into()));
-                return Ok(Self {
-                    state_tx: Arc::new(tx),
-                    config_dir: config_dir.to_path_buf(),
-                    key: String::new(),
-                    clock_skew_detected: Arc::new(AtomicBool::new(false)),
-                    state_db,
-                    restart_requested: Arc::new(AtomicBool::new(false)),
-                    reverify_notify: Arc::new(Notify::new()),
-                });
-            }
-        };
-        let cache_path = config_dir.join("token.cache");
+        // Free-boot: no license key configured -> start as Free tier.
+        // CapabilityGate already determined the tier at startup; this guard
+        // defaults to expired so MCP and downstream watchers see a consistent
+        // Free signal without blocking boot.
+        // Resolve the verifying key: test override takes precedence over the
+        // compile-time embedded key. This is the single place where the key
+        // bytes are determined for the lifetime of this guard.
+        let verifying_key_bytes = config
+            .licensing
+            .verifying_key_override
+            .unwrap_or(EMBEDDED_PUBLIC_KEY);
 
-        let payload = match validate_online(&key).await {
+        let key = config.licensing.key.clone();
+        if key.is_empty() {
+            let (tx, _rx) = watch::channel(LicenseInfo::expired("no license".into()));
+            return Ok(Self {
+                state_tx: Arc::new(tx),
+                config_dir: config_dir.clone(),
+                key: String::new(),
+                machine_id: config.machine_id.clone(),
+                server_url: config.licensing.server_url.clone(),
+                check_interval_secs: config.licensing.check_interval_secs,
+                verifying_key_bytes,
+                clock_skew_detected: Arc::new(AtomicBool::new(false)),
+                state_db,
+                restart_requested: Arc::new(AtomicBool::new(false)),
+                reverify_notify: Arc::new(Notify::new()),
+                counters,
+            });
+        }
+
+        let cache_path = config_dir.join("token.cache");
+        let mid = config.machine_id.clone();
+
+        let server_url = config.licensing.server_url.clone();
+        let payload = match validate_online(&key, &mid, false, &server_url, &verifying_key_bytes, None, None).await {
             Ok(token) => {
                 std::fs::create_dir_all(config_dir).ok();
                 std::fs::write(&cache_path, &token)
                     .with_context(|| format!("writing token cache to {}", cache_path.display()))?;
-                verify_and_decode(&token, &license_public_key())?
+                verify_and_decode(&token, &verifying_key_bytes)?
             }
             Err(e) => {
-                if let Some(payload) = load_cached_token(&cache_path)? {
+                if let Some(payload) = load_cached_token(&cache_path, &verifying_key_bytes)? {
                     tracing::warn!("online validation failed ({e}), using cached token");
                     payload
                 } else {
@@ -499,7 +499,7 @@ impl LicenseGuard {
             }
         };
 
-        check_machine(&payload)?;
+        check_machine(&payload);
 
         let clock_skew = detect_clock_skew(&payload);
         if clock_skew {
@@ -517,12 +517,17 @@ impl LicenseGuard {
 
         Ok(Self {
             state_tx: Arc::new(tx),
-            config_dir: config_dir.to_path_buf(),
+            config_dir: config_dir.clone(),
             key,
+            machine_id: mid,
+            server_url,
+            check_interval_secs: config.licensing.check_interval_secs,
+            verifying_key_bytes,
             clock_skew_detected: Arc::new(AtomicBool::new(clock_skew)),
             state_db,
             restart_requested: Arc::new(AtomicBool::new(false)),
             reverify_notify: Arc::new(Notify::new()),
+            counters,
         })
     }
 
@@ -530,7 +535,7 @@ impl LicenseGuard {
         self.state_tx.subscribe()
     }
 
-    pub fn start_periodic_check(&self, tasks: &mut JoinSet<()>, cancel: CancellationToken) {
+    pub fn start_periodic_check(&self, tasks: &mut JoinSet<()>, cancel: CancellationToken, telemetry_extended: bool) {
         // Free-tier daemons (no license key configured) skip the periodic check
         // entirely — no network call, no warn-level noise, no JoinSet entry.
         if self.key.is_empty() {
@@ -541,14 +546,20 @@ impl LicenseGuard {
         let state_tx = self.state_tx.clone();
         let config_dir = self.config_dir.clone();
         let key = self.key.clone();
+        let mid = self.machine_id.clone();
+        let server_url = self.server_url.clone();
+        let verifying_key_bytes = self.verifying_key_bytes;
         let clock_skew_flag = self.clock_skew_detected.clone();
         let state_db = self.state_db.clone();
         let restart_flag = self.restart_requested.clone();
         let reverify_notify = self.reverify_notify.clone();
+        let check_interval_secs = self.check_interval_secs;
+        let counters = self.counters.clone();
 
         tasks.spawn(async move {
             let cache_path = config_dir.join("token.cache");
-            let mut interval = tokio::time::interval(check_interval());
+            let interval_dur = Duration::from_secs(check_interval_secs);
+            let mut interval = tokio::time::interval(interval_dur);
             interval.tick().await; // skip immediate first tick
 
             loop {
@@ -566,10 +577,12 @@ impl LicenseGuard {
                 }
 
                 // --- check body (runs on every interval tick and every reverify) ---
-                match validate_online(&key).await {
+                let bucket = counters.drain_and_bucket();
+                let uptime = counters.uptime_hours();
+                match validate_online(&key, &mid, telemetry_extended, &server_url, &verifying_key_bytes, Some(uptime), Some(&bucket)).await {
                             Ok(token) => {
                                 let _ = std::fs::write(&cache_path, &token);
-                                match verify_and_decode(&token, &license_public_key()) {
+                                match verify_and_decode(&token, &verifying_key_bytes) {
                                     Ok(payload) => {
                                         let skew = detect_clock_skew(&payload);
                                         clock_skew_flag.store(skew, Ordering::Relaxed);
@@ -596,8 +609,8 @@ impl LicenseGuard {
                                         // stamped (or already existed) inside persist_check_result.
                                         // On first entry it is set to now → 0 h elapsed, no action.
                                         // On subsequent checks it accumulates; >72h triggers Free.
-                                        if new_info.status == LicenseStatus::PastDue {
-                                            if let Some(pds) = state_db.past_due_since() {
+                                        if new_info.status == LicenseStatus::PastDue
+                                            && let Some(pds) = state_db.past_due_since() {
                                                 let elapsed = SystemTime::now()
                                                     .duration_since(UNIX_EPOCH)
                                                     .unwrap_or_default()
@@ -620,7 +633,6 @@ impl LicenseGuard {
                                                     return;
                                                 }
                                             }
-                                        }
 
                                         state_tx.send_replace(new_info);
                                         tracing::debug!("license re-validated");
@@ -655,8 +667,8 @@ impl LicenseGuard {
                                 // Active monthly subs must NOT trigger on valid_until alone --
                                 // their valid_until window rolls forward on each billing cycle, so
                                 // checking status prevents false-positive Free downgrades.
-                                if state_db.cached_status() == LicenseStatus::Expiring {
-                                    if let Some(vu) = state_db.cached_valid_until() {
+                                if state_db.cached_status() == LicenseStatus::Expiring
+                                    && let Some(vu) = state_db.cached_valid_until() {
                                         let valid_until_secs = parse_iso_timestamp_secs(&vu);
                                         let now_secs = SystemTime::now()
                                             .duration_since(UNIX_EPOCH)
@@ -677,12 +689,11 @@ impl LicenseGuard {
                                             return;
                                         }
                                     }
-                                }
 
                                 // Q1A-7: offline grace enforcement for PastDue subscriptions.
                                 // If >72h have elapsed since first PastDue detection, downgrade.
-                                if state_db.cached_status() == LicenseStatus::PastDue {
-                                    if let Some(pds) = state_db.past_due_since() {
+                                if state_db.cached_status() == LicenseStatus::PastDue
+                                    && let Some(pds) = state_db.past_due_since() {
                                         let elapsed = SystemTime::now()
                                             .duration_since(UNIX_EPOCH)
                                             .unwrap_or_default()
@@ -704,9 +715,8 @@ impl LicenseGuard {
                                             return;
                                         }
                                     }
-                                }
 
-                                if let Ok(Some(payload)) = load_cached_token(&cache_path)
+                                if let Ok(Some(payload)) = load_cached_token(&cache_path, &verifying_key_bytes)
                                     && let Err(reason) = check_valid_until(&payload, false) {
                                         tracing::error!("cached token expired: {reason}");
                                         state_tx.send_replace(LicenseInfo::expired(format!("{reason}")));
@@ -721,51 +731,17 @@ impl LicenseGuard {
 }
 
 #[cfg(not(feature = "dev"))]
-fn obtain_license_key(config_dir: &Path) -> Result<String> {
-    if let Ok(key) = std::env::var("DAEMON8_LICENSE_KEY")
-        && !key.is_empty()
-    {
-        return Ok(key);
-    }
-
-    let config_path = config_dir.join("config.toml");
-    if config_path.exists()
-        && let Ok(contents) = std::fs::read_to_string(&config_path)
-        && let Ok(val) = contents.parse::<toml::Table>()
-        && let Some(licensing) = val.get("licensing").and_then(|v| v.as_table())
-        && let Some(key) = licensing.get("key").and_then(|v| v.as_str())
-        && !key.is_empty()
-    {
-        return Ok(key.to_string());
-    }
-
-    if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
-        print!("Enter license key: ");
-        std::io::stdout().flush().ok();
-        let mut key = String::new();
-        std::io::stdin()
-            .read_line(&mut key)
-            .context("reading license key from stdin")?;
-        let key = key.trim().to_string();
-        if !key.is_empty() {
-            return Ok(key);
-        }
-    }
-
-    anyhow::bail!(
-        "No license key found. Set DAEMON8_LICENSE_KEY env var, \
-         add [licensing] key = \"...\" to config.toml, \
-         or run interactively. Purchase at https://daemon8.ai"
-    );
-}
-
-#[cfg(not(feature = "dev"))]
-async fn validate_online(key: &str) -> Result<String> {
+async fn validate_online(
+    key: &str,
+    config_machine_id: &str,
+    telemetry_extended: bool,
+    server_url: &str,
+    verifying_key_bytes: &[u8; PUBLIC_KEY_LENGTH],
+    uptime_hours: Option<f64>,
+    tool_calls: Option<&std::collections::HashMap<String, &'static str>>,
+) -> Result<String> {
     let machine = machine_id();
-    let body = serde_json::json!({
-        "key": key,
-        "machine": machine,
-    });
+    let body = build_verify_body(key, &machine, config_machine_id, telemetry_extended, uptime_hours, tool_calls);
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
@@ -773,7 +749,7 @@ async fn validate_online(key: &str) -> Result<String> {
         .context("building HTTP client")?;
 
     let resp = client
-        .post(license_server_url())
+        .post(server_url)
         .json(&body)
         .send()
         .await
@@ -797,7 +773,7 @@ async fn validate_online(key: &str) -> Result<String> {
     let token = resp.text().await.context("reading license response")?;
 
     // Verify the token we just received before caching
-    verify_and_decode(&token, &license_public_key())?;
+    verify_and_decode(&token, verifying_key_bytes)?;
 
     Ok(token)
 }
@@ -810,12 +786,12 @@ fn is_hard_reject(e: &anyhow::Error) -> bool {
 }
 
 #[cfg(not(feature = "dev"))]
-fn load_cached_token(cache_path: &Path) -> Result<Option<LicensePayload>> {
+fn load_cached_token(cache_path: &Path, verifying_key_bytes: &[u8; PUBLIC_KEY_LENGTH]) -> Result<Option<LicensePayload>> {
     if !cache_path.exists() {
         return Ok(None);
     }
     let token = std::fs::read_to_string(cache_path).context("reading cached token")?;
-    let payload = verify_and_decode(&token, &license_public_key())?;
+    let payload = verify_and_decode(&token, verifying_key_bytes)?;
     Ok(Some(payload))
 }
 
@@ -865,15 +841,15 @@ fn verify_and_decode(
     Ok(payload)
 }
 
-fn check_machine(payload: &LicensePayload) -> Result<()> {
+fn check_machine(payload: &LicensePayload) {
     let current = machine_id();
     if payload.machine != current {
-        anyhow::bail!(
-            "License is registered to a different machine. \
-             Deactivate the other device from your dashboard at https://daemon8.ai"
+        tracing::debug!(
+            token_machine = %payload.machine,
+            local_machine = %current,
+            "token machine differs from local machine (analytics only, not enforced)"
         );
     }
-    Ok(())
 }
 
 /// Check the rolling valid_until window. Returns Err if the cached token has expired.
@@ -925,6 +901,137 @@ fn machine_id() -> String {
 
 pub fn machine_id_public() -> String {
     machine_id()
+}
+
+// ---------------------------------------------------------------------------
+// Analytics fields sent with each verify ping
+// ---------------------------------------------------------------------------
+
+fn detect_os() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "macos"
+    } else if cfg!(target_os = "linux") {
+        "linux"
+    } else if cfg!(windows) {
+        "windows"
+    } else {
+        "unknown"
+    }
+}
+
+fn detect_os_version() -> String {
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(output) = std::process::Command::new("sw_vers")
+            .arg("-productVersion")
+            .output()
+        {
+            let v = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            if !v.is_empty() {
+                return v;
+            }
+        }
+        return String::new();
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(contents) = std::fs::read_to_string("/etc/os-release") {
+            for line in contents.lines() {
+                if let Some(val) = line.strip_prefix("VERSION_ID=") {
+                    return val.trim_matches('"').to_string();
+                }
+            }
+        }
+        return String::new();
+    }
+
+    #[cfg(windows)]
+    {
+        // RtlGetVersion is complex; keep it simple with ver output.
+        if let Ok(output) = std::process::Command::new("cmd")
+            .args(["/C", "ver"])
+            .output()
+        {
+            let v = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            if !v.is_empty() {
+                return v;
+            }
+        }
+        return String::new();
+    }
+
+    #[allow(unreachable_code)]
+    String::new()
+}
+
+fn detect_env() -> &'static str {
+    #[cfg(target_os = "macos")]
+    {
+        return "native";
+    }
+    #[cfg(windows)]
+    {
+        return "native";
+    }
+    #[cfg(target_os = "linux")]
+    {
+        // Docker: /.dockerenv file or cgroup containing "docker"/"kubepods"
+        if std::path::Path::new("/.dockerenv").exists() {
+            return "docker";
+        }
+        if let Ok(cgroup) = std::fs::read_to_string("/proc/1/cgroup") {
+            let lower = cgroup.to_lowercase();
+            if lower.contains("docker") || lower.contains("kubepods") {
+                return "docker";
+            }
+        }
+        // WSL: env var or /proc/version containing "microsoft"
+        if std::env::var("WSL_DISTRO_NAME").is_ok() {
+            return "wsl";
+        }
+        if let Ok(ver) = std::fs::read_to_string("/proc/version") {
+            if ver.to_lowercase().contains("microsoft") {
+                return "wsl";
+            }
+        }
+        return "native";
+    }
+    #[allow(unreachable_code)]
+    "unknown"
+}
+
+/// Build the JSON body for a license verify ping, including analytics fields.
+/// When `telemetry_extended` is true, the `telemetry_extended` flag is included
+/// so the backend knows this installation opted into richer usage data.
+pub(crate) fn build_verify_body(
+    key: &str,
+    machine: &str,
+    machine_id: &str,
+    telemetry_extended: bool,
+    uptime_hours: Option<f64>,
+    tool_calls: Option<&std::collections::HashMap<String, &'static str>>,
+) -> serde_json::Value {
+    let mut body = serde_json::json!({
+        "key": key,
+        "machine": machine,
+        "machine_id": machine_id,
+        "os": detect_os(),
+        "os_version": detect_os_version(),
+        "env": detect_env(),
+        "daemon_version": env!("CARGO_PKG_VERSION"),
+    });
+    if telemetry_extended {
+        body["telemetry_extended"] = serde_json::Value::Bool(true);
+    }
+    if let Some(h) = uptime_hours {
+        body["uptime_hours"] = serde_json::json!(h);
+    }
+    if let Some(tc) = tool_calls
+        && !tc.is_empty() {
+            body["tool_calls_bucket"] = serde_json::to_value(tc).unwrap_or_default();
+        }
+    body
 }
 
 fn platform_machine_id() -> String {
@@ -1082,22 +1189,25 @@ pub(crate) struct LicenseProbe {
     pub entitlement: Option<String>,
     /// Check 4 — token_scope: valid_until and subscription expiry are in the future.
     pub token_scope: Option<String>,
+    /// The tier derived from the cached token's license key prefix.
+    /// `None` when the token could not be loaded or verified.
+    pub tier: Option<CapabilityTier>,
 }
 
-/// Dev builds: both checks always pass — no license file needed.
+/// Dev builds: both checks always pass -- no license file needed.
 #[cfg(feature = "dev")]
-pub(crate) fn probe() -> LicenseProbe {
+pub(crate) fn probe(_config_dir: &Path) -> LicenseProbe {
     LicenseProbe {
         entitlement: None,
         token_scope: None,
+        tier: Some(CapabilityTier::Pro),
     }
 }
 
-/// Release builds: load, verify, and inspect the cached token. Non-crashing —
+/// Release builds: load, verify, and inspect the cached token. Non-crashing --
 /// failures are returned as descriptive strings, never panics or hard errors.
 #[cfg(not(feature = "dev"))]
-pub(crate) fn probe() -> LicenseProbe {
-    let config_dir = crate::config::config_dir();
+pub(crate) fn probe(config_dir: &Path) -> LicenseProbe {
     let cache_path = config_dir.join("token.cache");
 
     // No cache file → both checks fail immediately.
@@ -1107,25 +1217,29 @@ pub(crate) fn probe() -> LicenseProbe {
             return LicenseProbe {
                 entitlement: Some("no license cache found".into()),
                 token_scope: Some("cannot check scope: no cached token".into()),
+                tier: None,
             };
         }
     };
 
     // Signature verification covers both structure and authenticity.
     // A tampered or malformed token fails entitlement; token_scope is untrusted.
-    let payload = match verify_and_decode(&token_str, &license_public_key()) {
+    let payload = match verify_and_decode(&token_str, &EMBEDDED_PUBLIC_KEY) {
         Ok(p) => p,
         Err(e) => {
             return LicenseProbe {
                 entitlement: Some(format!("license verification failed: {e}")),
                 token_scope: Some("cannot check scope: invalid token".into()),
+                tier: None,
             };
         }
     };
 
-    // Machine binding is part of entitlement — a valid token for the wrong
-    // machine means this instance has no entitlement to Pro features.
-    let entitlement = check_machine(&payload).err().map(|e| e.to_string());
+    // Machine check is analytics-only (unlimited devices) -- never blocks entitlement.
+    check_machine(&payload);
+    let entitlement: Option<String> = None;
+
+    let tier = Some(payload.key.tier());
 
     // Token scope is independent: even a machine-bound token can expire.
     // We probe without clock-skew strictness here; strict skew enforcement
@@ -1137,6 +1251,7 @@ pub(crate) fn probe() -> LicenseProbe {
     LicenseProbe {
         entitlement,
         token_scope,
+        tier,
     }
 }
 
@@ -1148,7 +1263,12 @@ mod hex {
 
 #[cfg(test)]
 mod tests {
+    // TODO: consolidate sign_payload (unit) and sign_token (integration) helpers — deferred.
+
+    use std::str::FromStr;
+
     use super::*;
+    use crate::license_key::TEST_PRO_KEY;
     use ed25519_dalek::{Signer, SigningKey};
 
     fn test_keypair() -> (SigningKey, VerifyingKey) {
@@ -1171,7 +1291,7 @@ mod tests {
     fn valid_payload() -> serde_json::Value {
         serde_json::json!({
             "key_v": super::EXPECTED_KEY_V,
-            "key": "k_testkey123456789012345",
+            "key": TEST_PRO_KEY,
             "email": "test@example.com",
             "expires": "2099-12-31",
             "machine": machine_id(),
@@ -1186,7 +1306,7 @@ mod tests {
         let token = sign_payload(&signing, &valid_payload());
         let result = verify_and_decode(&token, &verifying.to_bytes());
         assert!(result.is_ok());
-        assert_eq!(result.unwrap().key, "k_testkey123456789012345");
+        assert_eq!(result.unwrap().key.as_str(), TEST_PRO_KEY);
     }
 
     #[test]
@@ -1227,10 +1347,10 @@ mod tests {
     }
 
     #[test]
-    fn test_machine_mismatch() {
+    fn test_machine_mismatch_does_not_fail() {
         let payload = LicensePayload {
             key_v: super::EXPECTED_KEY_V,
-            key: "k_test".into(),
+            key: LicenseKey::from_str(TEST_PRO_KEY).unwrap(),
             email: "test@test.com".into(),
             expires: "2099-12-31".into(),
             machine: "wrong-machine-hash".into(),
@@ -1238,9 +1358,10 @@ mod tests {
             server_time: None,
             status: None,
             days_remaining: None,
+
         };
-        let result = check_machine(&payload);
-        assert!(result.is_err());
+        // Machine mismatch is analytics-only -- never returns an error.
+        check_machine(&payload);
     }
 
     #[test]
@@ -1255,7 +1376,7 @@ mod tests {
     fn test_valid_until_future_passes() {
         let payload = LicensePayload {
             key_v: super::EXPECTED_KEY_V,
-            key: "k_test".into(),
+            key: LicenseKey::from_str(TEST_PRO_KEY).unwrap(),
             email: "test@test.com".into(),
             expires: "2099-12-31".into(),
             machine: machine_id(),
@@ -1263,6 +1384,7 @@ mod tests {
             server_time: None,
             status: None,
             days_remaining: None,
+
         };
         assert!(check_valid_until(&payload, false).is_ok());
     }
@@ -1271,7 +1393,7 @@ mod tests {
     fn test_valid_until_past_fails() {
         let payload = LicensePayload {
             key_v: super::EXPECTED_KEY_V,
-            key: "k_test".into(),
+            key: LicenseKey::from_str(TEST_PRO_KEY).unwrap(),
             email: "test@test.com".into(),
             expires: "2099-12-31".into(),
             machine: machine_id(),
@@ -1279,6 +1401,7 @@ mod tests {
             server_time: None,
             status: None,
             days_remaining: None,
+
         };
         assert!(check_valid_until(&payload, false).is_err());
     }
@@ -1287,7 +1410,7 @@ mod tests {
     fn test_clock_skew_detected() {
         let payload = LicensePayload {
             key_v: super::EXPECTED_KEY_V,
-            key: "k_test".into(),
+            key: LicenseKey::from_str(TEST_PRO_KEY).unwrap(),
             email: "test@test.com".into(),
             expires: "2099-12-31".into(),
             machine: machine_id(),
@@ -1295,6 +1418,7 @@ mod tests {
             server_time: Some("2020-01-01T00:00:00Z".into()),
             status: None,
             days_remaining: None,
+
         };
         assert!(detect_clock_skew(&payload));
     }
@@ -1303,7 +1427,7 @@ mod tests {
     fn test_clock_skew_not_detected() {
         let payload = LicensePayload {
             key_v: super::EXPECTED_KEY_V,
-            key: "k_test".into(),
+            key: LicenseKey::from_str(TEST_PRO_KEY).unwrap(),
             email: "test@test.com".into(),
             expires: "2099-12-31".into(),
             machine: machine_id(),
@@ -1311,6 +1435,7 @@ mod tests {
             server_time: Some(iso_now()),
             status: None,
             days_remaining: None,
+
         };
         assert!(!detect_clock_skew(&payload));
     }
@@ -1320,7 +1445,7 @@ mod tests {
         // No server-supplied status or days_remaining — falls back to date math
         let payload = LicensePayload {
             key_v: super::EXPECTED_KEY_V,
-            key: "k_test".into(),
+            key: LicenseKey::from_str(TEST_PRO_KEY).unwrap(),
             email: "test@test.com".into(),
             expires: "2099-12-31".into(),
             machine: machine_id(),
@@ -1328,6 +1453,7 @@ mod tests {
             server_time: None,
             status: None,
             days_remaining: None,
+
         };
         let info = info_from_payload(&payload);
         assert!(info.valid);
@@ -1341,27 +1467,20 @@ mod tests {
     // ------------------------------------------------------------------
 
     #[test]
-    fn test_parse_license_status_all_variants() {
-        assert_eq!(parse_license_status(Some("active")), LicenseStatus::Active);
-        assert_eq!(
-            parse_license_status(Some("expiring")),
-            LicenseStatus::Expiring
-        );
-        assert_eq!(
-            parse_license_status(Some("expired")),
-            LicenseStatus::Expired
-        );
-        assert_eq!(
-            parse_license_status(Some("past_due")),
-            LicenseStatus::PastDue
-        );
-        // Unknown or absent status defaults to Active -- never degrades on
-        // older tokens from a server version that pre-dates Wave B.
-        assert_eq!(parse_license_status(None), LicenseStatus::Active);
-        assert_eq!(
-            parse_license_status(Some("future_unknown_value")),
-            LicenseStatus::Active
-        );
+    fn test_license_status_serde_round_trip() {
+        use serde_json;
+        let cases = [
+            (LicenseStatus::Active, "\"active\""),
+            (LicenseStatus::Expiring, "\"expiring\""),
+            (LicenseStatus::Expired, "\"expired\""),
+            (LicenseStatus::PastDue, "\"past_due\""),
+        ];
+        for (status, expected_json) in &cases {
+            let json = serde_json::to_string(status).unwrap();
+            assert_eq!(&json, expected_json, "serialize {status:?}");
+            let de: LicenseStatus = serde_json::from_str(&json).unwrap();
+            assert_eq!(de, *status, "deserialize {expected_json}");
+        }
     }
 
     #[test]
@@ -1370,14 +1489,15 @@ mod tests {
         // local date arithmetic.
         let payload = LicensePayload {
             key_v: super::EXPECTED_KEY_V,
-            key: "k_test".into(),
+            key: LicenseKey::from_str(TEST_PRO_KEY).unwrap(),
             email: "test@test.com".into(),
             expires: "2099-12-31".into(),
             machine: machine_id(),
             valid_until: None,
             server_time: None,
-            status: Some("expiring".into()),
+            status: Some(LicenseStatus::Expiring),
             days_remaining: Some(25),
+
         };
         let info = info_from_payload(&payload);
         assert_eq!(info.status, LicenseStatus::Expiring);
@@ -1392,14 +1512,15 @@ mod tests {
     fn test_info_from_payload_expired_is_invalid() {
         let payload = LicensePayload {
             key_v: super::EXPECTED_KEY_V,
-            key: "k_test".into(),
+            key: LicenseKey::from_str(TEST_PRO_KEY).unwrap(),
             email: "test@test.com".into(),
             expires: "2099-12-31".into(),
             machine: machine_id(),
             valid_until: None,
             server_time: None,
-            status: Some("expired".into()),
+            status: Some(LicenseStatus::Expired),
             days_remaining: Some(0),
+
         };
         let info = info_from_payload(&payload);
         assert_eq!(info.status, LicenseStatus::Expired);
@@ -1411,14 +1532,15 @@ mod tests {
         // past_due has a 72h grace window -- daemon stays Pro during grace.
         let payload = LicensePayload {
             key_v: super::EXPECTED_KEY_V,
-            key: "k_test".into(),
+            key: LicenseKey::from_str(TEST_PRO_KEY).unwrap(),
             email: "test@test.com".into(),
             expires: "2099-12-31".into(),
             machine: machine_id(),
             valid_until: None,
             server_time: None,
-            status: Some("past_due".into()),
+            status: Some(LicenseStatus::PastDue),
             days_remaining: Some(3),
+
         };
         let info = info_from_payload(&payload);
         assert_eq!(info.status, LicenseStatus::PastDue);
@@ -1439,12 +1561,30 @@ mod tests {
         let b = parse_iso_timestamp_secs("2026-04-04T12:05:00Z");
         assert_eq!(b - a, 300);
     }
+
+    #[test]
+    fn build_verify_body_includes_telemetry() {
+        use std::collections::HashMap;
+        let mut tc = HashMap::new();
+        tc.insert("debug_observe".into(), "1-20");
+        let body = build_verify_body("k_test", "machine", "mid", true, Some(1.5), Some(&tc));
+        assert_eq!(body["uptime_hours"], 1.5);
+        assert_eq!(body["tool_calls_bucket"]["debug_observe"], "1-20");
+    }
+
+    #[test]
+    fn build_verify_body_omits_empty_telemetry() {
+        let body = build_verify_body("k_test", "machine", "mid", false, None, None);
+        assert!(body.get("uptime_hours").is_none());
+        assert!(body.get("tool_calls_bucket").is_none());
+    }
 }
 
 #[cfg(test)]
 #[cfg(not(feature = "dev"))]
 mod integration_tests {
     use super::*;
+    use crate::config::Config;
     use axum::{Router, extract::State as AxumState, http::StatusCode, routing::post};
     use ed25519_dalek::{Signer, SigningKey};
     use std::collections::VecDeque;
@@ -1452,6 +1592,31 @@ mod integration_tests {
     use tokio::net::TcpListener;
     use tokio::task::JoinSet;
     use tokio_util::sync::CancellationToken;
+
+    fn test_counters() -> Arc<ToolCallCounters> {
+        Arc::new(ToolCallCounters::new())
+    }
+
+    /// Build a test Config pointing at the given tmpdir with the specified license key.
+    /// The server_url and verifying_key_override are set by each test after
+    /// starting a mock server and generating a keypair.
+    fn test_config(
+        config_dir: &Path,
+        key: &str,
+        server_url: &str,
+        verifying_key: &ed25519_dalek::VerifyingKey,
+    ) -> Config {
+        Config {
+            config_dir: config_dir.to_path_buf(),
+            licensing: crate::config::LicensingConfig {
+                key: key.to_string(),
+                server_url: server_url.to_string(),
+                check_interval_secs: 1,
+                verifying_key_override: Some(verifying_key.to_bytes()),
+            },
+            ..Config::default()
+        }
+    }
 
     #[derive(Clone, Debug)]
     #[allow(dead_code)]
@@ -1461,7 +1626,7 @@ mod integration_tests {
             expires: String,
             /// Q1A-1: optional status field. When None the payload omits the
             /// field, exercising the backward-compatible default-to-Active path.
-            status: Option<String>,
+            status: Option<LicenseStatus>,
         },
         Status(u16),
         Timeout,
@@ -1524,7 +1689,7 @@ mod integration_tests {
                     "server_time": iso_now(),
                 });
                 if let Some(ref s) = status {
-                    payload["status"] = serde_json::Value::String(s.clone());
+                    payload["status"] = serde_json::to_value(s).unwrap();
                     payload["days_remaining"] = serde_json::json!(30);
                 }
 
@@ -1540,6 +1705,15 @@ mod integration_tests {
                 tokio::time::sleep(Duration::from_secs(15)).await;
                 (StatusCode::OK, String::new())
             }
+        }
+    }
+
+    async fn wait_for_port(port: u16) {
+        for _ in 0..20 {
+            if tokio::net::TcpStream::connect(format!("127.0.0.1:{port}")).await.is_ok() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
         }
     }
 
@@ -1564,37 +1738,10 @@ mod integration_tests {
             axum::serve(listener, app).await.unwrap();
         });
 
-        // Give the server a moment to bind
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        wait_for_port(port).await;
 
         let base_url = format!("http://127.0.0.1:{port}/validate");
         (base_url, state)
-    }
-
-    /// Set env vars for a test. Returns a guard that removes them on drop.
-    /// SAFETY: These tests are `#[serial]` in spirit -- tokio::test runs each
-    /// in its own runtime but env vars are process-global. The tests use
-    /// unique tempdir paths to avoid config collisions.
-    fn setup_test_env(mock_url: &str, verifying_key: &ed25519_dalek::VerifyingKey) {
-        let b64 = base64::engine::general_purpose::STANDARD;
-        unsafe {
-            std::env::set_var("DAEMON8_LICENSE_SERVER", mock_url);
-            std::env::set_var("DAEMON8_LICENSE_KEY", "k_testkey123456789012345");
-            std::env::set_var(
-                "DAEMON8_LICENSE_PUBLIC_KEY",
-                base64::Engine::encode(&b64, verifying_key.as_bytes()),
-            );
-            std::env::set_var("DAEMON8_CHECK_INTERVAL_SECS", "1");
-        }
-    }
-
-    fn cleanup_test_env() {
-        unsafe {
-            std::env::remove_var("DAEMON8_LICENSE_SERVER");
-            std::env::remove_var("DAEMON8_LICENSE_KEY");
-            std::env::remove_var("DAEMON8_LICENSE_PUBLIC_KEY");
-            std::env::remove_var("DAEMON8_CHECK_INTERVAL_SECS");
-        }
     }
 
     #[tokio::test]
@@ -1606,11 +1753,9 @@ mod integration_tests {
         }])
         .await;
 
-        setup_test_env(&url, &state.verifying_key);
         let tmp = tempfile::tempdir().unwrap();
 
-        let guard = LicenseGuard::initialize(tmp.path()).await;
-        cleanup_test_env();
+        let guard = LicenseGuard::initialize(&test_config(tmp.path(), "k_testkey123456789012345", &url, &state.verifying_key), test_counters()).await;
 
         let guard = guard.expect("initialize should succeed for valid license");
         let info = guard.state_rx().borrow().clone();
@@ -1622,11 +1767,9 @@ mod integration_tests {
     async fn t02_expired_subscription_402() {
         let (url, state) = start_license_server(vec![MockResponse::Status(402)]).await;
 
-        setup_test_env(&url, &state.verifying_key);
         let tmp = tempfile::tempdir().unwrap();
 
-        let result = LicenseGuard::initialize(tmp.path()).await;
-        cleanup_test_env();
+        let result = LicenseGuard::initialize(&test_config(tmp.path(), "k_testkey123456789012345", &url, &state.verifying_key), test_counters()).await;
 
         assert!(result.is_err(), "should fail on 402");
         let err = format!("{:#}", result.unwrap_err());
@@ -1635,11 +1778,10 @@ mod integration_tests {
 
     #[tokio::test]
     async fn t03_machine_mismatch() {
-        // Build a token manually with wrong machine id, served as raw response
+        // Machine mismatch is analytics-only (unlimited devices) -- init succeeds.
         let signing_key = SigningKey::from_bytes(&[42u8; 32]);
         let verifying_key = signing_key.verifying_key();
 
-        // We need a custom server that returns a token with a wrong machine
         let payload = serde_json::json!({
             "key_v": super::EXPECTED_KEY_V,
             "key": "k_testkey123456789012345",
@@ -1651,7 +1793,6 @@ mod integration_tests {
         });
         let token = sign_token(&signing_key, &payload);
 
-        // Spin up a simple server that returns this token
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(async move {
@@ -1659,21 +1800,16 @@ mod integration_tests {
                 Router::new().route("/validate", post(|| async move { (StatusCode::OK, token) }));
             axum::serve(listener, app).await.unwrap();
         });
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        wait_for_port(port).await;
 
         let url = format!("http://127.0.0.1:{port}/validate");
-        setup_test_env(&url, &verifying_key);
         let tmp = tempfile::tempdir().unwrap();
 
-        let result = LicenseGuard::initialize(tmp.path()).await;
-        cleanup_test_env();
+        let result = LicenseGuard::initialize(&test_config(tmp.path(), "k_testkey123456789012345", &url, &verifying_key), test_counters()).await;
 
-        assert!(result.is_err(), "should fail on machine mismatch");
-        let err = format!("{}", result.unwrap_err());
-        assert!(
-            err.contains("different machine"),
-            "error should mention machine mismatch: {err}"
-        );
+        let guard = result.expect("machine mismatch should not block initialization");
+        let info = guard.state_rx().borrow().clone();
+        assert!(info.valid, "license should be valid despite machine mismatch");
     }
 
     #[tokio::test]
@@ -1699,14 +1835,12 @@ mod integration_tests {
                 Router::new().route("/validate", post(|| async move { (StatusCode::OK, token) }));
             axum::serve(listener, app).await.unwrap();
         });
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        wait_for_port(port).await;
 
         let url = format!("http://127.0.0.1:{port}/validate");
-        setup_test_env(&url, &real_verifier);
         let tmp = tempfile::tempdir().unwrap();
 
-        let result = LicenseGuard::initialize(tmp.path()).await;
-        cleanup_test_env();
+        let result = LicenseGuard::initialize(&test_config(tmp.path(), "k_testkey123456789012345", &url, &real_verifier), test_counters()).await;
 
         assert!(result.is_err(), "should fail on invalid signature");
         let err = format!("{:#}", result.unwrap_err());
@@ -1726,21 +1860,15 @@ mod integration_tests {
         }])
         .await;
 
-        setup_test_env(&url, &state.verifying_key);
         let tmp = tempfile::tempdir().unwrap();
 
-        let guard = LicenseGuard::initialize(tmp.path())
+        let guard = LicenseGuard::initialize(&test_config(tmp.path(), "k_testkey123456789012345", &url, &state.verifying_key), test_counters())
             .await
             .expect("first init should succeed");
         drop(guard);
 
-        // Now point to a dead server
-        unsafe {
-            std::env::set_var("DAEMON8_LICENSE_SERVER", "http://127.0.0.1:1/nope");
-        }
-
-        let guard = LicenseGuard::initialize(tmp.path()).await;
-        cleanup_test_env();
+        // Now point to a dead server via Config
+        let guard = LicenseGuard::initialize(&test_config(tmp.path(), "k_testkey123456789012345", "http://127.0.0.1:1/nope", &state.verifying_key), test_counters()).await;
 
         let guard = guard.expect("should fall back to cached token");
         let info = guard.state_rx().borrow().clone();
@@ -1751,11 +1879,9 @@ mod integration_tests {
     async fn t06_network_failure_no_cache() {
         let verifying_key = SigningKey::from_bytes(&[42u8; 32]).verifying_key();
 
-        setup_test_env("http://127.0.0.1:1/dead", &verifying_key);
         let tmp = tempfile::tempdir().unwrap();
 
-        let result = LicenseGuard::initialize(tmp.path()).await;
-        cleanup_test_env();
+        let result = LicenseGuard::initialize(&test_config(tmp.path(), "k_testkey123456789012345", "http://127.0.0.1:1/dead", &verifying_key), test_counters()).await;
 
         assert!(result.is_err(), "should fail with no server and no cache");
         let err = format!("{}", result.unwrap_err());
@@ -1791,14 +1917,12 @@ mod integration_tests {
                 Router::new().route("/validate", post(|| async move { (StatusCode::OK, token) }));
             axum::serve(listener, app).await.unwrap();
         });
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        wait_for_port(port).await;
 
         let url = format!("http://127.0.0.1:{port}/validate");
-        setup_test_env(&url, &verifying_key);
         let tmp = tempfile::tempdir().unwrap();
 
-        let result = LicenseGuard::initialize(tmp.path()).await;
-        cleanup_test_env();
+        let result = LicenseGuard::initialize(&test_config(tmp.path(), "k_testkey123456789012345", &url, &verifying_key), test_counters()).await;
 
         assert!(result.is_err(), "should fail when clock skew is detected");
         let err = format!("{:#}", result.unwrap_err());
@@ -1829,10 +1953,7 @@ mod integration_tests {
         std::fs::write(tmp.path().join("token.cache"), &token).unwrap();
 
         // Point to a dead server so it falls back to cache
-        setup_test_env("http://127.0.0.1:1/dead", &verifying_key);
-
-        let result = LicenseGuard::initialize(tmp.path()).await;
-        cleanup_test_env();
+        let result = LicenseGuard::initialize(&test_config(tmp.path(), "k_testkey123456789012345", "http://127.0.0.1:1/dead", &verifying_key), test_counters()).await;
 
         // Cache fallback should find the token but valid_until is expired
         assert!(result.is_err(), "should fail when valid_until is past");
@@ -1860,21 +1981,19 @@ mod integration_tests {
         ])
         .await;
 
-        setup_test_env(&url, &state.verifying_key);
         let tmp = tempfile::tempdir().unwrap();
 
-        let guard = LicenseGuard::initialize(tmp.path())
+        let guard = LicenseGuard::initialize(&test_config(tmp.path(), "k_testkey123456789012345", &url, &state.verifying_key), test_counters())
             .await
             .expect("init should succeed");
 
         let mut rx = guard.state_rx();
         let cancel = CancellationToken::new();
         let mut tasks = JoinSet::new();
-        guard.start_periodic_check(&mut tasks, cancel.clone());
+        guard.start_periodic_check(&mut tasks, cancel.clone(), false);
 
         // Wait for the periodic check to fire (interval is 1s)
         tokio::time::sleep(Duration::from_millis(1500)).await;
-        cleanup_test_env();
 
         // The watch should have been updated
         let info = rx.borrow_and_update().clone();
@@ -1904,21 +2023,19 @@ mod integration_tests {
         ])
         .await;
 
-        setup_test_env(&url, &state.verifying_key);
         let tmp = tempfile::tempdir().unwrap();
 
-        let guard = LicenseGuard::initialize(tmp.path())
+        let guard = LicenseGuard::initialize(&test_config(tmp.path(), "k_testkey123456789012345", &url, &state.verifying_key), test_counters())
             .await
             .expect("init should succeed");
 
         let rx = guard.state_rx();
         let cancel = CancellationToken::new();
         let mut tasks = JoinSet::new();
-        guard.start_periodic_check(&mut tasks, cancel.clone());
+        guard.start_periodic_check(&mut tasks, cancel.clone(), false);
 
         // Wait for the periodic check to fire
         tokio::time::sleep(Duration::from_millis(1500)).await;
-        cleanup_test_env();
 
         assert!(
             cancel.is_cancelled(),
@@ -1943,10 +2060,12 @@ mod integration_tests {
         }])
         .await;
 
-        setup_test_env(&url, &state.verifying_key);
         let tmp = tempfile::tempdir().unwrap();
 
-        let guard = LicenseGuard::initialize(tmp.path())
+        // Use the live server for init (1 response queued), but no second response --
+        // the periodic check will hit the mock server which returns 500 ("no more
+        // mock responses queued"), triggering the error path.
+        let guard = LicenseGuard::initialize(&test_config(tmp.path(), "k_testkey123456789012345", &url, &state.verifying_key), test_counters())
             .await
             .expect("init should succeed with valid token");
 
@@ -1955,19 +2074,13 @@ mod integration_tests {
             .clock_skew_detected
             .store(true, std::sync::atomic::Ordering::Relaxed);
 
-        // Point to dead server so the periodic check fails with network error
-        unsafe {
-            std::env::set_var("DAEMON8_LICENSE_SERVER", "http://127.0.0.1:1/dead");
-        }
-
         let rx = guard.state_rx();
         let cancel = CancellationToken::new();
         let mut tasks = JoinSet::new();
-        guard.start_periodic_check(&mut tasks, cancel.clone());
+        guard.start_periodic_check(&mut tasks, cancel.clone(), false);
 
         // Wait for the periodic check to fire (interval 1s + some slack)
         tokio::time::sleep(Duration::from_millis(2000)).await;
-        cleanup_test_env();
 
         assert!(
             cancel.is_cancelled(),
@@ -1998,20 +2111,19 @@ mod integration_tests {
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
                 expires: "2099-12-31".into(),
-                status: Some("active".into()),
+                status: Some(LicenseStatus::Active),
             },
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
                 expires: "2099-12-31".into(),
-                status: Some("expiring".into()),
+                status: Some(LicenseStatus::Expiring),
             },
         ])
         .await;
 
-        setup_test_env(&url, &state.verifying_key);
         let tmp = tempfile::tempdir().unwrap();
 
-        let guard = LicenseGuard::initialize(tmp.path())
+        let guard = LicenseGuard::initialize(&test_config(tmp.path(), "k_testkey123456789012345", &url, &state.verifying_key), test_counters())
             .await
             .expect("init should succeed");
 
@@ -2025,11 +2137,10 @@ mod integration_tests {
         let mut rx = guard.state_rx();
         let cancel = CancellationToken::new();
         let mut tasks = JoinSet::new();
-        guard.start_periodic_check(&mut tasks, cancel.clone());
+        guard.start_periodic_check(&mut tasks, cancel.clone(), false);
 
-        // Interval is 1s (DAEMON8_CHECK_INTERVAL_SECS=1 via setup_test_env).
+        // Interval is 1s via test_config check_interval_secs.
         tokio::time::sleep(Duration::from_millis(1500)).await;
-        cleanup_test_env();
 
         let updated_info = rx.borrow_and_update().clone();
         assert_eq!(
@@ -2068,29 +2179,27 @@ mod integration_tests {
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
                 expires: "2099-12-31".into(),
-                status: Some("active".into()),
+                status: Some(LicenseStatus::Active),
             },
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
                 expires: "2099-12-31".into(),
-                status: Some("active".into()),
+                status: Some(LicenseStatus::Active),
             },
         ])
         .await;
 
-        setup_test_env(&url, &state.verifying_key);
         let tmp = tempfile::tempdir().unwrap();
 
-        let guard = LicenseGuard::initialize(tmp.path())
+        let guard = LicenseGuard::initialize(&test_config(tmp.path(), "k_testkey123456789012345", &url, &state.verifying_key), test_counters())
             .await
             .expect("init should succeed");
 
         let cancel = CancellationToken::new();
         let mut tasks = JoinSet::new();
-        guard.start_periodic_check(&mut tasks, cancel.clone());
+        guard.start_periodic_check(&mut tasks, cancel.clone(), false);
 
         tokio::time::sleep(Duration::from_millis(1500)).await;
-        cleanup_test_env();
 
         // Status unchanged -- last_status_change was set on init (active→active
         // is not a change), so it should still be NULL from the periodic check.
@@ -2125,20 +2234,19 @@ mod integration_tests {
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
                 expires: "2099-12-31".into(),
-                status: Some("active".into()),
+                status: Some(LicenseStatus::Active),
             },
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
                 expires: "2099-12-31".into(),
-                status: Some("past_due".into()),
+                status: Some(LicenseStatus::PastDue),
             },
         ])
         .await;
 
-        setup_test_env(&url, &state.verifying_key);
         let tmp = tempfile::tempdir().unwrap();
 
-        let guard = LicenseGuard::initialize(tmp.path())
+        let guard = LicenseGuard::initialize(&test_config(tmp.path(), "k_testkey123456789012345", &url, &state.verifying_key), test_counters())
             .await
             .expect("init should succeed");
 
@@ -2162,10 +2270,9 @@ mod integration_tests {
         let rx = guard.state_rx();
         let cancel = CancellationToken::new();
         let mut tasks = JoinSet::new();
-        guard.start_periodic_check(&mut tasks, cancel.clone());
+        guard.start_periodic_check(&mut tasks, cancel.clone(), false);
 
         tokio::time::sleep(Duration::from_millis(1500)).await;
-        cleanup_test_env();
 
         assert!(
             cancel.is_cancelled(),
@@ -2194,14 +2301,14 @@ mod integration_tests {
         let (url, state) = start_license_server(vec![MockResponse::ValidToken {
             valid_until: "2099-12-31T23:59:59Z".into(),
             expires: "2099-12-31".into(),
-            status: Some("active".into()),
+            status: Some(LicenseStatus::Active),
         }])
         .await;
 
-        setup_test_env(&url, &state.verifying_key);
         let tmp = tempfile::tempdir().unwrap();
 
-        let guard = LicenseGuard::initialize(tmp.path())
+        // Only one response queued -- the periodic check gets a 500 (error path).
+        let guard = LicenseGuard::initialize(&test_config(tmp.path(), "k_testkey123456789012345", &url, &state.verifying_key), test_counters())
             .await
             .expect("init should succeed");
 
@@ -2220,18 +2327,12 @@ mod integration_tests {
                 .unwrap();
         }
 
-        // Make the periodic check fail so it hits the error path.
-        unsafe {
-            std::env::set_var("DAEMON8_LICENSE_SERVER", "http://127.0.0.1:1/dead");
-        }
-
         let rx = guard.state_rx();
         let cancel = CancellationToken::new();
         let mut tasks = JoinSet::new();
-        guard.start_periodic_check(&mut tasks, cancel.clone());
+        guard.start_periodic_check(&mut tasks, cancel.clone(), false);
 
         tokio::time::sleep(Duration::from_millis(1500)).await;
-        cleanup_test_env();
 
         assert!(
             cancel.is_cancelled(),
@@ -2259,14 +2360,14 @@ mod integration_tests {
         let (url, state) = start_license_server(vec![MockResponse::ValidToken {
             valid_until: "2099-12-31T23:59:59Z".into(),
             expires: "2099-12-31".into(),
-            status: Some("active".into()),
+            status: Some(LicenseStatus::Active),
         }])
         .await;
 
-        setup_test_env(&url, &state.verifying_key);
         let tmp = tempfile::tempdir().unwrap();
 
-        let guard = LicenseGuard::initialize(tmp.path())
+        // Only one response queued -- the periodic check gets a 500 (error path).
+        let guard = LicenseGuard::initialize(&test_config(tmp.path(), "k_testkey123456789012345", &url, &state.verifying_key), test_counters())
             .await
             .expect("init should succeed");
 
@@ -2284,19 +2385,13 @@ mod integration_tests {
                 .unwrap();
         }
 
-        // Dead server → error path runs.
-        unsafe {
-            std::env::set_var("DAEMON8_LICENSE_SERVER", "http://127.0.0.1:1/dead");
-        }
-
         let cancel = CancellationToken::new();
         let mut tasks = JoinSet::new();
-        guard.start_periodic_check(&mut tasks, cancel.clone());
+        guard.start_periodic_check(&mut tasks, cancel.clone(), false);
 
         // Wait for the periodic check to fire.  The cached token file still has
         // valid_until=2099 so load_cached_token also passes -- nothing cancels.
         tokio::time::sleep(Duration::from_millis(1500)).await;
-        cleanup_test_env();
 
         assert!(
             !cancel.is_cancelled(),
@@ -2324,25 +2419,23 @@ mod integration_tests {
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
                 expires: "2099-12-31".into(),
-                status: Some("active".into()),
+                status: Some(LicenseStatus::Active),
             },
             MockResponse::Status(402),
         ])
         .await;
 
-        setup_test_env(&url, &state.verifying_key);
         let tmp = tempfile::tempdir().unwrap();
 
-        let guard = LicenseGuard::initialize(tmp.path())
+        let guard = LicenseGuard::initialize(&test_config(tmp.path(), "k_testkey123456789012345", &url, &state.verifying_key), test_counters())
             .await
             .expect("init should succeed");
 
         let cancel = CancellationToken::new();
         let mut tasks = JoinSet::new();
-        guard.start_periodic_check(&mut tasks, cancel.clone());
+        guard.start_periodic_check(&mut tasks, cancel.clone(), false);
 
         tokio::time::sleep(Duration::from_millis(1500)).await;
-        cleanup_test_env();
 
         assert!(
             cancel.is_cancelled(),
@@ -2358,22 +2451,11 @@ mod integration_tests {
 
     #[tokio::test]
     async fn t12_no_license_key() {
-        let verifying_key = SigningKey::from_bytes(&[42u8; 32]).verifying_key();
-        let b64 = base64::engine::general_purpose::STANDARD;
-
-        unsafe {
-            std::env::remove_var("DAEMON8_LICENSE_KEY");
-            std::env::set_var("DAEMON8_LICENSE_SERVER", "http://127.0.0.1:1/nope");
-            std::env::set_var(
-                "DAEMON8_LICENSE_PUBLIC_KEY",
-                base64::Engine::encode(&b64, verifying_key.as_bytes()),
-            );
-        }
-
         let tmp = tempfile::tempdir().unwrap();
-        // Ensure no config.toml exists
-        let result = LicenseGuard::initialize(tmp.path()).await;
-        cleanup_test_env();
+        // No license key -- the verifying_key and server_url are irrelevant for this path.
+        let dummy_vk = SigningKey::from_bytes(&[42u8; 32]).verifying_key();
+        let cfg = test_config(tmp.path(), "", "http://127.0.0.1:1/unused", &dummy_vk);
+        let result = LicenseGuard::initialize(&cfg, test_counters()).await;
 
         // v2 behavior: no license key configured → Ok with expired LicenseInfo,
         // not Err. The daemon boots freely; capability gate resolves the tier.

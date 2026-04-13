@@ -938,6 +938,7 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "ureq",
+ "uuid",
  "xcap",
 ]
 

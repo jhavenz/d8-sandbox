@@ -155,57 +155,129 @@ async fn check_response(resp: reqwest::Response) -> Result<reqwest::Response> {
 }
 
 pub async fn cmd_status(args: ClientArgs) -> Result<()> {
-    let url = format!("{}/api/summary", base_url(args.port));
-    let resp = reqwest::get(&url)
-        .await
-        .map_err(|e| handle_reqwest_error(e, args.port))?;
-    let resp = check_response(resp).await?;
+    use crate::config;
+    use crate::style;
+    use std::str::FromStr;
 
-    let summary: RuntimeSummary = resp
-        .json()
-        .await
-        .context("failed to parse summary response")?;
+    let cfg = config::load(None).unwrap_or_default();
+    let config_path = cfg.config_dir.join("config.toml");
+
+    // Config file
+    let config_exists = config_path.exists();
+    let config_label = if config_exists {
+        style::green("exists")
+    } else {
+        style::dim("not found")
+    };
+
+    // License key (masked)
+    let license_display = if cfg.licensing.key.is_empty() {
+        style::dim("not configured")
+    } else {
+        crate::license_key::LicenseKey::from_str(&cfg.licensing.key)
+            .map(|k| k.masked())
+            .unwrap_or_else(|_| format!("{}****", &cfg.licensing.key[..4.min(cfg.licensing.key.len())]))
+    };
+
+    // Machine ID
+    let machine_display = if cfg.machine_id.is_empty() {
+        style::dim("not generated")
+    } else {
+        cfg.machine_id[..cfg.machine_id.len().min(8)].to_string()
+    };
+
+    // Data dir
+    let data_dir = config::resolve_db_path(&cfg.storage.path);
+    let data_dir_display = data_dir
+        .parent()
+        .unwrap_or(&data_dir)
+        .display()
+        .to_string();
+
+    // Screenshot dir
+    let screenshot_dir = config::resolve_screenshot_path(&cfg);
+
+    // Daemon process check
+    let port = args.port;
+    let addr: std::net::SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
+    let running =
+        std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_secs(1)).is_ok();
+    let process_label = if running {
+        style::green("running")
+    } else {
+        style::dim("stopped")
+    };
 
     if args.json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&summary).unwrap_or_default()
-        );
+        let json = serde_json::json!({
+            "config_path": config_path.display().to_string(),
+            "config_exists": config_exists,
+            "license_key": license_display,
+            "machine_id": machine_display,
+            "data_dir": data_dir_display,
+            "screenshot_dir": screenshot_dir.display().to_string(),
+            "daemon": if running { "running" } else { "stopped" },
+            "port": port,
+        });
+        println!("{}", serde_json::to_string_pretty(&json)?);
         return Ok(());
     }
 
-    use crate::style;
-
-    let health_str = match summary.health {
-        HealthStatus::Ok => style::green("ok"),
-        HealthStatus::ErrorsDetected => "errors_detected".yellow().to_string(),
-        HealthStatus::NoSources => style::dim("no_sources"),
-    };
-
+    println!();
     println!("  {}", style::blue("Daemon8 Status"));
-    println!("    {} {health_str}", style::label("Health"));
+    println!("    {} {}", style::label("Config"), config_path.display());
+    println!("    {}   {config_label}", style::label("      "));
+    println!("    {} {license_display}", style::label("License"));
+    println!("    {} {machine_display}", style::label("Machine"));
+    println!("    {} {data_dir_display}", style::label("Data   "));
     println!(
         "    {} {}",
-        style::label("Observations"),
-        format_number(summary.observation_count)
+        style::label("Screens"),
+        screenshot_dir.display()
     );
-    println!(
-        "    {} {}",
-        style::label("Errors (60s)"),
-        summary.error_count_last_60s
-    );
-    println!(
-        "    {} {}",
-        style::label("Channels"),
-        summary.active_channels.join(", ")
-    );
+    println!("    {} {process_label}", style::label("Daemon "));
 
-    if !summary.connections.is_empty() {
-        println!();
-        println!("Connections:");
-        print_connections_table(&summary.connections);
+    // If daemon is running, also fetch live summary
+    if running {
+        let url = format!("{}/api/summary", base_url(port));
+        if let Ok(resp) = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(2))
+            .build()
+            .unwrap_or_default()
+            .get(&url)
+            .send()
+            .await
+            && resp.status().is_success()
+            && let Ok(summary) = resp.json::<RuntimeSummary>().await
+        {
+            let health_str = match summary.health {
+                HealthStatus::Ok => style::green("ok"),
+                HealthStatus::ErrorsDetected => "errors_detected".yellow().to_string(),
+                HealthStatus::NoSources => style::dim("no_sources"),
+            };
+            println!();
+            println!("    {} {health_str}", style::label("Health "));
+            println!(
+                "    {} {}",
+                style::label("Obs    "),
+                format_number(summary.observation_count)
+            );
+            println!(
+                "    {} {}",
+                style::label("Errors "),
+                summary.error_count_last_60s
+            );
+            if !summary.active_channels.is_empty() {
+                println!(
+                    "    {} {}",
+                    style::label("Sources"),
+                    summary.active_channels.join(", ")
+                );
+            }
+        }
     }
 
+    println!();
     Ok(())
 }
 
@@ -893,4 +965,97 @@ fn format_number(n: u64) -> String {
         result.push(ch);
     }
     result.chars().rev().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::str::FromStr;
+
+    #[test]
+    fn masked_key_display_from_config() {
+        let key = crate::license_key::LicenseKey::from_str(crate::license_key::TEST_PRO_KEY)
+            .unwrap();
+        assert_eq!(key.masked(), "k_te****");
+    }
+
+    #[test]
+    fn machine_id_empty_display() {
+        // client.rs cmd_status displays "not generated" for empty machine_id.
+        // Verify the same logic produces the expected string.
+        let machine_id = String::new();
+        let display = if machine_id.is_empty() {
+            crate::style::dim("not generated")
+        } else {
+            machine_id[..machine_id.len().min(8)].to_string()
+        };
+        assert!(
+            display.contains("not generated"),
+            "empty machine_id should display 'not generated', got: {display}"
+        );
+    }
+
+    #[test]
+    fn format_timestamp_midnight() {
+        assert_eq!(format_timestamp(0), "00:00:00");
+    }
+
+    #[test]
+    fn format_timestamp_midday() {
+        // 12:34:56 UTC = (12*3600 + 34*60 + 56) seconds = 45296 seconds
+        let ns = 45_296_000_000_000u64;
+        assert_eq!(format_timestamp(ns), "12:34:56");
+    }
+
+    #[test]
+    fn truncate_short_string() {
+        assert_eq!(truncate("hello", 10), "hello");
+    }
+
+    #[test]
+    fn truncate_long_string() {
+        let long = "a".repeat(200);
+        let result = truncate(&long, 50);
+        assert!(result.ends_with("..."));
+        assert!(result.len() <= 50);
+    }
+
+    #[test]
+    fn urlenc_preserves_unreserved() {
+        assert_eq!(urlenc("hello-world_42"), "hello-world_42");
+    }
+
+    #[test]
+    fn urlenc_encodes_special_chars() {
+        assert_eq!(urlenc("a b"), "a%20b");
+        assert_eq!(urlenc("foo=bar"), "foo%3Dbar");
+    }
+
+    #[test]
+    fn format_number_thousands() {
+        assert_eq!(format_number(0), "0");
+        assert_eq!(format_number(999), "999");
+        assert_eq!(format_number(1_000), "1,000");
+        assert_eq!(format_number(1_234_567), "1,234,567");
+    }
+
+    #[test]
+    fn format_origin_variants() {
+        let app = Origin::Application {
+            name: "myapp".into(),
+        };
+        assert_eq!(format_origin(&app), "app:myapp");
+
+        let browser = Origin::Browser {
+            tab_id: "tab1".into(),
+            url: "https://example.com".into(),
+        };
+        assert_eq!(format_origin(&browser), "browser:https://example.com");
+
+        let device = Origin::Device {
+            serial: "ABC123".into(),
+            platform: daemon8_types::DevicePlatform::default(),
+        };
+        assert_eq!(format_origin(&device), "device:ABC123");
+    }
 }

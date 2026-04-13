@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\UserProvider;
+use App\Services\LicenseService;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -112,6 +113,9 @@ class AuthController extends Controller
 
                 if (! $user->hasVerifiedEmail()) {
                     $user->markEmailAsVerified();
+                    if ($user->licenses()->doesntExist()) {
+                        app(LicenseService::class)->createFreeLicense($user);
+                    }
                 }
 
                 return $user;
@@ -135,6 +139,9 @@ class AuthController extends Controller
 
                 if (! $user->hasVerifiedEmail() && $socialUser->getEmail() === $user->email) {
                     $user->markEmailAsVerified();
+                    if ($user->licenses()->doesntExist()) {
+                        app(LicenseService::class)->createFreeLicense($user);
+                    }
                 }
 
                 return $user;
@@ -167,8 +174,9 @@ class AuthController extends Controller
                 ['user_id' => $user->id],
             );
 
-            // v2: no trial license is created on signup. Free users have no license
-            // record; a license row is only created on first Pro purchase.
+            if ($user->licenses()->doesntExist()) {
+                app(LicenseService::class)->createFreeLicense($user);
+            }
 
             return $user;
         });
@@ -249,6 +257,10 @@ class AuthController extends Controller
 
         $user->markEmailAsVerified();
         event(new Verified($user));
+
+        if ($user->licenses()->doesntExist()) {
+            app(LicenseService::class)->createFreeLicense($user);
+        }
 
         if ($request->expectsJson()) {
             return response()->json(['verified' => true]);

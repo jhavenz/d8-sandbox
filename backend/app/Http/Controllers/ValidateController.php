@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\License;
+use App\Models\MachinePing;
+use App\Models\VerifyEvent;
 use App\Services\EmailService;
 use App\Services\LicenseSigningService;
 use Illuminate\Http\Request;
@@ -28,10 +30,17 @@ class ValidateController extends Controller
             || strlen($key) > self::MAX_KEY_LENGTH
             || strlen($machine) < self::MIN_MACHINE_LENGTH
             || strlen($machine) > self::MAX_MACHINE_LENGTH
-            || ! str_starts_with($key, 'k_')
+            || (! str_starts_with($key, 'k_') && ! str_starts_with($key, 'f_'))
         ) {
             return $this->jsonResponse(400, ['error' => 'invalid request']);
         }
+
+        // Analytics fields -- all optional, truncated for safety.
+        $machineId = is_string($request->input('machine_id')) ? substr((string) $request->input('machine_id'), 0, 128) : null;
+        $os = is_string($request->input('os')) ? substr((string) $request->input('os'), 0, 32) : null;
+        $env = is_string($request->input('env')) ? substr((string) $request->input('env'), 0, 32) : null;
+        $osVersion = is_string($request->input('os_version')) ? substr((string) $request->input('os_version'), 0, 64) : null;
+        $daemonVersion = is_string($request->input('daemon_version')) ? substr((string) $request->input('daemon_version'), 0, 32) : null;
 
         // lockForUpdate makes "first call binds the machine" race-safe.
         try {
@@ -52,8 +61,6 @@ class ValidateController extends Controller
                         'activated_at' => now(),
                         'last_verified_at' => now(),
                     ]);
-                } elseif ($license->machine_id !== $machine) {
-                    return ['status' => 403, 'body' => ['error' => 'license bound to another machine']];
                 } else {
                     $license->update(['last_verified_at' => now()]);
                 }
@@ -93,6 +100,57 @@ class ValidateController extends Controller
                 ]);
                 // Do not retry: idempotency guard means a future verify call
                 // will not re-trigger this branch (unless we explicitly reset the flag).
+            }
+        }
+
+        // Upsert analytics ping when a stable machine_id is present.
+        if ($machineId !== null && $machineId !== '') {
+            try {
+                MachinePing::updateOrCreate(
+                    ['license_id' => $license->id, 'machine_id' => $machineId],
+                    [
+                        'os' => $os,
+                        'env' => $env,
+                        'os_version' => $osVersion,
+                        'daemon_version' => $daemonVersion,
+                        'last_seen_at' => now(),
+                    ]
+                );
+            } catch (\Throwable $e) {
+                Log::warning('machine_ping_upsert_failed', [
+                    'license_id' => $license->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        // Extended telemetry: append-only event row when the daemon opts in.
+        if ($request->boolean('telemetry_extended')) {
+            try {
+                $uptimeHours = is_numeric($request->input('uptime_hours')) ? (int) $request->input('uptime_hours') : null;
+                $toolCallsBucket = is_string($request->input('tool_calls_bucket')) ? substr((string) $request->input('tool_calls_bucket'), 0, 16) : null;
+
+                VerifyEvent::create([
+                    'license_id' => $license->id,
+                    'machine_id' => $machineId,
+                    'os' => $os,
+                    'os_version' => $osVersion,
+                    'env' => $env,
+                    'daemon_version' => $daemonVersion,
+                    'uptime_hours' => $uptimeHours,
+                    'tool_calls_bucket' => $toolCallsBucket,
+                    'active_sources' => $request->input('active_sources'),
+                    'extended' => true,
+                    'ip' => $request->ip(),
+                    'browsers_used' => $request->input('browsers_used'),
+                    'tool_call_breakdown' => $request->input('tool_call_breakdown'),
+                    'created_at' => now(),
+                ]);
+            } catch (\Throwable $e) {
+                Log::warning('verify_event_insert_failed', [
+                    'license_id' => $license->id,
+                    'error' => $e->getMessage(),
+                ]);
             }
         }
 

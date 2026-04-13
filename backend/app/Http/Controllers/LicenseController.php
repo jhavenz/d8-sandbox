@@ -87,6 +87,20 @@ class LicenseController extends Controller
         ]);
     }
 
+    public function free(Request $request): JsonResponse
+    {
+        $license = $request->user()->licenses()->where('tier', 'free')->first();
+
+        if (! $license) {
+            return response()->json(['error' => 'no free license found'], 404);
+        }
+
+        return response()->json([
+            'key' => $license->id,
+            'install_url' => config('daemon8.site_url').'/install/'.$license->id,
+        ]);
+    }
+
     public function stripeCustomer(Request $request, License $license): JsonResponse
     {
         if ($license->user_id !== $request->user()->id) {

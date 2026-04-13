@@ -68,8 +68,9 @@ class ValidateTest extends TestCase
         $this->assertNotNull($license->last_verified_at);
     }
 
-    // Rebind attempt: different machine on bound license is rejected
-    public function test_validate_rejects_different_machine(): void
+    // Different machine on bound license: machine enforcement removed (analytics only).
+    // Validation succeeds and returns a token regardless of machine mismatch.
+    public function test_validate_allows_different_machine(): void
     {
         $license = $this->makeLicense(['machine_id' => self::VALID_MACHINE, 'activated_at' => now()]);
         RateLimiter::clear('validate-key:'.$license->id);
@@ -79,8 +80,8 @@ class ValidateTest extends TestCase
             'machine' => self::OTHER_MACHINE,
         ]);
 
-        $response->assertStatus(403);
-        $response->assertJson(['error' => 'license bound to another machine']);
+        $response->assertOk();
+        $this->assertStringContainsString('text/plain', $response->headers->get('Content-Type'));
     }
 
     // Same-machine repeat call returns a token and updates last_verified_at

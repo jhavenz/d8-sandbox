@@ -1,15 +1,18 @@
 mod channel;
+mod cleanup;
 mod client;
 mod config;
+mod doctor;
 mod gate;
 mod license;
+pub(crate) mod license_key;
 mod screenshot;
 mod service;
 mod setup;
 pub(crate) mod style;
 
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -19,7 +22,7 @@ use tokio_util::sync::CancellationToken;
 
 use daemon8_mcp::ChromeCommand;
 use daemon8_store::{SqliteStore, StateModel};
-use daemon8_types::{Capability, Observation};
+use daemon8_types::{Capability, Observation, ToolCallCounters};
 
 #[derive(Parser)]
 #[command(
@@ -77,6 +80,12 @@ enum Commands {
     /// Show license status or activate
     #[command(subcommand)]
     License(LicenseSubcommand),
+    /// Diagnose common configuration and environment issues
+    Doctor {
+        /// Attempt to fix issues that can be repaired automatically
+        #[arg(long)]
+        fix: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -163,7 +172,7 @@ async fn main() -> Result<()> {
         Commands::Logs { follow } => cmd_logs(cli.config, follow),
         Commands::Config(sub) => match sub {
             ConfigSubcommand::Show { json } => cmd_config(cli.config, json),
-            ConfigSubcommand::Path => cmd_config_path(),
+            ConfigSubcommand::Path => cmd_config_path(cli.config),
             ConfigSubcommand::Set { key, value } => cmd_config_set(cli.config, &key, &value),
         },
         Commands::Completions { shell } => cmd_completions(shell),
@@ -175,6 +184,7 @@ async fn main() -> Result<()> {
             LicenseSubcommand::Status { json } => setup::cmd_license_status(json),
             LicenseSubcommand::Activate => setup::cmd_license_activate().await,
         },
+        Commands::Doctor { fix } => doctor::cmd_doctor(fix),
     }
 }
 
@@ -244,13 +254,9 @@ fn init_tracing(verbose: bool, logging: &config::LoggingConfig) -> LogGuard {
 }
 
 async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
-    let config_dir = config::config_dir();
-    let license_guard = license::LicenseGuard::initialize(&config_dir)
-        .await
-        .context("license validation failed")?;
-    let license_state_rx = license_guard.state_rx();
-
-    // Config: figment layers (defaults < file < env), then CLI overrides
+    // Config: figment layers (defaults < file < env), then CLI overrides.
+    // Loaded before license init so LicenseGuard can read config.licensing.key
+    // and config.machine_id directly instead of re-parsing config.toml.
     let mut cfg = config::load(config_path.as_deref()).context("failed to load configuration")?;
 
     if let Some(port) = args.port {
@@ -260,6 +266,12 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         cfg.browser.auto_connect = true;
         cfg.browser.endpoint = endpoint.clone();
     }
+
+    let counters = Arc::new(ToolCallCounters::new());
+    let license_guard = license::LicenseGuard::initialize(&cfg, Arc::clone(&counters))
+        .await
+        .context("license validation failed")?;
+    let license_state_rx = license_guard.state_rx();
 
     // Evaluate capability tier once at startup. The daemon boots freely at
     // Free tier when no valid license is present -- no hard error, no exit.
@@ -295,7 +307,7 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     let cancel = CancellationToken::new();
     let mut tasks = JoinSet::new();
 
-    license_guard.start_periodic_check(&mut tasks, cancel.clone());
+    license_guard.start_periodic_check(&mut tasks, cancel.clone(), cfg.telemetry.extended);
 
     spawn_store_writer(
         &mut tasks,
@@ -305,23 +317,8 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         cancel.clone(),
     );
 
-    let retention =
-        config::parse_retention(&cfg.storage.retention).context("invalid retention in config")?;
-    let screenshot_retention = if cfg.storage.screenshot_retention == "0" {
-        None // explicitly disabled
-    } else {
-        Some(
-            config::parse_retention(&cfg.storage.screenshot_retention)
-                .context("invalid screenshot_retention in config")?,
-        )
-    };
-    spawn_ttl_cleanup(
-        &mut tasks,
-        store.clone(),
-        retention,
-        screenshot_retention,
-        cancel.clone(),
-    );
+    let screenshot_dir = config::resolve_screenshot_path(&cfg);
+    cleanup::spawn_cleanup_task(&mut tasks, store.clone(), screenshot_dir.clone(), cancel.clone());
 
     // Channel for MCP -> chrome commands (connect/disconnect). Even when the
     // MCP crate is a stub, we keep the plumbing ready.
@@ -338,7 +335,6 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         obs_tx.clone(),
         browser_binary,
         cancel.clone(),
-        capability.clone(),
     );
 
     // Store the chrome endpoint for lazy connection (triggered on first tool use).
@@ -350,17 +346,16 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     };
 
     let device_screenshot_fn: Option<daemon8_mcp::DeviceScreenshotFn> =
-        if cfg.adb.enabled && capability.is_pro() {
+        if cfg.adb.enabled {
             let addr: std::net::SocketAddrV4 = cfg.adb.server_addr.parse().unwrap_or_else(|_| {
                 std::net::SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, 5037)
             });
             let scan_interval = cfg.adb.scan_interval_secs;
             let tx = obs_tx.clone();
             let ct = cancel.clone();
-            let cap = capability.clone();
             tasks.spawn(async move {
                 if let Err(e) =
-                    daemon8_adb::connect_and_monitor(addr, scan_interval, tx, ct, cap).await
+                    daemon8_adb::connect_and_monitor(addr, scan_interval, tx, ct).await
                 {
                     tracing::error!("ADB device monitor error: {e}");
                 }
@@ -421,10 +416,12 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
             chrome_state_rx.clone(),
             chrome_endpoint.clone(),
             device_screenshot_fn.clone(),
+            screenshot_dir.clone(),
             license_state_rx.clone(),
             sub_tx.clone(),
             capability.clone(),
             license_guard.notifier(),
+            Arc::clone(&counters),
         );
         let cancel_on_eof = cancel.clone();
         let channel_broadcast_rx = broadcast_tx.subscribe();
@@ -458,10 +455,12 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     let mcp_state_rx = chrome_state_rx.clone();
     let mcp_ep = chrome_endpoint.clone();
     let mcp_screenshot_fn = device_screenshot_fn.clone();
+    let mcp_screenshot_dir = screenshot_dir.clone();
     let mcp_license_rx = license_state_rx.clone();
     let mcp_cancel = cancel.child_token();
     // Notifier is Arc — cheap to clone into both the stdio and HTTP factory paths.
     let mcp_notifier = license_guard.notifier();
+    let mcp_counters = Arc::clone(&counters);
 
     let mcp_capability = capability.clone();
     let mcp_http = rmcp::transport::streamable_http_server::StreamableHttpService::new(
@@ -473,10 +472,12 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
                 mcp_state_rx.clone(),
                 mcp_ep.clone(),
                 mcp_screenshot_fn.clone(),
+                mcp_screenshot_dir.clone(),
                 mcp_license_rx.clone(),
                 sub_tx.clone(),
                 mcp_capability.clone(),
                 mcp_notifier.clone(),
+                mcp_counters.clone(),
             ))
         },
         Arc::new(
@@ -514,8 +515,8 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         mcp = %format!("http://{}:{}/mcp", cfg.server.host, cfg.server.port),
         db = %db_path.display(),
         logs = %log_dir.display(),
+        screenshots = %screenshot_dir.display(),
         browser = if cfg.browser.auto_connect { &cfg.browser.endpoint } else { "disabled" },
-        retention = %cfg.storage.retention,
         transports = %transports.join(", "),
         "daemon8 started"
     );
@@ -656,11 +657,7 @@ fn cmd_config(config_path: Option<String>, json: bool) -> Result<()> {
     println!("    {} {}", style::label("path"), val(&cfg.browser.path));
     println!();
     println!("  {}", style::blue("Storage"));
-    println!(
-        "    {} {}",
-        style::label("retention"),
-        cfg.storage.retention
-    );
+    println!("    {} {}", style::label("path"), val(&cfg.storage.path));
     println!();
     println!("  {}", style::blue("Device"));
     println!("    {} {}", style::label("adb"), bval(cfg.adb.enabled));
@@ -671,15 +668,19 @@ fn cmd_config(config_path: Option<String>, json: bool) -> Result<()> {
     Ok(())
 }
 
-fn cmd_config_path() -> Result<()> {
-    println!("{}", config::config_dir().join("config.toml").display());
+fn cmd_config_path(config_path: Option<String>) -> Result<()> {
+    let cfg = config::load(config_path.as_deref()).unwrap_or_default();
+    println!("{}", cfg.config_dir.join("config.toml").display());
     Ok(())
 }
 
 fn cmd_config_set(config_path: Option<String>, key: &str, value: &str) -> Result<()> {
+    validate_config_key_value(key, value)?;
+
+    let cfg = config::load(config_path.as_deref()).unwrap_or_default();
     let file_path = config_path
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| config::config_dir().join("config.toml"));
+        .unwrap_or_else(|| cfg.config_dir.join("config.toml"));
 
     if let Some(parent) = file_path.parent() {
         std::fs::create_dir_all(parent).ok();
@@ -693,9 +694,6 @@ fn cmd_config_set(config_path: Option<String>, key: &str, value: &str) -> Result
     };
 
     let parts: Vec<&str> = key.split('.').collect();
-    if parts.is_empty() {
-        anyhow::bail!("key must be a dotted path (e.g. browser.path)");
-    }
 
     // Navigate to the parent table, creating sections as needed
     let mut current = &mut table;
@@ -709,23 +707,26 @@ fn cmd_config_set(config_path: Option<String>, key: &str, value: &str) -> Result
 
     let field = parts
         .last()
-        .expect("non-empty parts guaranteed by check above");
+        .expect("non-empty parts guaranteed by validate_config_key_value");
 
-    // Try to parse as number or bool, fall back to string
+    // Type-aware TOML value based on the key's expected type
     let toml_value = if let Ok(n) = value.parse::<i64>() {
         toml::Value::Integer(n)
-    } else if let Ok(b) = value.parse::<bool>() {
-        toml::Value::Boolean(b)
+    } else if value == "true" || value == "false" {
+        toml::Value::Boolean(value == "true")
     } else {
         toml::Value::String(value.to_string())
     };
 
     current.insert(field.to_string(), toml_value);
 
-    std::fs::write(&file_path, toml::to_string_pretty(&table)?).context("writing config file")?;
+    // Atomic write: tmp file then rename
+    let tmp_path = file_path.with_extension("toml.tmp");
+    let serialized = toml::to_string_pretty(&table)?;
+    std::fs::write(&tmp_path, &serialized).context("writing temp config file")?;
+    std::fs::rename(&tmp_path, &file_path).context("renaming temp config file")?;
 
     eprintln!("Set {key} = {value}");
-    eprintln!("Config: {}", file_path.display());
 
     let hot_reloadable = key == "browser.endpoint";
     let daemon_running = std::net::TcpStream::connect("127.0.0.1:9077").is_ok();
@@ -736,6 +737,134 @@ fn cmd_config_set(config_path: Option<String>, key: &str, value: &str) -> Result
         eprintln!("  daemon8 install");
     }
 
+    Ok(())
+}
+
+/// Validate a config key exists and the value is acceptable before writing anything.
+fn validate_config_key_value(key: &str, value: &str) -> Result<()> {
+    match key {
+        "server.port" => {
+            let port: u16 = value
+                .parse()
+                .map_err(|_| anyhow::anyhow!("server.port must be a valid u16, got: '{value}'"))?;
+            if port == 0 {
+                anyhow::bail!("server.port cannot be 0");
+            }
+            if port < 1024 {
+                eprintln!("Warning: port {port} is in the privileged range (< 1024)");
+            }
+        }
+        "server.host" => {
+            if value.is_empty() || value.contains(char::is_whitespace) {
+                anyhow::bail!("server.host must be a non-empty string with no whitespace");
+            }
+        }
+        "storage.path" => {
+            if !value.is_empty() {
+                let p = std::path::Path::new(value);
+                if let Some(parent) = p.parent()
+                    && !parent.as_os_str().is_empty()
+                    && !parent.exists()
+                {
+                    anyhow::bail!(
+                        "parent directory does not exist: {}",
+                        parent.display()
+                    );
+                }
+            }
+        }
+        "storage.screenshot_path" => {
+            if value.is_empty() {
+                anyhow::bail!("storage.screenshot_path must be non-empty (omit the key to use the default)");
+            }
+        }
+        "browser.path" => {
+            if !value.is_empty() {
+                let p = std::path::Path::new(value);
+                if !p.exists() {
+                    anyhow::bail!("browser path does not exist: {value}");
+                }
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let meta = std::fs::metadata(p)
+                        .with_context(|| format!("cannot stat browser path: {value}"))?;
+                    if meta.permissions().mode() & 0o111 == 0 {
+                        anyhow::bail!("browser path is not executable: {value}");
+                    }
+                }
+            }
+        }
+        "browser.endpoint" => {
+            if !value.starts_with("http://") && !value.starts_with("https://") {
+                anyhow::bail!(
+                    "browser.endpoint must start with http:// or https://, got: '{value}'"
+                );
+            }
+            let after_scheme = if let Some(rest) = value.strip_prefix("https://") {
+                rest
+            } else {
+                value.strip_prefix("http://").unwrap()
+            };
+            if after_scheme.is_empty() {
+                anyhow::bail!("browser.endpoint has no host after scheme");
+            }
+        }
+        "browser.auto_connect" | "adb.enabled" | "ingestion.udp.enabled"
+        | "ingestion.unix.enabled" | "logging.stderr" | "mcp.stdio" | "mcp.http"
+        | "telemetry.extended" => {
+            if value != "true" && value != "false" {
+                anyhow::bail!("{key} must be 'true' or 'false', got: '{value}'");
+            }
+        }
+        "adb.server_addr" | "ingestion.udp.bind" => {
+            validate_host_port(key, value)?;
+        }
+        "ingestion.unix.path" => {
+            if value.is_empty() {
+                anyhow::bail!("ingestion.unix.path must be non-empty");
+            }
+        }
+        "logging.level" => {
+            match value {
+                "trace" | "debug" | "info" | "warn" | "error" => {}
+                _ => anyhow::bail!(
+                    "logging.level must be one of: trace, debug, info, warn, error -- got: '{value}'"
+                ),
+            }
+        }
+        "logging.file" => {
+            if !value.is_empty() {
+                let p = std::path::Path::new(value);
+                if let Some(parent) = p.parent()
+                    && !parent.as_os_str().is_empty()
+                    && !parent.exists()
+                {
+                    anyhow::bail!(
+                        "parent directory does not exist: {}",
+                        parent.display()
+                    );
+                }
+            }
+        }
+        _ => anyhow::bail!("unknown config key: {key}"),
+    }
+    Ok(())
+}
+
+fn validate_host_port(key: &str, value: &str) -> Result<()> {
+    let Some((host, port_str)) = value.rsplit_once(':') else {
+        anyhow::bail!("{key} must be host:port format, got: '{value}'");
+    };
+    if host.is_empty() {
+        anyhow::bail!("{key} host part must not be empty");
+    }
+    let port: u16 = port_str
+        .parse()
+        .map_err(|_| anyhow::anyhow!("{key} port must be 1-65535, got: '{port_str}'"))?;
+    if port == 0 {
+        anyhow::bail!("{key} port must be 1-65535, got: 0");
+    }
     Ok(())
 }
 
@@ -830,82 +959,6 @@ fn spawn_store_writer(
 }
 
 /// Periodically delete observations and screenshots older than their retention windows.
-fn spawn_ttl_cleanup(
-    tasks: &mut JoinSet<()>,
-    store: Arc<dyn StateModel>,
-    retention: Duration,
-    screenshot_retention: Option<Duration>,
-    cancel: CancellationToken,
-) {
-    tasks.spawn(async move {
-        let mut interval = tokio::time::interval(Duration::from_secs(60));
-        interval.tick().await; // first tick is immediate, skip it
-
-        loop {
-            tokio::select! {
-                _ = interval.tick() => {
-                    let cutoff = SystemTime::now()
-                        .duration_since(UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .saturating_sub(retention)
-                        .as_nanos() as u64;
-
-                    match store.cleanup_before(cutoff) {
-                        Ok(0) => {}
-                        Ok(n) => {
-                            tracing::debug!(deleted = n, "TTL cleanup");
-                            if let Err(e) = store.vacuum_incremental(200) {
-                                tracing::debug!("incremental vacuum: {e}");
-                            }
-                        }
-                        Err(e) => tracing::error!("TTL cleanup failed: {e}"),
-                    }
-
-                    if let Err(e) = store.wal_checkpoint() {
-                        tracing::debug!("wal checkpoint: {e}");
-                    }
-
-                    if let Some(ss_ret) = screenshot_retention {
-                        cleanup_screenshots(ss_ret);
-                    }
-                }
-                () = cancel.cancelled() => break,
-            }
-        }
-        tracing::debug!("TTL cleanup stopped");
-    });
-}
-
-fn cleanup_screenshots(retention: Duration) {
-    let tmp = std::env::temp_dir();
-    let Ok(entries) = std::fs::read_dir(&tmp) else {
-        return;
-    };
-    let now = SystemTime::now();
-    let mut deleted = 0u32;
-
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let Some(name) = name.to_str() else { continue };
-        if !name.starts_with("daemon8-screenshot-") || !name.ends_with(".png") {
-            continue;
-        }
-        let Ok(meta) = entry.metadata() else { continue };
-        let Ok(modified) = meta.modified() else {
-            continue;
-        };
-        if now.duration_since(modified).unwrap_or_default() > retention
-            && std::fs::remove_file(entry.path()).is_ok()
-        {
-            deleted += 1;
-        }
-    }
-
-    if deleted > 0 {
-        tracing::debug!(deleted, "screenshot cleanup");
-    }
-}
-
 /// Decision the chrome command handler makes when receiving a Connect command.
 ///
 /// Centralizes the idempotency logic so it can be unit tested without spinning up
@@ -1003,7 +1056,6 @@ fn spawn_chrome_command_handler(
     obs_tx: mpsc::UnboundedSender<Observation>,
     browser_path: Option<String>,
     cancel: CancellationToken,
-    capability: Arc<Capability>,
 ) -> tokio::sync::watch::Receiver<daemon8_chrome::ConnectionState> {
     let (status, state_rx) = daemon8_chrome::ConnectionStatus::new();
 
@@ -1016,27 +1068,17 @@ fn spawn_chrome_command_handler(
                 cmd = rx.recv() => {
                     match cmd {
                         Some(ChromeCommand::Connect { endpoint }) => {
-                            // Call-site gate: Chrome monitor requires Pro tier. The internal
-                            // gate in connect_and_monitor is defense-in-depth; this is the
-                            // primary check so no empty task is ever spawned in Free mode.
-                            if !capability.is_pro() {
-                                tracing::debug!("Browser connect ignored: Pro tier required");
-                                drop(action_tx.take());
-                                continue;
-                            }
-
                             let tx = obs_tx.clone();
                             let token = cancel.clone();
                             let (atx, action_rx) = mpsc::unbounded_channel();
                             let task_status = status.clone();
                             let bp = browser_path.clone();
                             let endpoint_for_task = endpoint.clone();
-                            let cap = capability.clone();
 
                             let spawned = handler.handle_connect(&endpoint, status.current(), || {
                                 tokio::spawn(async move {
                                     if let Err(e) = daemon8_chrome::connect_and_monitor(
-                                        endpoint_for_task, tx, action_rx, token, task_status, bp, cap,
+                                        endpoint_for_task, tx, action_rx, token, task_status, bp,
                                     ).await {
                                         tracing::error!("browser monitor exited with error: {e}");
                                     }

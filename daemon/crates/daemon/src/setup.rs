@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
 
 use anyhow::{Context, Result};
 
@@ -23,8 +24,12 @@ pub async fn cmd_setup(license_key: Option<String>) -> Result<()> {
     print_banner();
     cliclack::intro("Setup")?;
 
-    let config_dir = config::config_dir();
+    let cfg = crate::config::load(None).unwrap_or_default();
+    let config_dir = &cfg.config_dir;
     let config_path = config_dir.join("config.toml");
+
+    // Step 0: Ensure a stable machine_id exists before anything else.
+    ensure_machine_id(&config_path)?;
 
     // Step 1: License key
     setup_license(&config_path, license_key).await?;
@@ -40,6 +45,16 @@ pub async fn cmd_setup(license_key: Option<String>) -> Result<()> {
 
     // Step 5: Health check
     run_health_check().await;
+
+    // Step 6: Telemetry opt-in
+    setup_telemetry(&config_path)?;
+
+    // Storage info
+    let screenshot_path = config::resolve_screenshot_path(
+        &config::load(None).unwrap_or_default(),
+    );
+    eprintln!();
+    eprintln!("  Screenshots: {}", screenshot_path.display());
 
     // Legal block
     eprintln!();
@@ -88,6 +103,47 @@ pub async fn cmd_setup(license_key: Option<String>) -> Result<()> {
 }
 
 // ---------------------------------------------------------------------------
+// Step 0: Machine ID
+// ---------------------------------------------------------------------------
+
+/// Generates and persists a stable UUID v4 machine_id in config.toml.
+/// Idempotent: if a machine_id already exists, it is left unchanged.
+fn ensure_machine_id(config_path: &Path) -> Result<()> {
+    if config_path.exists() {
+        let contents = std::fs::read_to_string(config_path)?;
+        let table: toml::Table = contents.parse().unwrap_or_default();
+        if let Some(v) = table.get("machine_id").and_then(|v| v.as_str())
+            && !v.is_empty()
+        {
+            return Ok(());
+        }
+    }
+
+    let id = uuid::Uuid::new_v4().to_string();
+    write_top_level_config_value(config_path, "machine_id", &id)?;
+    tracing::debug!(machine_id = %id, "generated stable machine_id");
+    Ok(())
+}
+
+/// Write a top-level key (not inside a [section]) to config.toml.
+fn write_top_level_config_value(config_path: &Path, key: &str, value: &str) -> Result<()> {
+    if let Some(parent) = config_path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+
+    let mut table: toml::Table = if config_path.exists() {
+        let contents = std::fs::read_to_string(config_path)?;
+        contents.parse().unwrap_or_default()
+    } else {
+        toml::Table::new()
+    };
+
+    table.insert(key.to_string(), toml::Value::String(value.to_string()));
+    std::fs::write(config_path, toml::to_string_pretty(&table)?)?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
 // Step 1: License
 // ---------------------------------------------------------------------------
 
@@ -120,7 +176,7 @@ async fn setup_license(config_path: &Path, pre_supplied: Option<String>) -> Resu
     let existing_key = read_license_key(config_path);
 
     if let Some(ref key) = existing_key {
-        let masked = mask_key(key);
+        let masked = mask_key_via_license(key);
         cliclack::log::info(format!("License key: {masked}"))?;
 
         let spinner = cliclack::spinner();
@@ -178,13 +234,10 @@ fn read_license_key(config_path: &Path) -> Option<String> {
         .map(String::from)
 }
 
-fn mask_key(key: &str) -> String {
-    if key.len() <= 8 {
-        return key.to_string();
-    }
-    let prefix = &key[..4];
-    let suffix = &key[key.len() - 4..];
-    format!("{prefix}...{suffix}")
+fn mask_key_via_license(key: &str) -> String {
+    crate::license_key::LicenseKey::from_str(key)
+        .map(|k| k.masked())
+        .unwrap_or_else(|_| format!("{}****", &key[..4.min(key.len())]))
 }
 
 fn write_license_key(config_path: &Path, key: &str) -> Result<()> {
@@ -210,15 +263,16 @@ fn write_license_key(config_path: &Path, key: &str) -> Result<()> {
 }
 
 async fn validate_key(key: &str) -> Result<String> {
+    let cfg = crate::config::load(None).unwrap_or_default();
     let machine = crate::license::machine_id_public();
-    let body = serde_json::json!({ "key": key, "machine": machine });
+    let body = crate::license::build_verify_body(key, &machine, &cfg.machine_id, false, None, None);
 
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
         .build()?;
 
     let resp = client
-        .post(crate::license::license_server_url())
+        .post(&cfg.licensing.server_url)
         .json(&body)
         .send()
         .await
@@ -227,7 +281,7 @@ async fn validate_key(key: &str) -> Result<String> {
     match resp.status().as_u16() {
         200 => {
             let token = resp.text().await?;
-            let cache_path = config::config_dir().join("token.cache");
+            let cache_path = cfg.config_dir.join("token.cache");
             if let Err(e) = std::fs::write(&cache_path, &token) {
                 tracing::warn!("failed to cache license token: {e}");
             }
@@ -253,7 +307,8 @@ struct AccountSummary {
 }
 
 async fn fetch_account_summary(key: &str) -> Option<AccountSummary> {
-    let url_str = crate::license::license_server_url();
+    let cfg = crate::config::load(None).unwrap_or_default();
+    let url_str = cfg.licensing.server_url.clone();
     let base = url_str
         .trim_end_matches("/api/validate")
         .trim_end_matches("/validate");
@@ -534,12 +589,22 @@ fn setup_service() -> Result<()> {
         let running =
             std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_secs(1)).is_ok();
 
-        if running {
+        let binary_stale = service_binary_stale();
+
+        if running && !binary_stale {
             cliclack::log::info("System service: running")?;
             return Ok(());
         }
 
-        let repair: bool = cliclack::confirm("System service registered but not running. Repair?")
+        let reason = if binary_stale && !running {
+            "System service is registered but the binary path has changed and it is not running. Re-register?"
+        } else if binary_stale {
+            "System service is running but points to a different binary. Re-register?"
+        } else {
+            "System service is registered but not running. Repair?"
+        };
+
+        let repair: bool = cliclack::confirm(reason)
             .initial_value(true)
             .interact()?;
 
@@ -608,6 +673,97 @@ fn service_installed() -> bool {
     false
 }
 
+/// Check whether the registered service points to a different binary than
+/// the one currently executing. Returns false if we can't determine the
+/// answer (safe default: don't prompt for repair).
+fn service_binary_stale() -> bool {
+    let current = match std::env::current_exe().and_then(|p| p.canonicalize()) {
+        Ok(p) => p,
+        Err(_) => return false,
+    };
+
+    #[cfg(target_os = "macos")]
+    {
+        let plist = dirs_home().join("Library/LaunchAgents/dev.daemon8.daemon.plist");
+        if let Ok(contents) = std::fs::read_to_string(&plist) {
+            // Extract the first <string> after ProgramArguments <array> -- that's the binary path.
+            // Simple text scan; plist XML is predictable from our own writer.
+            if let Some(start) = contents.find("<key>ProgramArguments</key>") {
+                let rest = &contents[start..];
+                if let Some(s) = rest.find("<string>") {
+                    let after = &rest[s + 8..];
+                    if let Some(e) = after.find("</string>") {
+                        let registered = &after[..e];
+                        let registered_path = std::path::Path::new(registered);
+                        if let Ok(canonical) = registered_path.canonicalize() {
+                            return canonical != current;
+                        }
+                        // If registered path doesn't exist on disk, it's stale.
+                        return !registered_path.exists();
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let unit = dirs_home().join(".config/systemd/user/daemon8.service");
+        if let Ok(contents) = std::fs::read_to_string(&unit) {
+            for line in contents.lines() {
+                if let Some(exec) = line.strip_prefix("ExecStart=") {
+                    let binary = exec.split_whitespace().next().unwrap_or("");
+                    let registered_path = std::path::Path::new(binary);
+                    if let Ok(canonical) = registered_path.canonicalize() {
+                        return canonical != current;
+                    }
+                    return !registered_path.exists();
+                }
+            }
+        }
+    }
+
+    false
+}
+
+// ---------------------------------------------------------------------------
+// Step 6: Telemetry opt-in
+// ---------------------------------------------------------------------------
+
+fn setup_telemetry(config_path: &Path) -> Result<()> {
+    let current = read_config_bool(config_path, "telemetry", "extended");
+    let current_display = match current {
+        Some(true) => " (current: yes)",
+        Some(false) => " (current: no)",
+        None => "",
+    };
+
+    cliclack::log::info(
+        "Daemon8 collects anonymous analytics on every 8-hour verify ping:\n\
+         \x20 OS, environment, daemon version, machine ID"
+            .to_string(),
+    )?;
+
+    let prompt_text = format!(
+        "Share extended usage data (tool call counts, active sources, \
+         approximate location from IP)?{current_display}"
+    );
+
+    let enable: bool = cliclack::confirm(prompt_text)
+        .initial_value(current.unwrap_or(false))
+        .interact()?;
+
+    write_config_bool(config_path, "telemetry", "extended", enable)?;
+
+    if enable {
+        cliclack::log::success("Extended telemetry enabled")?;
+    } else {
+        cliclack::log::info("Extended telemetry disabled")?;
+    }
+
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // Step 5: Health check
 // ---------------------------------------------------------------------------
@@ -640,12 +796,13 @@ async fn run_health_check() {
 // ---------------------------------------------------------------------------
 
 pub fn cmd_license_status(json: bool) -> Result<()> {
-    let config_dir = config::config_dir();
+    let cfg = crate::config::load(None).unwrap_or_default();
+    let config_dir = &cfg.config_dir;
     let config_path = config_dir.join("config.toml");
 
     let key = read_license_key(&config_path).unwrap_or_else(|| "(not configured)".to_string());
     let masked = if key.starts_with("k_") {
-        mask_key(&key)
+        mask_key_via_license(&key)
     } else {
         key.clone()
     };
@@ -702,13 +859,14 @@ pub fn cmd_license_status(json: bool) -> Result<()> {
 }
 
 pub async fn cmd_license_activate() -> Result<()> {
-    let config_dir = config::config_dir();
+    let cfg = crate::config::load(None).unwrap_or_default();
+    let config_dir = &cfg.config_dir;
     let config_path = config_dir.join("config.toml");
 
     let key = read_license_key(&config_path)
         .context("No license key in config. Run 'daemon8 setup' first.")?;
 
-    eprintln!("Activating license {}...", mask_key(&key));
+    eprintln!("Activating license {}...", mask_key_via_license(&key));
 
     match validate_key(&key).await {
         Ok(msg) => {
@@ -750,6 +908,30 @@ fn read_config_value(config_path: &Path, section: &str, key: &str) -> Option<Str
 }
 
 fn write_config_value(config_path: &Path, section: &str, key: &str, value: &str) -> Result<()> {
+    write_config_toml_value(
+        config_path,
+        section,
+        key,
+        toml::Value::String(value.to_string()),
+    )
+}
+
+fn write_config_bool(config_path: &Path, section: &str, key: &str, value: bool) -> Result<()> {
+    write_config_toml_value(config_path, section, key, toml::Value::Boolean(value))
+}
+
+fn read_config_bool(config_path: &Path, section: &str, key: &str) -> Option<bool> {
+    let contents = std::fs::read_to_string(config_path).ok()?;
+    let table: toml::Table = contents.parse().ok()?;
+    table.get(section)?.as_table()?.get(key)?.as_bool()
+}
+
+fn write_config_toml_value(
+    config_path: &Path,
+    section: &str,
+    key: &str,
+    value: toml::Value,
+) -> Result<()> {
     if let Some(parent) = config_path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -766,7 +948,7 @@ fn write_config_value(config_path: &Path, section: &str, key: &str, value: &str)
         .or_insert_with(|| toml::Value::Table(toml::Table::new()))
         .as_table_mut()
         .context("section is not a table")?;
-    sect.insert(key.to_string(), toml::Value::String(value.to_string()));
+    sect.insert(key.to_string(), value);
 
     std::fs::write(config_path, toml::to_string_pretty(&table)?)?;
     Ok(())
@@ -785,4 +967,88 @@ fn dirs_home() -> PathBuf {
 
 fn home_dir_exists(relative: &str) -> bool {
     dirs_home().join(relative).exists()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ensure_machine_id_is_idempotent() {
+        let tmp = tempfile::tempdir().unwrap();
+        let config_path = tmp.path().join("config.toml");
+
+        ensure_machine_id(&config_path).unwrap();
+        let contents_1 = std::fs::read_to_string(&config_path).unwrap();
+        let table_1: toml::Table = contents_1.parse().unwrap();
+        let id_1 = table_1["machine_id"].as_str().unwrap().to_string();
+
+        // Second call should not change the ID
+        ensure_machine_id(&config_path).unwrap();
+        let contents_2 = std::fs::read_to_string(&config_path).unwrap();
+        let table_2: toml::Table = contents_2.parse().unwrap();
+        let id_2 = table_2["machine_id"].as_str().unwrap().to_string();
+
+        assert_eq!(id_1, id_2, "machine_id must be stable across calls");
+        // Verify it looks like a UUID
+        assert!(uuid::Uuid::parse_str(&id_1).is_ok(), "should be a valid UUID");
+    }
+
+    #[test]
+    fn write_top_level_config_value_persists() {
+        let tmp = tempfile::tempdir().unwrap();
+        let config_path = tmp.path().join("config.toml");
+
+        write_top_level_config_value(&config_path, "alpha", "one").unwrap();
+        write_top_level_config_value(&config_path, "beta", "two").unwrap();
+
+        let contents = std::fs::read_to_string(&config_path).unwrap();
+        let table: toml::Table = contents.parse().unwrap();
+
+        assert_eq!(table["alpha"].as_str(), Some("one"));
+        assert_eq!(table["beta"].as_str(), Some("two"));
+    }
+
+    #[test]
+    fn write_config_value_creates_section() {
+        let tmp = tempfile::tempdir().unwrap();
+        let config_path = tmp.path().join("config.toml");
+
+        write_config_value(&config_path, "browser", "path", "/usr/bin/chrome").unwrap();
+        write_config_value(&config_path, "browser", "auto", "true").unwrap();
+
+        let contents = std::fs::read_to_string(&config_path).unwrap();
+        let table: toml::Table = contents.parse().unwrap();
+        let browser = table["browser"].as_table().unwrap();
+
+        assert_eq!(browser["path"].as_str(), Some("/usr/bin/chrome"));
+        assert_eq!(browser["auto"].as_str(), Some("true"));
+    }
+
+    #[test]
+    fn read_config_value_returns_none_for_missing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let config_path = tmp.path().join("config.toml");
+        std::fs::write(&config_path, "[server]\nport = 9077\n").unwrap();
+
+        assert!(read_config_value(&config_path, "browser", "path").is_none());
+        assert!(read_config_value(&config_path, "server", "host").is_none());
+    }
+
+    #[test]
+    fn read_license_key_from_toml() {
+        let tmp = tempfile::tempdir().unwrap();
+        let config_path = tmp.path().join("config.toml");
+
+        write_license_key(&config_path, crate::license_key::TEST_PRO_KEY).unwrap();
+
+        let key = read_license_key(&config_path);
+        assert_eq!(key.as_deref(), Some(crate::license_key::TEST_PRO_KEY));
+    }
+
+    #[test]
+    fn mask_key_via_license_produces_canonical_form() {
+        let masked = mask_key_via_license(crate::license_key::TEST_PRO_KEY);
+        assert_eq!(masked, "k_te****");
+    }
 }

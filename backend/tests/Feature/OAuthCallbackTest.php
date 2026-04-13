@@ -58,10 +58,14 @@ class OAuthCallbackTest extends TestCase
             'user_id' => $user->id,
         ]);
 
-        // v2: no trial license is created on signup; Free users have no license record.
-        $this->assertDatabaseMissing('licenses', [
+        // Free license is created on first OAuth signup (email is pre-verified).
+        $this->assertDatabaseHas('licenses', [
             'user_id' => $user->id,
+            'tier' => 'free',
         ]);
+        $freeLicense = License::where('user_id', $user->id)->first();
+        $this->assertStringStartsWith('f_', $freeLicense->id);
+        $this->assertNull($freeLicense->expires_at);
 
         $this->assertTrue(Auth::check());
         $this->assertSame($user->id, Auth::id());
@@ -247,9 +251,9 @@ class OAuthCallbackTest extends TestCase
         $response = $this->get('/api/auth/callback/google');
         $response->assertRedirect(config('daemon8.site_url').'/dashboard');
 
-        // Still only one user, one provider; no license (v2 Free model — signup never creates one)
+        // Still only one user, one provider; one free license from the first signup
         $this->assertSame(1, User::count());
         $this->assertSame(1, UserProvider::count());
-        $this->assertSame(0, License::count());
+        $this->assertSame(1, License::count());
     }
 }

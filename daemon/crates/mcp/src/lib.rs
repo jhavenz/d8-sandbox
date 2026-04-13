@@ -6,6 +6,7 @@ use daemon8_store::StateModel;
 use daemon8_types::{
     Capability, CapabilityTier, Checkpoint, DevicePlatform, Filter, LicenseInfo, LicenseStatus,
     LicenseStatusNotifier, Observation, ObservationKindTag, OriginPattern, Severity,
+    ToolCallCounters,
 };
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -15,23 +16,8 @@ use rmcp::{ServerHandler, tool, tool_router};
 use serde::Deserialize;
 use tracing::warn;
 
-// Tier-specific tool descriptions for debug_observe.
-// The Free variant removes banned tokens (browser, device, js_exception, ADB, etc.).
-// The Pro variant exposes full capabilities including browser and device origins.
-const FREE_DEBUG_OBSERVE: &str = include_str!("../tool_descriptions/free/debug_observe.txt");
-const PRO_DEBUG_OBSERVE: &str = include_str!("../tool_descriptions/pro/debug_observe.txt");
-
-// Sanitized input_schema descriptions for Free-tier parameter fields.
-// These replace the schemars-generated text that contains banned tokens (browser, device,
-// js_exception, ADB, etc.).  Each constant is scoped to the tool+field it patches.
-const FREE_KINDS_DESC: &str = "Filter by observation kind: log, query, http_exchange, exception, lifecycle, state_snapshot, metric, custom.";
-const FREE_ORIGINS_DESC: &str =
-    "Filter by origin pattern: app or app:name. Omit to see all origins.";
-// debug_subscribe.kinds: js_exception is a browser-only kind, invisible in Free mode.
-const FREE_SUBSCRIBE_KINDS_DESC: &str = "Filter by observation kind: log, query, http_exchange, exception, lifecycle, metric, custom. Omit for all kinds.";
-
 // Tier-specific MCP server instructions delivered in the initialize response.
-// Pro includes browser/debug_act guidance; Free is app-telemetry-only.
+// Both tiers get full observation. Pro instructions add debug_act/debug_connect guidance.
 const FREE_INSTRUCTIONS: &str = include_str!("../tool_descriptions/free/instructions.txt");
 const PRO_INSTRUCTIONS: &str = include_str!("../tool_descriptions/pro/instructions.txt");
 
@@ -279,6 +265,7 @@ pub struct DaemonMcp {
     chrome_endpoint: Mutex<Option<String>>,
     last_checkpoint: Mutex<Checkpoint>,
     device_screenshot_fn: Option<DeviceScreenshotFn>,
+    screenshot_dir: std::path::PathBuf,
     license_state: tokio::sync::watch::Receiver<LicenseInfo>,
     subscription_tx: Arc<tokio::sync::watch::Sender<Option<Filter>>>,
     // Tier is frozen per daemon process lifetime.  The tool_router is composed once at
@@ -295,6 +282,7 @@ pub struct DaemonMcp {
     // Tracks the most-recently-observed license status so we can detect transitions
     // on each Pro tool call without spawning a background watcher.
     last_known_status: Mutex<LicenseStatus>,
+    counters: Arc<ToolCallCounters>,
 }
 
 #[tool_router(vis = "pub")]
@@ -307,10 +295,12 @@ impl DaemonMcp {
         chrome_state: tokio::sync::watch::Receiver<daemon8_chrome::ConnectionState>,
         chrome_endpoint: Option<String>,
         device_screenshot_fn: Option<DeviceScreenshotFn>,
+        screenshot_dir: std::path::PathBuf,
         license_state: tokio::sync::watch::Receiver<LicenseInfo>,
         subscription_tx: Arc<tokio::sync::watch::Sender<Option<Filter>>>,
         capability: Arc<Capability>,
         notifier: Arc<dyn LicenseStatusNotifier>,
+        counters: Arc<ToolCallCounters>,
     ) -> Self {
         // Build the base router with Free tools only, then conditionally add Pro tools.
         // Pro tools are completely absent from list_tools in Free mode — not gated, invisible.
@@ -329,12 +319,14 @@ impl DaemonMcp {
             chrome_endpoint: Mutex::new(chrome_endpoint),
             last_checkpoint: Mutex::new(Checkpoint(0)),
             device_screenshot_fn,
+            screenshot_dir,
             license_state,
             subscription_tx,
             tier: capability.tier,
             tool_router: router,
             notifier,
             last_known_status: Mutex::new(initial_status),
+            counters,
         }
     }
 
@@ -684,13 +676,14 @@ impl DaemonMcp {
                 let (tx, rx) = tokio::sync::oneshot::channel();
                 let reply_tx = reply_tx;
                 let selector = params.selector.clone();
+                let shot_dir = self.screenshot_dir.clone();
                 tokio::spawn(async move {
                     let result = rx
                         .await
                         .map_err(|_| anyhow::anyhow!("browser task died"))
                         .and_then(|r| r)
                         .and_then(|bytes: Vec<u8>| {
-                            let path = screenshot_path("browser", selector.as_deref());
+                            let path = screenshot_path(&shot_dir, "browser", selector.as_deref());
                             std::fs::write(&path, &bytes)
                                 .map_err(|e| anyhow::anyhow!("failed to write screenshot: {e}"))?;
                             Ok(serde_json::json!({
@@ -1020,7 +1013,7 @@ impl DaemonMcp {
             Err(_) => error_json("device screenshot timed out (15s)"),
             Ok(Err(e)) => error_json(&format!("device screenshot failed for {serial}: {e}")),
             Ok(Ok(shot)) => {
-                let path = screenshot_path(&serial, Some(&shot.source));
+                let path = screenshot_path(&self.screenshot_dir, &serial, Some(&shot.source));
                 if let Err(e) = std::fs::write(&path, &shot.png_bytes) {
                     return error_json(&format!("failed to write screenshot: {e}"));
                 }
@@ -1073,15 +1066,14 @@ impl DaemonMcp {
         if let Some(msg) = self.notifier.pending_notification() {
             self.notifier.mark_notified();
             // Prefer structural injection into a JSON object response.
-            if let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&response) {
-                if let Some(obj) = value.as_object_mut() {
+            if let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&response)
+                && let Some(obj) = value.as_object_mut() {
                     obj.insert(
                         "_daemon8_notice".to_string(),
                         serde_json::Value::String(msg),
                     );
                     return serde_json::to_string(&value).unwrap_or(response);
                 }
-            }
             // Fallback for non-object responses (should not happen in practice).
             return format!("{response}\n_daemon8_notice: {msg}");
         }
@@ -1090,14 +1082,18 @@ impl DaemonMcp {
     }
 }
 
-fn screenshot_path(target: &str, label: Option<&str>) -> std::path::PathBuf {
+fn screenshot_path(
+    dir: &std::path::Path,
+    target: &str,
+    label: Option<&str>,
+) -> std::path::PathBuf {
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
     let safe_target = target.replace(['/', '\\', ':'], "-");
     let suffix = label.map(|l| format!("-{l}")).unwrap_or_default();
-    std::env::temp_dir().join(format!("daemon8-screenshot-{ts}-{safe_target}{suffix}.png"))
+    dir.join(format!("daemon8-screenshot-{ts}-{safe_target}{suffix}.png"))
 }
 
 fn error_json(msg: &str) -> String {
@@ -1105,27 +1101,16 @@ fn error_json(msg: &str) -> String {
 }
 
 impl DaemonMcp {
-    /// Returns the connection-state JSON for this instance's tier.
-    ///
-    /// - Free: `{"applications": [...]}` — browser key absent (Pro-only surface).
-    /// - Pro:  `{"browser": {...}, "applications": [...]}` — full state.
-    ///
-    /// This is `pub` so integration tests can verify tier gating without going through
-    /// the MCP transport layer.
+    /// Returns the connection-state JSON. Both tiers see full state including browser.
     pub fn connections_json(&self) -> String {
-        // Browser key is a Pro-only surface. Free clients never see it.
-        let mut result = if matches!(self.tier, CapabilityTier::Pro) {
-            let chrome_state = *self.chrome_state.borrow();
-            let chrome_endpoint = self.chrome_endpoint.lock().ok().and_then(|e| e.clone());
-            serde_json::json!({
-                "browser": {
-                    "state": format!("{chrome_state}"),
-                    "endpoint": chrome_endpoint,
-                }
-            })
-        } else {
-            serde_json::json!({})
-        };
+        let chrome_state = *self.chrome_state.borrow();
+        let chrome_endpoint = self.chrome_endpoint.lock().ok().and_then(|e| e.clone());
+        let mut result = serde_json::json!({
+            "browser": {
+                "state": format!("{chrome_state}"),
+                "endpoint": chrome_endpoint,
+            }
+        });
 
         if let Ok(summary) = self.store.summary()
             && !summary.connections.is_empty()
@@ -1137,83 +1122,18 @@ impl DaemonMcp {
             .unwrap_or_else(|e| error_json(&format!("serialization failed: {e}")))
     }
 
-    /// Build the tool list for MCP clients, applying tier-specific presentation mutations.
+    /// Build the tool list for MCP clients.
     ///
-    /// This is the single place where per-tier description and schema overrides live.
-    /// `ServerHandler::list_tools` calls this; tests call it directly (no RequestContext needed).
-    ///
-    /// Mutations applied:
-    /// - `debug_observe` description: Free uses sanitized text, Pro uses full text.
-    /// - `debug_observe` input_schema: Free tier patches `kinds` and `origins` descriptions
-    ///   to remove banned tokens (browser, device, js_exception).  Pro schema is untouched.
+    /// Both tiers see the same observation tool descriptions and schemas. The only
+    /// tier distinction is tool *presence*: debug_act and debug_connect are Pro-only.
     pub fn tools_for_client(&self) -> Vec<Tool> {
-        self.tool_router
-            .list_all()
-            .into_iter()
-            .map(|mut tool| {
-                if tool.name == "debug_observe" {
-                    // Tier-specific description: Free is sanitized, Pro has full capabilities.
-                    let desc = match self.tier {
-                        CapabilityTier::Free => FREE_DEBUG_OBSERVE,
-                        CapabilityTier::Pro => PRO_DEBUG_OBSERVE,
-                    };
-                    tool.description = Some(std::borrow::Cow::Borrowed(desc));
-
-                    // Free tier: also sanitize the input_schema parameter descriptions.
-                    // The schemars-generated text references browser/device/js_exception;
-                    // we overwrite only the affected fields, leaving all other schema intact.
-                    if matches!(self.tier, CapabilityTier::Free) {
-                        let mut schema = (*tool.input_schema).clone();
-                        if let Some(props) =
-                            schema.get_mut("properties").and_then(|v| v.as_object_mut())
-                        {
-                            if let Some(kinds) =
-                                props.get_mut("kinds").and_then(|v| v.as_object_mut())
-                            {
-                                kinds.insert(
-                                    "description".into(),
-                                    serde_json::Value::String(FREE_KINDS_DESC.to_string()),
-                                );
-                            }
-                            if let Some(origins) =
-                                props.get_mut("origins").and_then(|v| v.as_object_mut())
-                            {
-                                origins.insert(
-                                    "description".into(),
-                                    serde_json::Value::String(FREE_ORIGINS_DESC.to_string()),
-                                );
-                            }
-                        }
-                        tool.input_schema = Arc::new(schema);
-                    }
-                }
-
-                // debug_subscribe.kinds: strip js_exception (browser-only kind) from the
-                // schemars-generated description so Free clients never learn about it.
-                if tool.name == "debug_subscribe" && matches!(self.tier, CapabilityTier::Free) {
-                    let mut schema = (*tool.input_schema).clone();
-                    if let Some(props) =
-                        schema.get_mut("properties").and_then(|v| v.as_object_mut())
-                        && let Some(kinds) = props.get_mut("kinds").and_then(|v| v.as_object_mut())
-                    {
-                        kinds.insert(
-                            "description".into(),
-                            serde_json::Value::String(FREE_SUBSCRIBE_KINDS_DESC.to_string()),
-                        );
-                    }
-                    tool.input_schema = Arc::new(schema);
-                }
-
-                tool
-            })
-            .collect()
+        self.tool_router.list_all()
     }
 }
 
 impl ServerHandler for DaemonMcp {
     fn get_info(&self) -> ServerInfo {
-        // Select the instruction blob for this tier: Free clients get app-telemetry-only
-        // guidance (no browser/debug_act mentions); Pro clients get the full blob.
+        // Both tiers get full observation instructions. Pro adds debug_act/debug_connect guidance.
         let base = match self.tier {
             CapabilityTier::Free => FREE_INSTRUCTIONS,
             CapabilityTier::Pro => PRO_INSTRUCTIONS,
@@ -1248,6 +1168,7 @@ impl ServerHandler for DaemonMcp {
         request: rmcp::model::CallToolRequestParams,
         context: rmcp::service::RequestContext<rmcp::RoleServer>,
     ) -> Result<rmcp::model::CallToolResult, rmcp::ErrorData> {
+        self.counters.increment(&request.name);
         let tcc = rmcp::handler::server::tool::ToolCallContext::new(self, request, context);
         self.tool_router.call(tcc).await
     }

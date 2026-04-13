@@ -24,6 +24,7 @@ class LicenseSigningService
             // to the LLM via get_info() without a separate API call.
             'status' => $statusData['status'],
             'days_remaining' => $statusData['days_remaining'],
+            'tier' => $license->tier ?? 'pro',
         ]);
 
         $signature = sodium_crypto_sign_detached($payload, $this->getSecretKey());

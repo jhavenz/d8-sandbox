@@ -1,22 +1,23 @@
 //! CapabilityGate — resolves the daemon's Pro/Free tier at startup.
 //!
-//! Four independent checks each vote Free or Pro. Aggregation is pessimistic:
+//! Five independent checks each vote Free or Pro. Aggregation is pessimistic:
 //! any failing check lands the tier at Free, never panics, never hard-errors.
 //! The resulting `Arc<Capability>` is computed once and threaded downstream to
 //! FORGE (tool registration) and WARDEN (source spawn gates).
 //!
 //! Checks:
 //!   1. binary_channel  — is this binary running in a Pro-eligible channel?
-//!   2. config          — is a license key present in config or environment?
+//!   2. config          — is a license key present in the loaded Config?
 //!   3. entitlement     — does a cryptographically valid, machine-bound license exist?
 //!   4. token_scope     — is the cached token within its validity window?
+//!   5. token_tier      — does the cached token carry tier=pro?
 //!
-//! Checks 3 and 4 delegate crypto to `crate::license::probe()` so signature
+//! Checks 3, 4, and 5 delegate crypto to `crate::license::probe()` so signature
 //! verification lives in exactly one place.
 
 use std::sync::Arc;
 
-use daemon8_types::{Capability, CapabilityTier, GateFailure};
+use daemon8_types::{Capability, CapabilityTier, GateCheck, GateFailure};
 
 use crate::config::Config;
 
@@ -32,14 +33,14 @@ pub fn evaluate(config: &Config) -> Arc<Capability> {
     check_binary_channel(&mut reasons);
 
     // --- Check 2: config ------------------------------------------------------
-    // A license key must be discoverable: DAEMON8_LICENSE_KEY env var OR
-    // [licensing] key = "..." in the platform config.toml.
+    // A license key must be present in the loaded Config (which merges env
+    // vars and config.toml during Config::load).
     check_config(config, &mut reasons);
 
     // --- Checks 3 + 4: entitlement & token_scope ------------------------------
     // Both require loading and verifying the cached token; we probe once and
     // record each outcome independently so the reasons vec stays granular.
-    check_entitlement_and_token_scope(&mut reasons);
+    check_entitlement_and_token_scope(config, &mut reasons);
 
     // Pessimistic aggregation: any failure → Free.
     let tier = if reasons.is_empty() {
@@ -60,73 +61,57 @@ fn check_binary_channel(reasons: &mut Vec<GateFailure>) {
     #[cfg(not(feature = "dev"))]
     if std::env::var("DAEMON8_FORCE_FREE").as_deref() == Ok("1") {
         reasons.push(GateFailure {
-            check: "binary_channel",
+            check: GateCheck::BinaryChannel,
             reason: "DAEMON8_FORCE_FREE=1 is set; operating in Free mode".into(),
         });
     }
 }
 
-fn check_config(_config: &Config, reasons: &mut Vec<GateFailure>) {
+fn check_config(config: &Config, reasons: &mut Vec<GateFailure>) {
     // Dev builds always pass — no key required during local development.
     #[cfg(not(feature = "dev"))]
-    {
-        let has_env_key = std::env::var("DAEMON8_LICENSE_KEY")
-            .ok()
-            .filter(|k| !k.is_empty())
-            .is_some();
-
-        if !has_env_key && !has_license_key_in_config() {
-            reasons.push(GateFailure {
-                check: "config",
-                reason:
-                    "no license key found in DAEMON8_LICENSE_KEY or config.toml [licensing].key"
-                        .into(),
-            });
-        }
+    if config.licensing.key.is_empty() {
+        reasons.push(GateFailure {
+            check: GateCheck::Config,
+            reason: "no license key configured".into(),
+        });
     }
+
+    #[cfg(feature = "dev")]
+    let _ = (config, reasons);
 }
 
-/// Delegate entitlement (check 3) and token_scope (check 4) to license::probe().
-/// Crypto verification, machine binding, and expiry checks are all handled there.
-fn check_entitlement_and_token_scope(reasons: &mut Vec<GateFailure>) {
-    let probe = crate::license::probe();
+/// Delegate entitlement (check 3), token_scope (check 4), and token_tier (check 5)
+/// to license::probe(). Crypto verification, machine binding, expiry checks, and
+/// tier extraction are all handled there.
+fn check_entitlement_and_token_scope(config: &Config, reasons: &mut Vec<GateFailure>) {
+    let probe = crate::license::probe(&config.config_dir);
 
     if let Some(reason) = probe.entitlement {
         reasons.push(GateFailure {
-            check: "entitlement",
+            check: GateCheck::Entitlement,
             reason,
         });
     }
 
     if let Some(reason) = probe.token_scope {
         reasons.push(GateFailure {
-            check: "token_scope",
+            check: GateCheck::TokenScope,
             reason,
         });
     }
-}
 
-// ---------------------------------------------------------------------------
-// Helpers (release only)
-// ---------------------------------------------------------------------------
-
-/// Returns true if config.toml contains a non-empty [licensing] key value.
-/// Does not validate the key — that is entitlement's job.
-#[cfg(not(feature = "dev"))]
-fn has_license_key_in_config() -> bool {
-    let config_path = crate::config::config_dir().join("config.toml");
-    config_path.exists()
-        && std::fs::read_to_string(&config_path)
-            .ok()
-            .and_then(|c| c.parse::<toml::Table>().ok())
-            .and_then(|t| {
-                t.get("licensing")?
-                    .as_table()?
-                    .get("key")?
-                    .as_str()
-                    .map(|k| !k.is_empty())
-            })
-            .unwrap_or(false)
+    // Check 5: token_tier -- a valid free-tier token lands the gate at Free.
+    match probe.tier {
+        Some(CapabilityTier::Free) => {
+            reasons.push(GateFailure {
+                check: GateCheck::TokenTier,
+                reason: "license tier is free".into(),
+            });
+        }
+        Some(CapabilityTier::Pro) => {} // Pro token -- no failure.
+        None => {}                      // Missing -- other checks already failed.
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -171,49 +156,48 @@ mod tests {
     fn force_free_env_produces_binary_channel_failure() {
         let _guard = ENV_LOCK.lock().unwrap();
         // SAFETY: tests run serially via ENV_LOCK; no other thread reads these vars.
-        unsafe {
-            env::set_var("DAEMON8_FORCE_FREE", "1");
-            env::remove_var("DAEMON8_LICENSE_KEY");
-        }
+        unsafe { env::set_var("DAEMON8_FORCE_FREE", "1") };
         let cap = evaluate(&Config::default());
         // SAFETY: same as above.
         unsafe { env::remove_var("DAEMON8_FORCE_FREE") };
 
         assert_eq!(cap.tier, CapabilityTier::Free);
         assert!(
-            cap.reasons.iter().any(|f| f.check == "binary_channel"),
+            cap.reasons.iter().any(|f| f.check == GateCheck::BinaryChannel),
             "expected binary_channel in reasons, got: {:#?}",
             cap.reasons
         );
     }
 
-    // Case 3 — no license key triggers a config failure.
-    // Assumes no DAEMON8_LICENSE_KEY env var and no config.toml on disk
-    // (reliably true in CI; local runs with an installed license will have
-    // the config check pass, but the tier will still be Free due to
-    // entitlement/token_scope failures from the missing token cache).
-    // Safety: serial (ENV_LOCK) and single-threaded test executor.
+    // Case 3 — empty license key triggers a config failure.
+    // Config::default() has an empty licensing.key; check_config reads it
+    // directly instead of probing env vars or disk.
     #[cfg(not(feature = "dev"))]
     #[test]
     fn no_license_key_produces_config_failure() {
         let _guard = ENV_LOCK.lock().unwrap();
         // SAFETY: tests run serially via ENV_LOCK; no other thread reads these vars.
-        unsafe {
-            env::remove_var("DAEMON8_FORCE_FREE");
-            env::remove_var("DAEMON8_LICENSE_KEY");
-        }
-        let cap = evaluate(&Config::default());
+        unsafe { env::remove_var("DAEMON8_FORCE_FREE") };
+
+        let cfg = Config {
+            licensing: crate::config::LicensingConfig {
+                key: String::new(),
+                ..Default::default()
+            },
+            ..Config::default()
+        };
+        let cap = evaluate(&cfg);
 
         assert_eq!(cap.tier, CapabilityTier::Free);
         assert!(
-            cap.reasons.iter().any(|f| f.check == "config"),
+            cap.reasons.iter().any(|f| f.check == GateCheck::Config),
             "expected config failure in reasons, got: {:#?}",
             cap.reasons
         );
     }
 
     // Case 4 — multiple independent failures are all recorded (pessimistic aggregation).
-    // FORCE_FREE=1 produces binary_channel; missing key produces config.
+    // FORCE_FREE=1 produces binary_channel; empty key produces config.
     // Both must appear in reasons, proving the gate accumulates all failures
     // rather than short-circuiting after the first.
     // Safety: serial (ENV_LOCK) and single-threaded test executor.
@@ -222,22 +206,27 @@ mod tests {
     fn multiple_failures_all_recorded() {
         let _guard = ENV_LOCK.lock().unwrap();
         // SAFETY: tests run serially via ENV_LOCK; no other thread reads these vars.
-        unsafe {
-            env::set_var("DAEMON8_FORCE_FREE", "1");
-            env::remove_var("DAEMON8_LICENSE_KEY");
-        }
-        let cap = evaluate(&Config::default());
+        unsafe { env::set_var("DAEMON8_FORCE_FREE", "1") };
+
+        let cfg = Config {
+            licensing: crate::config::LicensingConfig {
+                key: String::new(),
+                ..Default::default()
+            },
+            ..Config::default()
+        };
+        let cap = evaluate(&cfg);
         // SAFETY: same as above.
         unsafe { env::remove_var("DAEMON8_FORCE_FREE") };
 
         assert_eq!(cap.tier, CapabilityTier::Free);
         assert!(
-            cap.reasons.iter().any(|f| f.check == "binary_channel"),
+            cap.reasons.iter().any(|f| f.check == GateCheck::BinaryChannel),
             "binary_channel missing from: {:#?}",
             cap.reasons
         );
         assert!(
-            cap.reasons.iter().any(|f| f.check == "config"),
+            cap.reasons.iter().any(|f| f.check == GateCheck::Config),
             "config missing from: {:#?}",
             cap.reasons
         );

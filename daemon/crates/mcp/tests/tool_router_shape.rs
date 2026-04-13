@@ -1,8 +1,10 @@
 /// V-C: ToolRouter shape verification for tier separation.
 ///
-/// These tests verify the structural guarantee of Phase 2:
+/// These tests verify the structural guarantee:
 ///   - Free mode: exactly 6 tools, none of which are Pro tools
 ///   - Pro mode: exactly 8 tools, all 6 Free + 2 Pro
+///   - Both tiers see full observation capabilities (browser, device, app)
+///   - Only debug_act and debug_connect are Pro-gated
 ///
 /// Tests run without a live daemon — they inspect the ToolRouter
 /// directly via DaemonMcp::tool_router() and DaemonMcp::pro_tool_router().
@@ -65,10 +67,12 @@ fn make_mcp(tier: CapabilityTier) -> DaemonMcp {
         chrome_state_rx,
         None,
         None,
+        std::env::temp_dir().join("daemon8-test-screenshots"),
         license_rx,
         sub_tx,
         capability,
         Arc::new(NoopNotifier),
+        Arc::new(daemon8_types::ToolCallCounters::new()),
     )
 }
 
@@ -138,8 +142,6 @@ fn pro_mode_router_has_exactly_eight_tools() {
 
 #[test]
 fn pro_tools_absent_from_free_router_by_name() {
-    // Belt-and-suspenders: name-presence check on the Free router.
-    // Pro tools must not appear at all — not registered, not visible.
     let router = DaemonMcp::tool_router();
     let names = tool_names(&router);
 
@@ -153,151 +155,58 @@ fn pro_tools_absent_from_free_router_by_name() {
     );
 }
 
-#[test]
-fn free_tool_descriptions_sanitized() {
-    let router = DaemonMcp::tool_router();
-    let tools = router.list_all();
-
-    let banned_terms = [
-        "browser", "Browser", "Chrome", "chrome", "ADB", "adb", "Vega", "vega", "device", "Device",
-    ];
-
-    for tool in &tools {
-        let desc = tool.description.as_deref().unwrap_or("");
-        for term in banned_terms {
-            assert!(
-                !desc.contains(term),
-                "Free tool '{}' description contains banned term '{}'. Description: {:?}",
-                tool.name,
-                term,
-                &desc[..desc.len().min(200)]
-            );
-        }
-    }
-}
-
 // =============================================================================
-// V8 PARAMETER SCHEMA LEAK — hard assertion across ALL 6 Free tools
+// Both tiers see full observation descriptions (browser, device, js_exception)
 //
-// Every Free tool's input_schema presented to Free clients must not contain
-// any banned token.  tools_for_client() mutates schemars-generated schemas
-// for Free mode; this test locks the invariant for the full tool set.
-//
-// Banned set (16 tokens): capability-implying tokens that must never appear
-// in Free-tier parameter descriptions, covering browser CDP, ADB, Vega,
-// device surfaces, and Pro-only tool names.
+// The old model sanitized Free descriptions to hide browser/device tokens.
+// Now both tiers get identical full-capability observe descriptions.
 // =============================================================================
 #[test]
-fn v8_parameter_schema_leak_report() {
-    let mcp = make_mcp(CapabilityTier::Free);
-    let tools = mcp.tools_for_client();
-
-    let banned = [
-        "js_exception",
-        "browser:",
-        "device:",
-        "DevTools",
-        "CDP",
-        "adb",
-        "logcat",
-        "debug_act",
-        "debug_connect",
-        "browser",
-        "Browser",
-        "Chrome",
-        "chrome",
-        "ADB",
-        "Vega",
-        "vega",
-    ];
-
-    for tool in &tools {
-        let schema_json = serde_json::to_string(&tool.input_schema).unwrap_or_default();
-        for token in banned {
-            assert!(
-                !schema_json.contains(token),
-                "Free tool '{}' input_schema contains banned token '{}'. Schema snippet: {}",
-                tool.name,
-                token,
-                &schema_json[..schema_json.len().min(500)]
-            );
-        }
-    }
-}
-
-// =============================================================================
-// tools_for_client() — tier-distinct description verification
-//
-// Verifies that DaemonMcp::tools_for_client() applies real tier-specific
-// descriptions to debug_observe:
-//   - Free: no banned tokens (browser, device, js_exception, etc.)
-//   - Pro:  references browser/device/js_exception capabilities
-//   - Free != Pro
-// =============================================================================
-#[test]
-fn tools_for_client_produces_tier_distinct_descriptions() {
-    // --- Free tier ---
+fn both_tiers_see_full_observe_description() {
     let free_mcp = make_mcp(CapabilityTier::Free);
+    let pro_mcp = make_mcp(CapabilityTier::Pro);
+
     let free_tools = free_mcp.tools_for_client();
+    let pro_tools = pro_mcp.tools_for_client();
+
     let free_observe = free_tools
         .iter()
         .find(|t| t.name == "debug_observe")
         .expect("debug_observe must be present in Free tools_for_client()");
-    let free_desc = free_observe.description.as_deref().unwrap_or("");
-
-    let free_banned = [
-        "browser",
-        "Browser",
-        "device",
-        "Device",
-        "js_exception",
-        "Chrome",
-        "chrome",
-        "ADB",
-        "adb",
-        "Vega",
-        "vega",
-    ];
-    for term in free_banned {
-        assert!(
-            !free_desc.contains(term),
-            "Free debug_observe description contains banned term '{}'. Description: {:?}",
-            term,
-            &free_desc[..free_desc.len().min(300)]
-        );
-    }
-
-    // --- Pro tier ---
-    let pro_mcp = make_mcp(CapabilityTier::Pro);
-    let pro_tools = pro_mcp.tools_for_client();
     let pro_observe = pro_tools
         .iter()
         .find(|t| t.name == "debug_observe")
         .expect("debug_observe must be present in Pro tools_for_client()");
+
+    let free_desc = free_observe.description.as_deref().unwrap_or("");
     let pro_desc = pro_observe.description.as_deref().unwrap_or("");
 
-    // Pro description must reference browser/device/js_exception capabilities.
-    assert!(
-        pro_desc.contains("browser")
-            || pro_desc.contains("js_exception")
-            || pro_desc.contains("device"),
-        "Pro debug_observe description must mention browser/device/js_exception capabilities, got: {:?}",
-        &pro_desc[..pro_desc.len().min(300)]
-    );
+    // Both tiers must mention browser, device, and js_exception.
+    for term in ["browser", "device", "js_exception"] {
+        assert!(
+            free_desc.contains(term),
+            "Free debug_observe description must contain '{term}'. Got: {:?}",
+            &free_desc[..free_desc.len().min(300)]
+        );
+        assert!(
+            pro_desc.contains(term),
+            "Pro debug_observe description must contain '{term}'. Got: {:?}",
+            &pro_desc[..pro_desc.len().min(300)]
+        );
+    }
 
-    // Belt-and-suspenders: descriptions must differ.
-    assert_ne!(
+    // Descriptions are identical -- no tier-specific mutations.
+    assert_eq!(
         free_desc, pro_desc,
-        "Free and Pro debug_observe descriptions must differ"
+        "Free and Pro debug_observe descriptions must be identical"
     );
 }
 
 // =============================================================================
-// get_info() instructions tier gating — NF2
+// get_info() instructions tier gating
 //
-// Free: instructions must contain NONE of the 17 banned Pro-surface tokens.
-// Pro:  instructions must reference debug_act and browser.
-// Free != Pro (belt-and-suspenders).
+// Both tiers mention browser/device observation. Only Pro mentions debug_act.
+// Free != Pro (Pro adds command surface instructions).
 // =============================================================================
 #[test]
 fn get_info_instructions_tier_distinct() {
@@ -319,41 +228,11 @@ fn get_info_instructions_tier_distinct() {
         .unwrap_or("")
         .to_string();
 
-    // 17 banned tokens — 10 from the existing description invariant +
-    // 7 NF2-specific Pro-surface tokens.
-    let banned: &[&str] = &[
-        "browser",
-        "Browser",
-        "Chrome",
-        "chrome",
-        "ADB",
-        "adb",
-        "Vega",
-        "vega",
-        "device",
-        "Device",
-        "debug_act",
-        "DevTools",
-        "console output",
-        "network traffic",
-        "screenshot",
-        "inject CSS",
-        "inspect DOM",
-    ];
-
-    for token in banned {
-        assert!(
-            !free_text.contains(token),
-            "Free instructions leaked Pro token '{token}'. Snippet: {:?}",
-            &free_text[..free_text.len().min(300)]
-        );
-    }
-
-    // Pro instructions must reference browser and debug_act capabilities.
+    // Both tiers must mention browser observation capabilities.
     assert!(
-        pro_text.contains("debug_act"),
-        "Pro instructions must mention debug_act. Got: {:?}",
-        &pro_text[..pro_text.len().min(300)]
+        free_text.contains("browser"),
+        "Free instructions must mention browser. Got: {:?}",
+        &free_text[..free_text.len().min(300)]
     );
     assert!(
         pro_text.contains("browser"),
@@ -361,29 +240,38 @@ fn get_info_instructions_tier_distinct() {
         &pro_text[..pro_text.len().min(300)]
     );
 
-    // Belt-and-suspenders: blobs must differ.
+    // Free must NOT mention debug_act (Pro-only command surface).
+    assert!(
+        !free_text.contains("debug_act"),
+        "Free instructions must NOT mention debug_act. Got: {:?}",
+        &free_text[..free_text.len().min(300)]
+    );
+
+    // Pro must mention debug_act.
+    assert!(
+        pro_text.contains("debug_act"),
+        "Pro instructions must mention debug_act. Got: {:?}",
+        &pro_text[..pro_text.len().min(300)]
+    );
+
+    // Instructions must differ (Pro adds command surface).
     assert_ne!(free_text, pro_text, "Free and Pro instructions must differ");
 }
 
 // =============================================================================
-// debug_connections tier gating
-//
-// Free: browser key must be ABSENT from connections_json().
-// Pro:  browser key must be PRESENT in connections_json().
+// debug_connections: both tiers see browser key
 // =============================================================================
 #[test]
-fn debug_connections_browser_key_tier_gated() {
-    // --- Free tier: no browser key ---
+fn debug_connections_browser_key_visible_both_tiers() {
     let free_mcp = make_mcp(CapabilityTier::Free);
     let free_raw = free_mcp.connections_json();
     let free_val: serde_json::Value =
         serde_json::from_str(&free_raw).expect("connections_json must return valid JSON");
     assert!(
-        free_val.get("browser").is_none(),
-        "Free connections_json must NOT contain 'browser' key. Got: {free_val}"
+        free_val.get("browser").is_some(),
+        "Free connections_json must contain 'browser' key. Got: {free_val}"
     );
 
-    // --- Pro tier: browser key present ---
     let pro_mcp = make_mcp(CapabilityTier::Pro);
     let pro_raw = pro_mcp.connections_json();
     let pro_val: serde_json::Value =

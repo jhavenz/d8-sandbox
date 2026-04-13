@@ -509,10 +509,12 @@ fn create_mcp(
         chrome_state_rx,
         None,
         None,
+        std::env::temp_dir().join("daemon8-test-screenshots"),
         license_rx,
         sub_tx,
         capability,
         Arc::new(NoopNotifier),
+        Arc::new(daemon8_types::ToolCallCounters::new()),
     )
 }
 

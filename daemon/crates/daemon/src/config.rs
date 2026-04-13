@@ -1,6 +1,6 @@
 use std::path::PathBuf;
-use std::time::Duration;
 
+use ed25519_dalek::PUBLIC_KEY_LENGTH;
 use serde::{Deserialize, Serialize};
 
 // ---------------------------------------------------------------------------
@@ -11,6 +11,10 @@ use serde::{Deserialize, Serialize};
 pub struct Config {
     #[serde(default = "default_version")]
     pub version: u32,
+    /// Stable per-installation identifier (UUID v4). Generated once by `daemon8 setup`,
+    /// persisted in config.toml, and sent with every license verify ping.
+    #[serde(default)]
+    pub machine_id: String,
     #[serde(default)]
     pub server: ServerConfig,
     #[serde(default)]
@@ -25,6 +29,12 @@ pub struct Config {
     pub ingestion: IngestionConfig,
     #[serde(default)]
     pub logging: LoggingConfig,
+    #[serde(default)]
+    pub telemetry: TelemetryConfig,
+    #[serde(default)]
+    pub licensing: LicensingConfig,
+    #[serde(skip)]
+    pub config_dir: PathBuf,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -35,18 +45,14 @@ pub struct ServerConfig {
     pub host: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct StorageConfig {
     /// Empty string means "use platform default via directories crate".
     #[serde(default)]
     pub path: String,
-    /// Retention period for observations. Supports "30s", "5m", "1h", "24h".
-    #[serde(default = "default_retention")]
-    pub retention: String,
-    /// Retention period for screenshot files in temp dir. Default "30m".
-    /// Set to "0" to disable screenshot cleanup.
-    #[serde(default = "default_screenshot_retention")]
-    pub screenshot_retention: String,
+    /// Empty string means "auto-resolve to {data_dir}/screenshots/".
+    #[serde(default)]
+    pub screenshot_path: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -120,6 +126,37 @@ pub struct LoggingConfig {
     pub max_log_files: usize,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TelemetryConfig {
+    #[serde(default)]
+    pub extended: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LicensingConfig {
+    #[serde(default)]
+    pub key: String,
+    #[serde(default = "default_license_server_url")]
+    pub server_url: String,
+    #[serde(default = "default_check_interval_secs")]
+    pub check_interval_secs: u64,
+    /// Runtime-only override for the Ed25519 verifying key. Not serializable --
+    /// only set programmatically in integration tests to inject a test keypair.
+    #[serde(skip)]
+    pub verifying_key_override: Option<[u8; PUBLIC_KEY_LENGTH]>,
+}
+
+impl Default for LicensingConfig {
+    fn default() -> Self {
+        Self {
+            key: String::new(),
+            server_url: default_license_server_url(),
+            check_interval_secs: default_check_interval_secs(),
+            verifying_key_override: None,
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Defaults
 // ---------------------------------------------------------------------------
@@ -132,12 +169,6 @@ fn default_port() -> u16 {
 }
 fn default_host() -> String {
     "127.0.0.1".into()
-}
-fn default_retention() -> String {
-    "1h".into()
-}
-fn default_screenshot_retention() -> String {
-    "30m".into()
 }
 fn default_chrome_endpoint() -> String {
     "http://localhost:9222".into()
@@ -169,6 +200,12 @@ fn default_log_level() -> String {
 fn default_max_log_files() -> usize {
     5
 }
+fn default_license_server_url() -> String {
+    "https://daemon8.ai/api/validate".into()
+}
+fn default_check_interval_secs() -> u64 {
+    28_800 // 8h
+}
 
 // ---------------------------------------------------------------------------
 // Default impls
@@ -178,6 +215,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             version: default_version(),
+            machine_id: String::new(),
             server: ServerConfig::default(),
             storage: StorageConfig::default(),
             browser: ChromeConfig::default(),
@@ -185,6 +223,11 @@ impl Default for Config {
             adb: AdbConfig::default(),
             ingestion: IngestionConfig::default(),
             logging: LoggingConfig::default(),
+            telemetry: TelemetryConfig::default(),
+            licensing: LicensingConfig::default(),
+            config_dir: project_dirs()
+                .map(|d| d.config_dir().to_path_buf())
+                .unwrap_or_else(|| PathBuf::from(".")),
         }
     }
 }
@@ -229,16 +272,6 @@ impl Default for ServerConfig {
     }
 }
 
-impl Default for StorageConfig {
-    fn default() -> Self {
-        Self {
-            path: String::new(),
-            retention: default_retention(),
-            screenshot_retention: default_screenshot_retention(),
-        }
-    }
-}
-
 impl Default for ChromeConfig {
     fn default() -> Self {
         Self {
@@ -271,9 +304,11 @@ pub fn load(config_path: Option<&str>) -> Result<Config, figment::Error> {
 
     let mut figment = Figment::from(Serialized::defaults(Config::default()));
 
-    // Config file: explicit CLI path, or platform-standard location
+    // Config file: explicit CLI path, or platform-standard location.
+    // Uses project_dirs() so debug builds isolate to daemon8-dev and never
+    // accidentally read the production config.
     let config_file = config_path.map(PathBuf::from).unwrap_or_else(|| {
-        directories::ProjectDirs::from("dev", "daemon8", "daemon8")
+        project_dirs()
             .map(|d| d.config_dir().join("config.toml"))
             .unwrap_or_else(|| PathBuf::from("config.toml"))
     });
@@ -288,32 +323,33 @@ pub fn load(config_path: Option<&str>) -> Result<Config, figment::Error> {
     // Single underscores are preserved in field names (e.g., auto_connect).
     figment = figment.merge(Env::prefixed("DAEMON8_").split("__"));
 
-    figment.extract()
+    let mut cfg: Config = figment.extract()?;
+
+    // config_dir is runtime-computed from the resolved config file location.
+    // If the config file exists, use its parent. Otherwise fall back to project_dirs.
+    cfg.config_dir = if config_file.exists() {
+        config_file
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(config_dir)
+    } else {
+        config_dir()
+    };
+
+    // DAEMON8_LICENSE_KEY backward compat: users set this before [licensing] existed.
+    // Copy it into licensing.key if licensing.key is still empty after figment extraction.
+    if cfg.licensing.key.is_empty()
+        && let Ok(v) = std::env::var("DAEMON8_LICENSE_KEY")
+            && !v.is_empty() {
+                cfg.licensing.key = v;
+            }
+
+    Ok(cfg)
 }
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/// Parse a human-readable retention string into a Duration.
-/// Supports: "30s", "5m", "1h", "24h".
-pub fn parse_retention(s: &str) -> anyhow::Result<Duration> {
-    let s = s.trim();
-    if s.len() < 2 {
-        anyhow::bail!("retention must be a number followed by s, m, or h (e.g., '1h'), got: '{s}'");
-    }
-    let (num, suffix) = s.split_at(s.len() - 1);
-    let value: u64 = num
-        .parse()
-        .map_err(|_| anyhow::anyhow!("invalid retention number: '{num}' in '{s}'"))?;
-
-    match suffix {
-        "s" => Ok(Duration::from_secs(value)),
-        "m" => Ok(Duration::from_secs(value * 60)),
-        "h" => Ok(Duration::from_secs(value * 3600)),
-        other => anyhow::bail!("unknown retention suffix: '{other}' (expected s, m, or h)"),
-    }
-}
 
 /// Returns the platform `ProjectDirs` instance for daemon8, keyed on build profile.
 ///
@@ -359,6 +395,39 @@ pub fn config_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
+/// Resolve the screenshot storage directory. If the config value is empty,
+/// fall back to `{data_dir}/screenshots/`. Creates the directory best-effort.
+pub fn resolve_screenshot_path(config: &Config) -> PathBuf {
+    let dir = if !config.storage.screenshot_path.is_empty() {
+        let raw = &config.storage.screenshot_path;
+        if let Some(rest) = raw.strip_prefix('~') {
+            if let Some(home) = dirs::home_dir() {
+                home.join(rest.strip_prefix('/').unwrap_or(rest))
+            } else {
+                PathBuf::from(raw)
+            }
+        } else {
+            PathBuf::from(raw)
+        }
+    } else if !config.storage.path.is_empty() {
+        // Derive from the explicit storage.path (parent of the db file) + screenshots/
+        let db = PathBuf::from(&config.storage.path);
+        db.parent()
+            .map(|p| p.join("screenshots"))
+            .unwrap_or_else(|| PathBuf::from("screenshots"))
+    } else {
+        project_dirs()
+            .map(|d| d.data_dir().join("screenshots"))
+            .unwrap_or_else(|| PathBuf::from("screenshots"))
+    };
+
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        tracing::warn!(path = %dir.display(), "failed to create screenshot directory: {e}");
+    }
+
+    dir
+}
+
 /// Resolve the Unix socket path. If empty, default to /tmp/daemon8.sock.
 pub fn resolve_unix_socket_path(config_path: &str) -> PathBuf {
     if !config_path.is_empty() {
@@ -374,21 +443,6 @@ pub fn resolve_unix_socket_path(config_path: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn parse_retention_variants() {
-        assert_eq!(parse_retention("30s").unwrap(), Duration::from_secs(30));
-        assert_eq!(parse_retention("5m").unwrap(), Duration::from_secs(300));
-        assert_eq!(parse_retention("1h").unwrap(), Duration::from_secs(3600));
-        assert_eq!(parse_retention("24h").unwrap(), Duration::from_secs(86400));
-    }
-
-    #[test]
-    fn parse_retention_rejects_garbage() {
-        assert!(parse_retention("garbage").is_err());
-        assert!(parse_retention("").is_err());
-        assert!(parse_retention("x").is_err());
-    }
 
     #[test]
     fn resolve_db_path_explicit() {
@@ -424,8 +478,12 @@ mod tests {
         let cfg = Config::default();
         assert_eq!(cfg.server.port, 9077);
         assert_eq!(cfg.server.host, "127.0.0.1");
-        assert_eq!(cfg.storage.retention, "1h");
         assert!(cfg.mcp.stdio);
         assert!(!cfg.mcp.http);
+    }
+
+    #[test]
+    fn default_config_has_telemetry_disabled() {
+        assert!(!Config::default().telemetry.extended);
     }
 }

@@ -21,6 +21,7 @@ class License extends Model
         'id',
         'user_id',
         'email',
+        'tier',
         'machine_id',
         'stripe_customer_id',
         'stripe_subscription_id',
@@ -65,6 +66,11 @@ class License extends Model
      */
     public function deriveStatus(): array
     {
+        // Free licenses are perpetually active with no expiry tracking.
+        if ($this->tier === 'free') {
+            return ['status' => 'active', 'days_remaining' => null];
+        }
+
         // Past-due grace window: 72 hours from when Stripe first reported past_due.
         // Never overwritten once set; cleared only on payment recovery.
         if ($this->past_due_since !== null) {

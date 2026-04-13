@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
-use daemon8_types::{Capability, Observation, ObservationKind, Origin, Severity};
+use daemon8_types::{Observation, ObservationKind, Origin, Severity};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
@@ -299,21 +299,7 @@ pub async fn connect_and_monitor(
     cancel: CancellationToken,
     status: ConnectionStatus,
     browser_path: Option<String>,
-    capability: Arc<Capability>,
 ) -> Result<()> {
-    // Pro source gate — checked at spawn entry before any connection attempt.
-    // If the daemon is running Free tier, return immediately without starting
-    // the Chrome monitor. Touch nothing below this block.
-    if !capability.is_pro() {
-        let reason = capability
-            .reasons
-            .first()
-            .map(|f| f.reason.as_str())
-            .unwrap_or("not entitled to Pro features");
-        tracing::debug!("Browser monitor not started: Pro tier required ({reason})");
-        return Ok(());
-    }
-
     let mut backoff = Duration::from_secs(5);
     let max_backoff = Duration::from_secs(30);
     let mut launch_attempted = false;

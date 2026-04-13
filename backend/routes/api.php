@@ -43,6 +43,7 @@ Route::middleware(['auth', 'origin'])->group(function () {
 
 Route::middleware(['auth', 'origin'])->group(function () {
     Route::get('/licenses', [LicenseController::class, 'index']);
+    Route::get('/licenses/free', [LicenseController::class, 'free']);
     Route::post('/licenses/{license}/deactivate', [LicenseController::class, 'deactivate']);
     Route::post('/licenses/{license}/remove', [LicenseController::class, 'remove']);
     Route::get('/licenses/{license}/stripe-customer', [LicenseController::class, 'stripeCustomer']);
