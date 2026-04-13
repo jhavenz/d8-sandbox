@@ -91,3 +91,35 @@
     font-size: 0.625rem;
   }
 }
+
+/* ── Status pill pulse (Wave 6 M1) ─────────────────────────────────────────
+   Ripple ring pattern: static green dot + pseudo-element ring that scales
+   outward and fades. Standard monitoring-tool "active connection" idiom.
+   No looping scale on the dot itself — it stays static and confident.
+   ROUTER applies .da-status-pill__dot on the dot span inside the pill.
+   ──────────────────────────────────────────────────────────────────────── */
+
+@keyframes da-status-ripple {
+  0%   { transform: scale(1); opacity: 0.6; }
+  100% { transform: scale(2); opacity: 0;   }
+}
+
+.da-status-pill__dot {
+  position: relative;
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--da-green);
+  flex-shrink: 0;
+}
+
+/* Ripple ring — scales and fades outward from the dot center */
+.da-status-pill__dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--da-green);
+  animation: da-status-ripple 1.8s ease-out infinite;
+}

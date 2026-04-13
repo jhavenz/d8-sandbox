@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { seo } from '#/lib/seo'
 
 const INSTALL_SCRIPT = `#!/usr/bin/env bash
 set -euo pipefail
@@ -90,6 +91,11 @@ echo ""
 `
 
 export const Route = createFileRoute('/install/$key')({
+  head: () => seo({
+    title: 'Install Daemon8 Pro',
+    description: 'Activate your Daemon8 Pro license and install the binary.',
+    path: '/install',
+  }),
   component: () => {
     if (typeof window !== 'undefined') {
       window.location.href = '/dashboard'

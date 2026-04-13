@@ -1,53 +1,134 @@
-import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
+import { useState } from 'react'
 import { useServerFn } from '@tanstack/react-start'
-import { getSession, getLicenses, signOut, deactivateLicense, removeLicense, setPassword, getApiBaseUrl, resendVerification, claimReferral, getReferralStats } from '#/lib/auth'
-import { Daemon8Icon } from '#/components/Daemon8Logo'
+import { getSession, getLicenses, signOut, deactivateLicense, removeLicense, setPassword, getApiBaseUrl, resendVerification, reVerifyLicense } from '#/lib/auth'
+import PulseBadge from '#/components/PulseBadge'
+import AnimatedActivationBanner from '#/components/AnimatedActivationBanner'
+import AnimatedToast from '#/components/AnimatedToast'
 import { seo } from '#/lib/seo'
-import { getReferralCode, clearReferralCode } from '#/lib/referral'
-import type { License, ReferralStats } from '#/lib/api'
+import type { License, User } from '#/lib/api'
 
 export const Route = createFileRoute('/dashboard')({
   head: () => seo({
     title: 'Dashboard -- Daemon8',
-    description: 'Manage your Daemon8 licenses and downloads.',
+    description: 'Manage your Daemon8 Pro subscription and license.',
     path: '/dashboard',
   }),
   validateSearch: (search: Record<string, unknown>) => ({
     verify: (search.verify as string) || undefined,
+    checkout: (search.checkout as string) || undefined,
+    session_id: (search.session_id as string) || undefined,
   }),
-  loader: async () => {
-    const session = await getSession()
-    if (!session) throw redirect({ to: '/login' })
-    const [licenses, apiBase, referralStats] = await Promise.all([
-      getLicenses(),
-      getApiBaseUrl(),
-      getReferralStats(),
-    ])
-    const now = new Date().toISOString().split('T')[0]
-    const expiringCutoffMs = Date.now() + 3 * 24 * 60 * 60 * 1000
-    return { session, licenses, apiBase, referralStats, now, expiringCutoffMs }
+  // Make the loader re-run when checkout or session_id search params change
+  // so the post-Stripe redirect triggers the re-verify call server-side.
+  loaderDeps: ({ search }: { search: { checkout?: string; session_id?: string } }) => ({
+    checkout: search.checkout,
+    session_id: search.session_id,
+  }),
+  loader: async ({ deps }: {
+    deps: { checkout?: string; session_id?: string }
+  }): Promise<{
+    session: User | null
+    licenses: License[]
+    apiBase: string
+    activationStatus?: 'success' | 'pending'
+    activatedLicense?: License
+  }> => {
+    // /dashboard is a public route in v2 — unauthenticated visitors see the
+    // download + upgrade view rather than being redirected to /login.
+    const [session, apiBase] = await Promise.all([getSession(), getApiBaseUrl()])
+    if (!session) return { session: null, licenses: [], apiBase }
+
+    // Post-checkout activation: Stripe redirects back with ?checkout=success&session_id=xxx.
+    // Call re-verify server-side to get the freshly-created license. On failure, return
+    // 'pending' — the component renders a retry UI rather than throwing.
+    if (deps.checkout === 'success' && deps.session_id) {
+      let activationStatus: 'success' | 'pending' = 'pending'
+      let activatedLicense: License | undefined
+      try {
+        const license = await reVerifyLicense({ data: { sessionId: deps.session_id } })
+        activationStatus = 'success'
+        activatedLicense = license
+      } catch {
+        activationStatus = 'pending'
+      }
+      const licenses = await getLicenses()
+      return { session, licenses, apiBase, activationStatus, activatedLicense }
+    }
+
+    const licenses = await getLicenses()
+    return { session, licenses, apiBase }
   },
   component: DashboardPage,
 })
 
+// Top-level dispatch: route to the appropriate view based on auth + license state.
 function DashboardPage() {
-  const { session, licenses, apiBase, referralStats, now, expiringCutoffMs } = Route.useLoaderData()
-  const { verify } = Route.useSearch()
+  const { session, licenses, apiBase, activationStatus, activatedLicense } = Route.useLoaderData()
+
+  if (!session) {
+    return <UnauthenticatedView />
+  }
+
+  return (
+    <AuthenticatedDashboard
+      session={session}
+      licenses={licenses}
+      apiBase={apiBase}
+      activationStatus={activationStatus}
+      activatedLicense={activatedLicense}
+    />
+  )
+}
+
+// ─── Unauthenticated ─────────────────────────────────────────────────────────
+
+function UnauthenticatedView() {
+  return (
+    <div className="da-dashboard da-dashboard--public">
+      <header className="da-dashboard-header">
+        <div className="da-dashboard-header__inner">
+          <a href="/" className="da-dashboard-header__brand">
+            <img src="/wordmark.svg" alt="Daemon8" className="da-header__logo-img" />
+          </a>
+          <div className="da-dashboard-header__user">
+            <a href="/login" className="da-btn da-btn--ghost" style={{ fontSize: '0.875rem' }}>Sign in</a>
+          </div>
+        </div>
+      </header>
+      <main className="da-dashboard-body">
+        <div className="da-hex-card" style={{ textAlign: 'center', maxWidth: '520px', margin: '0 auto' }}>
+          <div className="da-section__label" style={{ marginBottom: '0.5rem' }}>Get Started</div>
+          <h1 className="da-section__heading" style={{ marginBottom: '0.75rem' }}>Get started with Daemon8</h1>
+          <p className="da-hex-card__body" style={{ marginBottom: '1.75rem' }}>
+            Download and run — no account needed. Free includes application telemetry for every AI agent.
+          </p>
+          <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+            <a href="/install" className="da-btn da-btn--primary">Download Daemon8</a>
+            <a href="/login" className="da-btn da-btn--ghost">Sign in</a>
+          </div>
+          <p style={{ marginTop: '1.25rem', fontSize: '0.8125rem', color: 'var(--da-muted)' }}>
+            Already Pro? Sign in to manage your subscription.
+          </p>
+        </div>
+      </main>
+    </div>
+  )
+}
+
+// ─── Authenticated shell ─────────────────────────────────────────────────────
+
+function AuthenticatedDashboard({ session, licenses, apiBase, activationStatus, activatedLicense }: {
+  session: User
+  licenses: License[]
+  apiBase: string
+  activationStatus?: 'success' | 'pending'
+  activatedLicense?: License
+}) {
+  const { verify, session_id } = Route.useSearch()
   const doSignOut = useServerFn(signOut)
   const doResendVerification = useServerFn(resendVerification)
-  const doClaimReferral = useServerFn(claimReferral)
   const [passwordSet, setPasswordSet] = useState(session.has_password)
-  const referralClaimFired = useRef(false)
-
-  useEffect(() => {
-    if (referralClaimFired.current) return
-    referralClaimFired.current = true
-    const code = getReferralCode()
-    if (!code) return
-    clearReferralCode()
-    doClaimReferral({ data: { referralCode: code } }).catch(() => {})
-  }, [])
   const [showPasswordModal, setShowPasswordModal] = useState(false)
   const [verifyToast, setVerifyToast] = useState(verify === 'success')
   const [verificationSent, setVerificationSent] = useState(false)
@@ -68,22 +149,18 @@ function DashboardPage() {
     }
   }
 
-  const activeCount = licenses.filter((l) => !isExpired(l, now)).length
-  const boundCount = licenses.filter((l) => l.machine_id).length
-
   return (
-    <div className="da-dashboard">
+    <div className={`da-dashboard${licenses.length === 0 ? ' da-dashboard--free' : ''}`}>
       {showPasswordModal && (
         <SetPasswordModal
           onComplete={() => {
             setPasswordSet(true)
             setShowPasswordModal(false)
           }}
-          onSkip={() => {
-            setShowPasswordModal(false)
-          }}
+          onSkip={() => setShowPasswordModal(false)}
         />
       )}
+
       <header className="da-dashboard-header">
         <div className="da-dashboard-header__inner">
           <a href="/" className="da-dashboard-header__brand">
@@ -111,92 +188,147 @@ function DashboardPage() {
       )}
 
       {verifyToast && (
-        <div className="da-verify-toast">
+        <AnimatedToast className="da-verify-toast">
           Email verified successfully.
           <button onClick={() => setVerifyToast(false)} className="da-verify-toast__close" aria-label="Dismiss">x</button>
-        </div>
+        </AnimatedToast>
       )}
 
-      <main className="da-dashboard-body">
-        <div className="da-dashboard-top">
-          <div>
-            <div className="da-section__label">License Management</div>
-            <h1 className="da-section__heading" style={{ marginBottom: '0.25rem' }}>Your Licenses</h1>
-            <p className="da-hex-card__body" style={{ marginBottom: 0 }}>Manage device bindings and download the latest release.</p>
-          </div>
-          <div className="da-dashboard-top__actions" style={{ display: 'flex', gap: '1rem', alignItems: 'center', marginBottom: '0.5rem' }}>
-            {!passwordSet && (
-              <button
-                onClick={() => setShowPasswordModal(true)}
-                className="da-pw-indicator"
-              >
-                Set a password
-              </button>
-            )}
-            <AddLicenseButton apiBase={apiBase} emailVerified={session.email_verified} />
-          </div>
-        </div>
+      {activationStatus === 'success' && activatedLicense && (
+        <ProActivationBannerSuccess license={activatedLicense} />
+      )}
+      {activationStatus === 'pending' && (
+        <ProActivationBannerPending sessionId={session_id} />
+      )}
 
-        <div className="da-dashboard-stats">
-          <DashStat label="Total" value={licenses.length} />
-          <DashStat label="Active" value={activeCount} accent="green" />
-          <DashStat label="Machine-bound" value={boundCount} />
-          <DashStat label="Expiring (72h)" value={licenses.filter((l) => expiringSoon(l, now, expiringCutoffMs)).length} accent="warn" />
-        </div>
-
-        {referralStats && <ReferralSection stats={referralStats} />}
-
-        {licenses.length === 0 ? (
-          <div className="da-hex-card" style={{ textAlign: 'center' }}>
-            <div className="da-hex-card__title">No licenses found</div>
-            <p className="da-hex-card__body" style={{ marginBottom: '1.5rem' }}>
-              No licenses are associated with {session.email}.
-            </p>
-            <AddLicenseButton apiBase={apiBase} emailVerified={session.email_verified} />
-          </div>
-        ) : (
-          <div className="da-dashboard-licenses">
-            {licenses.map((lic) => (
-              <LicenseCard key={lic.id} license={lic} now={now} expiringCutoffMs={expiringCutoffMs} apiBase={apiBase} emailVerified={session.email_verified} />
-            ))}
-          </div>
-        )}
-      </main>
+      {licenses.length === 0
+        ? <FreeDashboard apiBase={apiBase} emailVerified={session.email_verified} />
+        : <ProDashboard
+            session={session}
+            licenses={licenses}
+            apiBase={apiBase}
+            passwordSet={passwordSet}
+            onSetPassword={() => setShowPasswordModal(true)}
+          />
+      }
     </div>
   )
 }
 
-function isExpired(lic: License, now: string) {
-  return lic.expires_at < now
-}
+// ─── Free tier view (authenticated, no licenses) ─────────────────────────────
 
-function expiringSoon(lic: License, now: string, cutoffMs: number) {
-  if (isExpired(lic, now)) return false
-  const expiresMs = new Date(lic.expires_at).getTime()
-  return expiresMs <= cutoffMs
-}
+function FreeDashboard({ apiBase, emailVerified }: { apiBase: string; emailVerified: boolean }) {
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
 
-function isStale(lastVerifiedAt: string) {
-  const diff = Date.now() - new Date(lastVerifiedAt).getTime()
-  return diff > 48 * 60 * 60 * 1000
-}
-
-function DashStat({ label, value, accent }: { label: string; value: number; accent?: 'green' | 'warn' }) {
-  const valueClass = accent === 'green'
-    ? 'da-stat__value da-stat__value--green'
-    : accent === 'warn'
-      ? 'da-stat__value da-stat__value--warn'
-      : 'da-stat__value'
+  async function handleUpgrade() {
+    if (!emailVerified) {
+      setError('Verify your email before upgrading.')
+      return
+    }
+    setLoading(true)
+    setError('')
+    try {
+      const res = await fetch(`${apiBase}/api/stripe/checkout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({}),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        setError(data.error ?? 'Checkout failed.')
+        setLoading(false)
+        return
+      }
+      const data = await res.json()
+      if (data.url) window.location.href = data.url
+    } catch {
+      setError('Checkout failed.')
+      setLoading(false)
+    }
+  }
 
   return (
-    <div className="da-hex-card da-dashboard-stat">
-      <div className={valueClass}>{value}</div>
-      <div className="da-stat__label">{label}</div>
-    </div>
+    <main className="da-dashboard-body">
+      <div className="da-hex-card" style={{ textAlign: 'center', maxWidth: '520px', margin: '0 auto' }}>
+        <div className="da-section__label" style={{ marginBottom: '0.5rem' }}>Free Plan</div>
+        <h1 className="da-section__heading" style={{ marginBottom: '0.75rem' }}>Daemon8 Free</h1>
+        <p className="da-hex-card__body" style={{ marginBottom: '1.75rem' }}>
+          Application telemetry is active. Upgrade to Pro for browser console, network inspection, and device observation.
+        </p>
+        <button
+          onClick={handleUpgrade}
+          disabled={loading}
+          className="da-btn da-btn--primary"
+        >
+          {loading ? 'Redirecting...' : 'Upgrade to Pro — $50/year'}
+        </button>
+        {error && <div className="da-auth-error" style={{ marginTop: '0.75rem' }}>{error}</div>}
+      </div>
+    </main>
   )
 }
 
-function LicenseCard({ license, now, expiringCutoffMs, apiBase, emailVerified }: { license: License; now: string; expiringCutoffMs: number; apiBase: string; emailVerified: boolean }) {
+// ─── Pro tier view (authenticated, has licenses) ─────────────────────────────
+
+function ProDashboard({ session, licenses, apiBase, passwordSet, onSetPassword }: {
+  session: User
+  licenses: License[]
+  apiBase: string
+  passwordSet: boolean
+  onSetPassword: () => void
+}) {
+  const activeCount = licenses.filter(l => l.status === 'active').length
+  const boundCount = licenses.filter(l => l.machine_id).length
+  const expiringCount = licenses.filter(l => l.status === 'expiring').length
+
+  return (
+    <main className="da-dashboard-body">
+      <div className="da-dashboard-top">
+        <div>
+          <div className="da-section__label">License Management</div>
+          <h1 className="da-section__heading" style={{ marginBottom: '0.25rem' }}>Your Licenses</h1>
+          <p className="da-hex-card__body" style={{ marginBottom: 0 }}>Manage device bindings and download the latest release.</p>
+        </div>
+        <div className="da-dashboard-top__actions" style={{ display: 'flex', gap: '1rem', alignItems: 'center', marginBottom: '0.5rem' }}>
+          {!passwordSet && (
+            <button onClick={onSetPassword} className="da-pw-indicator">
+              Set a password
+            </button>
+          )}
+          <AddLicenseButton apiBase={apiBase} emailVerified={session.email_verified} />
+        </div>
+      </div>
+
+      <div className="da-dashboard-stats">
+        <DashStat label="Total" value={licenses.length} />
+        <DashStat label="Active" value={activeCount} accent="green" />
+        <DashStat label="Machine-bound" value={boundCount} />
+        <DashStat label="Expiring" value={expiringCount} accent="warn" />
+      </div>
+
+      <div className="da-dashboard-licenses">
+        {licenses.map((lic) => (
+          <LicenseCard key={lic.id} license={lic} apiBase={apiBase} emailVerified={session.email_verified} />
+        ))}
+      </div>
+    </main>
+  )
+}
+
+// ─── License card ─────────────────────────────────────────────────────────────
+
+// Status configuration: maps the backend status field to display strings and
+// CSS class names. CANVAS styles these classes; we only assign them here.
+const STATUS_CONFIG = {
+  active:   { label: 'Active',   badgeMod: 'da-lic-badge--active da-status-active' },
+  expiring: { label: 'Expiring', badgeMod: 'da-lic-badge--warn da-status-expiring' },
+  past_due: { label: 'Past Due', badgeMod: 'da-lic-badge--expired da-status-past-due' },
+  expired:  { label: 'Expired',  badgeMod: 'da-lic-badge--expired da-status-expired' },
+} as const
+
+function LicenseCard({ license, apiBase, emailVerified }: { license: License; apiBase: string; emailVerified: boolean }) {
   const [showKey, setShowKey] = useState(false)
   const [deactivated, setDeactivated] = useState(false)
   const [deactivating, setDeactivating] = useState(false)
@@ -205,22 +337,25 @@ function LicenseCard({ license, now, expiringCutoffMs, apiBase, emailVerified }:
   const [checkoutError, setCheckoutError] = useState('')
   const [removing, setRemoving] = useState(false)
   const [removeError, setRemoveError] = useState('')
+  const [managing, setManaging] = useState(false)
   const doDeactivate = useServerFn(deactivateLicense)
   const doRemoveLicense = useServerFn(removeLicense)
   const router = useRouter()
-  const expired = isExpired(license, now)
-  const soon = expiringSoon(license, now, expiringCutoffMs)
-  const isTrial = !license.stripe_subscription_id
-  const isCancelled = !!license.cancelled_at
 
+  const { status, days_remaining } = license
+  const isCancelled = !!license.cancelled_at
   const isInstalled = !!license.activated_at
   const isRunning = !!license.last_verified_at && !isStale(license.last_verified_at)
   const isStaleVerification = !!license.last_verified_at && isStale(license.last_verified_at)
 
-  const statusLabel = expired ? 'Expired' : soon ? 'Expiring soon' : isTrial ? 'Free Trial' : 'Active'
-  const statusMod = expired ? 'da-lic-badge--expired' : soon ? 'da-lic-badge--warn' : isTrial ? 'da-lic-badge--trial' : 'da-lic-badge--active'
-
+  const { label: statusLabel, badgeMod: statusMod } = STATUS_CONFIG[status] ?? STATUS_CONFIG.active
   const keyDisplay = showKey ? license.id : obscure(license.id)
+
+  // Derive the "Expires" meta accent from status — no date arithmetic needed.
+  const expiresAccent =
+    status === 'expired' || status === 'past_due' ? 'error' :
+    status === 'expiring' ? 'warn' :
+    undefined
 
   async function handleDeactivate() {
     setDeactivating(true)
@@ -250,6 +385,7 @@ function LicenseCard({ license, now, expiringCutoffMs, apiBase, emailVerified }:
     }
   }
 
+  // Used for expired resubscribe and (legacy) checkout flows.
   async function handleCheckout() {
     if (!emailVerified) {
       setCheckoutError('Verify your email before upgrading.')
@@ -258,12 +394,11 @@ function LicenseCard({ license, now, expiringCutoffMs, apiBase, emailVerified }:
     setCheckingOut(true)
     setCheckoutError('')
     try {
-      const ref = getReferralCode()
       const res = await fetch(`${apiBase}/api/stripe/checkout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify(ref ? { referral_code: ref } : {}),
+        body: JSON.stringify({}),
       })
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
@@ -272,17 +407,12 @@ function LicenseCard({ license, now, expiringCutoffMs, apiBase, emailVerified }:
         return
       }
       const data = await res.json()
-      if (data.url) {
-        clearReferralCode()
-        window.location.href = data.url
-      }
+      if (data.url) window.location.href = data.url
     } catch {
       setCheckoutError('Checkout failed.')
       setCheckingOut(false)
     }
   }
-
-  const [managing, setManaging] = useState(false)
 
   async function handleManageSubscription() {
     setManaging(true)
@@ -319,52 +449,70 @@ function LicenseCard({ license, now, expiringCutoffMs, apiBase, emailVerified }:
             </button>
           </div>
         </div>
-        <span className={`da-lic-badge ${statusMod}`}>{statusLabel}</span>
+        {/* past_due badge gets a one-shot GSAP pulse via PulseBadge to draw
+            attention — payment failure requires immediate action. */}
+        {status === 'past_due' ? (
+          <PulseBadge className={`da-lic-badge ${statusMod}`}>{statusLabel}</PulseBadge>
+        ) : (
+          <span className={`da-lic-badge ${statusMod}`}>{statusLabel}</span>
+        )}
       </div>
+
+      {/* Status body: communicates subscription state in plain language. */}
+      <p className="da-lic-card__status-body">
+        {status === 'active' && 'Browser and device observation is active.'}
+        {status === 'expiring' && `Your subscription expires in ${days_remaining} days. Renew to keep browser and device observation.`}
+        {status === 'past_due' && `We couldn't process your payment. Update your payment method within ${days_remaining} days or browser and device observation will be disabled.`}
+        {status === 'expired' && 'Your Pro subscription has expired. Browser and device observation is no longer active. Resubscribe to restore Pro features.'}
+      </p>
 
       <div className="da-lic-card__meta">
         <MetaItem label="Machine" value={license.machine_id ? truncate(license.machine_id, 14) : 'Unbound'} dim={!license.machine_id} />
         <MetaItem label="Activated" value={license.activated_at ? fmtDate(license.activated_at) : 'Not yet'} />
-        <MetaItem label="Expires" value={fmtDate(license.expires_at)} accent={expired ? 'error' : soon ? 'warn' : undefined} />
+        <MetaItem label="Expires" value={fmtDate(license.expires_at)} accent={expiresAccent} />
         <MetaItem label="Last seen" value={license.last_verified_at ? fmtRelative(license.last_verified_at) : 'Never'} dim={!license.last_verified_at} />
       </div>
 
-      {!deactivated && !expired && (
+      {!deactivated && status !== 'expired' && (
         <DaemonStatus isInstalled={isInstalled} isRunning={isRunning} isStale={isStaleVerification} />
       )}
 
       <div className="da-lic-card__actions">
-        {isTrial && !expired && (
-          <button
-            onClick={handleCheckout}
-            disabled={checkingOut}
-            className="da-btn da-btn--primary"
-            style={{ fontSize: '0.75rem', minHeight: '32px', padding: '0 1rem', marginBottom: '0.5rem' }}
-          >
-            {checkingOut ? 'Redirecting...' : 'Upgrade'}
+        {/* Status-based primary CTA */}
+        {status === 'active' && license.stripe_subscription_id && (
+          <button onClick={handleManageSubscription} disabled={managing} className="da-btn da-btn--ghost"
+            style={{ fontSize: '0.75rem', minHeight: '32px', padding: '0 1rem' }}>
+            {managing ? 'Redirecting...' : 'Manage Subscription'}
+          </button>
+        )}
+
+        {status === 'expiring' && (
+          <button onClick={handleManageSubscription} disabled={managing} className="da-btn da-btn--ghost"
+            style={{ fontSize: '0.75rem', minHeight: '32px', padding: '0 1rem' }}>
+            {managing ? 'Redirecting...' : 'Renew Subscription'}
+          </button>
+        )}
+
+        {status === 'past_due' && (
+          <button onClick={handleManageSubscription} disabled={managing} className="da-btn da-btn--primary"
+            style={{ fontSize: '0.75rem', minHeight: '32px', padding: '0 1rem', marginBottom: '0.5rem' }}>
+            {managing ? 'Redirecting...' : 'Update Payment Method'}
+          </button>
+        )}
+
+        {status === 'expired' && (
+          <button onClick={handleCheckout} disabled={checkingOut} className="da-btn da-btn--primary"
+            style={{ fontSize: '0.75rem', minHeight: '32px', padding: '0 1rem', marginBottom: '0.5rem' }}>
+            {checkingOut ? 'Redirecting...' : 'Resubscribe'}
           </button>
         )}
 
         {checkoutError && <div className="da-auth-error">{checkoutError}</div>}
 
-        {!isTrial && license.stripe_subscription_id && (
-          <button
-            onClick={handleManageSubscription}
-            disabled={managing}
-            className="da-btn da-btn--ghost"
-            style={{ fontSize: '0.75rem', minHeight: '32px', padding: '0 1rem' }}
-          >
-            {managing ? 'Redirecting...' : 'Manage Subscription'}
-          </button>
-        )}
-
-        {!isTrial && !isCancelled && !expired && (
-          <button
-            onClick={handleRemoveLicense}
-            disabled={removing}
-            className="da-btn da-btn--ghost da-btn--danger"
-            style={{ fontSize: '0.8125rem' }}
-          >
+        {/* Remove License: only available on active/expiring, not past_due/expired */}
+        {(status === 'active' || status === 'expiring') && !isCancelled && (
+          <button onClick={handleRemoveLicense} disabled={removing}
+            className="da-btn da-btn--ghost da-btn--danger" style={{ fontSize: '0.8125rem' }}>
             {removing ? 'Removing...' : 'Remove License'}
           </button>
         )}
@@ -378,11 +526,8 @@ function LicenseCard({ license, now, expiringCutoffMs, apiBase, emailVerified }:
         {removeError && <div className="da-auth-error">{removeError}</div>}
 
         {license.machine_id && !deactivated && !confirmingDeactivate && (
-          <button
-            onClick={() => setConfirmingDeactivate(true)}
-            className="da-btn da-btn--ghost da-btn--danger"
-            style={{ fontSize: '0.8125rem' }}
-          >
+          <button onClick={() => setConfirmingDeactivate(true)}
+            className="da-btn da-btn--ghost da-btn--danger" style={{ fontSize: '0.8125rem' }}>
             Deactivate Device
           </button>
         )}
@@ -390,19 +535,12 @@ function LicenseCard({ license, now, expiringCutoffMs, apiBase, emailVerified }:
         {confirmingDeactivate && (
           <div className="da-confirm-inline">
             <span className="da-confirm-inline__text">Unbind this license from the machine?</span>
-            <button
-              onClick={handleDeactivate}
-              disabled={deactivating}
-              className="da-btn da-btn--danger"
-              style={{ fontSize: '0.75rem' }}
-            >
+            <button onClick={handleDeactivate} disabled={deactivating} className="da-btn da-btn--danger"
+              style={{ fontSize: '0.75rem' }}>
               {deactivating ? 'Deactivating...' : 'Confirm'}
             </button>
-            <button
-              onClick={() => setConfirmingDeactivate(false)}
-              className="da-btn da-btn--ghost"
-              style={{ fontSize: '0.75rem' }}
-            >
+            <button onClick={() => setConfirmingDeactivate(false)} className="da-btn da-btn--ghost"
+              style={{ fontSize: '0.75rem' }}>
               Cancel
             </button>
           </div>
@@ -428,18 +566,20 @@ rm -rf ~/.config/daemon8`}
         </div>
       )}
 
-      {!deactivated && !expired && (
+      {!deactivated && status !== 'expired' && (
         isRunning
           ? <CollapsibleInstall licenseId={license.id} />
           : <InstallSnippet licenseId={license.id} />
       )}
 
-      {!deactivated && !expired && isInstalled && (
+      {!deactivated && status !== 'expired' && isInstalled && (
         <AgentSetup />
       )}
     </div>
   )
 }
+
+// ─── Sub-components ───────────────────────────────────────────────────────────
 
 function MetaItem({ label, value, dim, accent }: { label: string; value: string; dim?: boolean; accent?: 'warn' | 'error' }) {
   const color = accent === 'error' ? 'var(--da-red, #f85149)' : accent === 'warn' ? '#D29922' : dim ? 'var(--da-muted)' : 'var(--da-text)'
@@ -494,16 +634,8 @@ function SetPasswordModal({ onComplete, onSkip }: { onComplete: () => void; onSk
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError('')
-
-    if (pw.length < 8) {
-      setError('Password must be at least 8 characters.')
-      return
-    }
-    if (pw !== confirm) {
-      setError('Passwords do not match.')
-      return
-    }
-
+    if (pw.length < 8) { setError('Password must be at least 8 characters.'); return }
+    if (pw !== confirm) { setError('Passwords do not match.'); return }
     setLoading(true)
     try {
       await doSetPassword({ data: { password: pw, passwordConfirmation: confirm } })
@@ -526,36 +658,18 @@ function SetPasswordModal({ onComplete, onSkip }: { onComplete: () => void; onSk
           You signed in with a social account. Set a password so you can
           also sign in with email anytime, or skip this for now.
         </p>
-
         <form onSubmit={handleSubmit} className="da-auth-form">
           <div className="da-auth-field">
             <label className="da-auth-field__label" htmlFor="new-pw">Password</label>
-            <input
-              id="new-pw"
-              type="password"
-              value={pw}
-              onChange={(e) => setPw(e.target.value)}
-              placeholder="At least 8 characters"
-              required
-              minLength={8}
-              className="da-auth-input"
-            />
+            <input id="new-pw" type="password" value={pw} onChange={(e) => setPw(e.target.value)}
+              placeholder="At least 8 characters" required minLength={8} className="da-auth-input" />
           </div>
           <div className="da-auth-field">
             <label className="da-auth-field__label" htmlFor="confirm-pw">Confirm Password</label>
-            <input
-              id="confirm-pw"
-              type="password"
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-              placeholder="Confirm your password"
-              required
-              className="da-auth-input"
-            />
+            <input id="confirm-pw" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)}
+              placeholder="Confirm your password" required className="da-auth-input" />
           </div>
-
           {error && <div className="da-auth-error">{error}</div>}
-
           <div className="da-modal__actions">
             <button type="submit" disabled={loading} className="da-btn da-btn--primary da-auth-submit">
               {loading ? 'Saving...' : 'Set Password'}
@@ -575,19 +689,15 @@ function AddLicenseButton({ apiBase, emailVerified }: { apiBase: string; emailVe
   const [error, setError] = useState('')
 
   async function handleClick() {
-    if (!emailVerified) {
-      setError('Verify your email before purchasing.')
-      return
-    }
+    if (!emailVerified) { setError('Verify your email before purchasing.'); return }
     setLoading(true)
     setError('')
     try {
-      const ref = getReferralCode()
       const res = await fetch(`${apiBase}/api/stripe/checkout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify(ref ? { referral_code: ref } : {}),
+        body: JSON.stringify({}),
       })
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
@@ -596,10 +706,7 @@ function AddLicenseButton({ apiBase, emailVerified }: { apiBase: string; emailVe
         return
       }
       const data = await res.json()
-      if (data.url) {
-        clearReferralCode()
-        window.location.href = data.url
-      }
+      if (data.url) window.location.href = data.url
     } catch {
       setError('Checkout failed.')
       setLoading(false)
@@ -608,11 +715,7 @@ function AddLicenseButton({ apiBase, emailVerified }: { apiBase: string; emailVe
 
   return (
     <div>
-      <button
-        onClick={handleClick}
-        disabled={loading}
-        className="da-btn da-btn--ghost da-dashboard-top__buy"
-      >
+      <button onClick={handleClick} disabled={loading} className="da-btn da-btn--ghost da-dashboard-top__buy">
         {loading ? 'Redirecting...' : '+ Add License'}
       </button>
       {error && <div className="da-auth-error" style={{ marginTop: '0.5rem' }}>{error}</div>}
@@ -629,7 +732,6 @@ function DaemonStatus({ isInstalled, isRunning, isStale }: { isInstalled: boolea
       </div>
     )
   }
-
   if (isRunning) {
     return (
       <div className="da-daemon-status da-daemon-status--running">
@@ -638,7 +740,6 @@ function DaemonStatus({ isInstalled, isRunning, isStale }: { isInstalled: boolea
       </div>
     )
   }
-
   if (isStale) {
     return (
       <div className="da-daemon-status da-daemon-status--stale">
@@ -647,7 +748,6 @@ function DaemonStatus({ isInstalled, isRunning, isStale }: { isInstalled: boolea
       </div>
     )
   }
-
   return (
     <div className="da-daemon-status da-daemon-status--installed">
       <span className="da-daemon-status__dot" />
@@ -713,10 +813,7 @@ function CollapsibleInstall({ licenseId }: { licenseId: string }) {
 
   return (
     <div className="da-collapsible-install">
-      <button
-        className="da-collapsible-install__toggle"
-        onClick={() => setExpanded((v) => !v)}
-      >
+      <button className="da-collapsible-install__toggle" onClick={() => setExpanded((v) => !v)}>
         {expanded ? 'Hide install command' : 'Show install command'}
       </button>
       {expanded && <InstallSnippet licenseId={licenseId} />}
@@ -724,146 +821,128 @@ function CollapsibleInstall({ licenseId }: { licenseId: string }) {
   )
 }
 
-function ReferralSection({ stats }: { stats: ReferralStats }) {
-  const [copied, setCopied] = useState(false)
+function DashStat({ label, value, accent }: { label: string; value: number; accent?: 'green' | 'warn' }) {
+  const valueClass = accent === 'green'
+    ? 'da-stat__value da-stat__value--green'
+    : accent === 'warn'
+      ? 'da-stat__value da-stat__value--warn'
+      : 'da-stat__value'
 
-  async function copyLink() {
-    await navigator.clipboard.writeText(stats.share_url)
+  return (
+    <div className="da-hex-card da-dashboard-stat">
+      <div className={valueClass}>{value}</div>
+      <div className="da-stat__label">{label}</div>
+    </div>
+  )
+}
+
+// ─── Pro activation banners ───────────────────────────────────────────────────
+
+// Success: re-verify resolved a real license. Shows the key and config instructions.
+// Wrapped in MOTION's AnimatedActivationBanner for the entrance animation.
+function ProActivationBannerSuccess({ license }: { license: License }) {
+  const [dismissed, setDismissed] = useState(false)
+  const [copied, setCopied] = useState(false)
+  if (dismissed) return null
+
+  async function copyKey() {
+    await navigator.clipboard.writeText(license.id)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
 
-  const earned = Math.floor(stats.credits_earned_cents / 100)
-  const pending = Math.floor(stats.credits_pending_cents / 100)
-
-  const shareText = encodeURIComponent(
-    'Your AI agents can see your browser console and app logs in real time with Daemon8. Get $10 off your first year:'
+  return (
+    <AnimatedActivationBanner>
+      <div className="da-pro-activation-banner__inner">
+        <div className="da-pro-activation-banner__content">
+          <p className="da-pro-activation-banner__body">
+            Pro activated! Add the license key below to your{' '}
+            <a href="/install#config" className="da-pro-activation-banner__link">Daemon8 config file</a>
+            {' '}and restart Daemon8 to unlock browser and device observation.
+          </p>
+          <div className="da-pro-activation-banner__key-row">
+            <div className="da-section__label" style={{ marginBottom: '0.25rem' }}>Your license key:</div>
+            <div className="da-lic-install__row">
+              <code className="da-lic-install__cmd">{license.id}</code>
+              <button className="da-lic-install__copy" onClick={copyKey} title="Copy key">
+                {copied ? (
+                  <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="var(--da-green)" strokeWidth="2">
+                    <path d="M20 6L9 17l-5-5" />
+                  </svg>
+                ) : (
+                  <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                    <rect x="9" y="9" width="13" height="13" rx="2" />
+                    <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
+                  </svg>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+        <button onClick={() => setDismissed(true)} className="da-pro-activation-banner__dismiss" aria-label="Dismiss">
+          ×
+        </button>
+      </div>
+    </AnimatedActivationBanner>
   )
-  const shareUrl = encodeURIComponent(stats.share_url)
+}
 
-  const shareLinks = {
-    twitter: `https://twitter.com/intent/tweet?text=${shareText}&url=${shareUrl}`,
-    linkedin: `https://www.linkedin.com/sharing/share-offsite/?url=${shareUrl}`,
-    reddit: `https://reddit.com/submit?url=${shareUrl}&title=${encodeURIComponent('Daemon8 — AI agents get live browser console and app log access ($10 off)')}`,
-    email: `mailto:?subject=${encodeURIComponent('Try Daemon8 — $10 off your first year')}&body=${encodeURIComponent(`I've been using Daemon8 to give my AI agents live access to my browser console and app logs. No more guessing what's happening at runtime.\n\nGet $10 off your first year: ${stats.share_url}`)}`,
+// Pending: re-verify failed (Wave C not yet deployed, race condition, or network error).
+// Degrades gracefully — offers a client-side retry rather than an error state.
+function ProActivationBannerPending({ sessionId }: { sessionId?: string }) {
+  const [dismissed, setDismissed] = useState(false)
+  const [retrying, setRetrying] = useState(false)
+  const [successLicense, setSuccessLicense] = useState<License | null>(null)
+  const doReVerify = useServerFn(reVerifyLicense)
+
+  if (dismissed) return null
+
+  // Successful retry: swap out for the full success banner inline.
+  if (successLicense) {
+    return <ProActivationBannerSuccess license={successLicense} />
+  }
+
+  async function handleRetry() {
+    if (!sessionId) return
+    setRetrying(true)
+    try {
+      const license = await doReVerify({ data: { sessionId } })
+      setSuccessLicense(license)
+    } catch {
+      setRetrying(false)
+    }
   }
 
   return (
-    <div className="da-hex-card da-referral-section">
-      <div className="da-referral-section__header">
-        <div>
-          <div className="da-section__label" style={{ marginBottom: '0.25rem' }}>Referral Program</div>
-          <h2 className="da-hex-card__title" style={{ fontSize: '1.0625rem', marginBottom: 0 }}>
-            Give $10, Get $10
-          </h2>
+    <div className="da-pro-activation-banner da-pro-activation-banner--pending">
+      <div className="da-pro-activation-banner__inner">
+        <div className="da-pro-activation-banner__content">
+          <p className="da-pro-activation-banner__body">
+            Activation in progress — this usually takes a few seconds.
+          </p>
+          {sessionId && (
+            <button
+              onClick={handleRetry}
+              disabled={retrying}
+              className="da-btn da-btn--ghost"
+              style={{ fontSize: '0.8125rem', marginTop: '0.5rem' }}
+            >
+              {retrying ? 'Checking...' : 'Check activation status'}
+            </button>
+          )}
         </div>
-        <div className="da-dashboard-stats da-referral-stats">
-          <DashStat label="Signups" value={stats.signups_count} />
-          <DashStat label="Paid" value={stats.conversions_count} accent="green" />
-          <DashStat label="Earned" value={earned} />
-          <DashStat label="Pending" value={pending} accent={pending > 0 ? 'warn' : undefined} />
-        </div>
+        <button onClick={() => setDismissed(true)} className="da-pro-activation-banner__dismiss" aria-label="Dismiss">
+          ×
+        </button>
       </div>
-
-      <div className="da-referral-link-block">
-        <div className="da-referral-link-block__label">
-          <span className="da-section__label">Your permanent referral link</span>
-          <span className="da-referral-link-block__badge">never changes</span>
-        </div>
-        <div className="da-referral-link-block__url">
-          <code className="da-referral-link-block__code">{stats.share_url}</code>
-          <button
-            className="da-referral-link-block__copy"
-            onClick={copyLink}
-            title="Copy link"
-          >
-            {copied ? (
-              <>
-                <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="var(--da-green)" strokeWidth="2.5">
-                  <path d="M20 6L9 17l-5-5" />
-                </svg>
-                <span>Copied</span>
-              </>
-            ) : (
-              <>
-                <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                  <rect x="9" y="9" width="13" height="13" rx="2" />
-                  <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
-                </svg>
-                <span>Copy</span>
-              </>
-            )}
-          </button>
-        </div>
-
-        <div className="da-referral-share">
-          <span className="da-section__label">Share via</span>
-          <div className="da-referral-share__buttons">
-            <a
-              href={shareLinks.twitter}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="da-referral-share__btn"
-              title="Share on X / Twitter"
-            >
-              <svg width={14} height={14} viewBox="0 0 24 24" fill="currentColor">
-                <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.746l7.73-8.835L1.254 2.25H8.08l4.253 5.622 5.911-5.622zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
-              </svg>
-              X / Twitter
-            </a>
-            <a
-              href={shareLinks.linkedin}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="da-referral-share__btn"
-              title="Share on LinkedIn"
-            >
-              <svg width={14} height={14} viewBox="0 0 24 24" fill="currentColor">
-                <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
-              </svg>
-              LinkedIn
-            </a>
-            <a
-              href={shareLinks.reddit}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="da-referral-share__btn"
-              title="Share on Reddit"
-            >
-              <svg width={14} height={14} viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0zm5.01 4.744c.688 0 1.25.561 1.25 1.249a1.25 1.25 0 0 1-2.498.056l-2.597-.547-.8 3.747c1.824.07 3.48.632 4.674 1.488.308-.309.73-.491 1.207-.491.968 0 1.754.786 1.754 1.754 0 .716-.435 1.333-1.01 1.614a3.111 3.111 0 0 1 .042.52c0 2.694-3.13 4.87-7.004 4.87-3.874 0-7.004-2.176-7.004-4.87 0-.183.015-.366.043-.534A1.748 1.748 0 0 1 4.028 12c0-.968.786-1.754 1.754-1.754.463 0 .898.196 1.207.49 1.207-.883 2.878-1.43 4.744-1.487l.885-4.182a.342.342 0 0 1 .14-.197.35.35 0 0 1 .238-.042l2.906.617a1.214 1.214 0 0 1 1.108-.701zM9.25 12C8.561 12 8 12.562 8 13.25c0 .687.561 1.248 1.25 1.248.687 0 1.248-.561 1.248-1.249 0-.688-.561-1.249-1.249-1.249zm5.5 0c-.687 0-1.248.561-1.248 1.25 0 .687.561 1.248 1.249 1.248.688 0 1.249-.561 1.249-1.249 0-.687-.562-1.249-1.25-1.249zm-5.466 3.99a.327.327 0 0 0-.231.094.33.33 0 0 0 0 .463c.842.842 2.484.913 2.961.913.477 0 2.105-.056 2.961-.913a.361.361 0 0 0 .029-.463.33.33 0 0 0-.464 0c-.547.533-1.684.73-2.512.73-.828 0-1.979-.196-2.512-.73a.326.326 0 0 0-.232-.095z"/>
-              </svg>
-              Reddit
-            </a>
-            <a
-              href={shareLinks.email}
-              className="da-referral-share__btn"
-              title="Share via email"
-            >
-              <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                <rect x="2" y="4" width="20" height="16" rx="2" />
-                <path d="M2 7l10 7 10-7" />
-              </svg>
-              Email
-            </a>
-          </div>
-        </div>
-      </div>
-
-      <details className="da-referral-how">
-        <summary className="da-section__label" style={{ cursor: 'pointer' }}>How it works</summary>
-        <p className="da-hex-card__body" style={{ marginTop: '0.5rem', marginBottom: '0.5rem' }}>
-          Share your link. When someone signs up and subscribes, they get $10 off their first year
-          and you get $10 applied to your account. Credits reduce your next invoice automatically.
-          Your link is permanent and tied to your account.
-        </p>
-        <p style={{ fontSize: '0.75rem', color: 'var(--da-muted)' }}>
-          Credits are applied after a 14-day hold.{' '}
-          <a href="/referral-terms" style={{ color: 'var(--da-muted)', textDecoration: 'underline' }}>Referral terms</a>.
-        </p>
-      </details>
     </div>
   )
+}
+
+// ─── Utility functions ────────────────────────────────────────────────────────
+
+function isStale(lastVerifiedAt: string) {
+  return Date.now() - new Date(lastVerifiedAt).getTime() > 48 * 60 * 60 * 1000
 }
 
 function obscure(key: string) {

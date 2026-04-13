@@ -29,7 +29,7 @@ export function Daemon8Wordmark({ size = 28 }: { size?: number }) {
   return (
     <span
       style={{
-        fontFamily: "'Roboto Mono', var(--font-mono), monospace",
+        fontFamily: "var(--font-mono), monospace",
         fontWeight: 700,
         fontSize: `${size}px`,
         letterSpacing: '0.08em',

@@ -1,21 +1,27 @@
-import { useRef, useEffect } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
-import { Daemon8Icon } from '#/components/Daemon8Logo';
 import { DemoVideo } from '#/components/DemoVideo';
-import { GradientDivider } from '#/components/GradientDivider';
 import { ScrollReveal } from '#/components/ScrollReveal';
-import { EventStreamVisualization } from '#/components/EventStreamVisualization';
-import { gsap } from '#/lib/gsap';
+import ProofTerminalReveal from '#/components/ProofTerminalReveal';
+import CopyButton from '#/components/CopyButton';
 import { seo } from '#/lib/seo';
 import { jsonLd, webApplicationSchema, faqPageSchema } from '#/lib/structured-data';
-import '#/styles/hero-stream.css';
+
+// Wave 6: 5-section restructure (Hero → QuickStart → WhatAgentsDo → ProFeatures → Close).
+// R1: status pill wired (MOTION M1). R2: demo video promoted. R3: Watch Demo CTA.
+// R4: section labels. R5: emphasis line. R7-R10: full restructure with SCRIBE Phase A copy.
+// R11: /start route fixed separately (daemon8 setup replaces daemon8 mcp-config).
+//
+// CANVAS class contracts: da-quickstart__* (C8), da-pricing--dual (C5),
+// da-section__subsep hr (C3), da-connections__row--active-control (C9).
+// S6 terminal: mixed-source stream (app telemetry + agent coordination).
+// New proof line modifiers: --agent-claude, --agent-cursor, --app-error, --app-log.
 
 export const Route = createFileRoute('/')({
   head: () => {
     const base = seo({
-      title: 'Daemon8 -- Runtime observation for AI agents',
+      title: 'Daemon8 \u2014 Runtime visibility for AI coding agents',
       description:
-        'A local daemon that captures browser console, network traffic, exceptions, and application logs -- then makes them available to every connected AI coding agent. Built in Rust.',
+        'Give your AI coding agents structured access to your running application. Logs, exceptions, and custom events \u2014 captured locally, queried on demand. Free. No account required.',
       path: '/',
     });
     return {
@@ -34,435 +40,216 @@ function Daemon8Page() {
   return (
     <>
       <Hero />
-      <HexDivider />
-      <ObserveRespondSection />
-      <HexDivider />
-      <MultiAgentSection />
-      <HexDivider />
-      <SpeedSection />
-      <HexDivider />
-      <FAQSection />
-      <HexDivider />
-      <PricingSection />
-      <GradientDivider />
+      <QuickStart />
+      <WhatAgentsDo />
+      <ProFeatures />
+      <Close />
       <Footer />
     </>
   );
 }
 
-/* ── Lemniscate animation ───────────────────────────────────────────────────
-   Horizontal infinity symbol (lemniscate of Bernoulli) as a looping energy
-   path. Particles flow continuously around the figure-8.
-
-   Left lobe  = Observe (blue  #58A6FF) -- runtime data flowing in
-   Right lobe = Respond (green #7EE787) -- commands flowing out
-   Crossing point = Daemon8, the meeting place, marked by a pulsing node.
-
-   The shape is the "OBSERVE ∞ RESPOND" tagline made kinetic.
-   ─────────────────────────────────────────────────────────────────────── */
-
-function HeroStream() {
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-
-  useEffect(() => {
-    const wrap = bodyRef.current;
-    const canvas = canvasRef.current;
-    if (!wrap || !canvas) return;
-
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const COUNT = window.innerWidth <= 768 ? 20 : 24;
-    const BASE_SPEED = 0.009;
-
-    let width = 0;
-    let height = 0;
-    let cx = 0;
-    let cy = 0;
-    let a = 0;
-
-    // Lemniscate of Bernoulli parametric form.
-    // t in [0, 2pi] traces the full figure-8 once.
-    // Left lobe (pos.x < cx):  t in (pi/2, 3pi/2)  -- Observe
-    // Right lobe (pos.x > cx): t in [0, pi/2) u (3pi/2, 2pi] -- Respond
-    function lem(t: number): { x: number; y: number } {
-      const s2 = Math.sin(t) ** 2;
-      return {
-        x: cx + (a * Math.cos(t)) / (1 + s2),
-        y: cy + (a * Math.sin(t) * Math.cos(t)) / (1 + s2),
-      };
-    }
-
-    // Read brand tokens from the CSS custom property system so the canvas
-    // always matches the theme without hardcoding color values here.
-    function hexToRgb(hex: string): [number, number, number] {
-      const h = hex.replace('#', '');
-      return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)];
-    }
-    const cs = getComputedStyle(document.documentElement);
-    const [blueR, blueG, blueB] = hexToRgb(cs.getPropertyValue('--da-blue').trim()  || '#58A6FF');
-    const [greenR, greenG, greenB] = hexToRgb(cs.getPropertyValue('--da-green').trim() || '#7EE787');
-
-    // Interpolate blue (left/Observe) -> green (right/Respond) by x position.
-    function lobeColor(px: number, opacity: number): string {
-      const norm = Math.max(-1, Math.min(1, (px - cx) / a));
-      const blend = (norm + 1) / 2;
-      const r = Math.round(blueR + (greenR - blueR) * blend);
-      const g = Math.round(blueG + (greenG - blueG) * blend);
-      const b = Math.round(blueB + (greenB - blueB) * blend);
-      return `rgba(${r},${g},${b},${opacity})`;
-    }
-
-    const PATH_N = 600;
-    const pathPts: Array<{ x: number; y: number }> = new Array(PATH_N + 1)
-      .fill(null)
-      .map(() => ({ x: 0, y: 0 }));
-
-    function recomputePath() {
-      for (let i = 0; i <= PATH_N; i++) {
-        const p = lem((i / PATH_N) * Math.PI * 2);
-        pathPts[i].x = p.x;
-        pathPts[i].y = p.y;
-      }
-    }
-
-    function resize() {
-      if (!wrap || !canvas || !ctx) return;
-      width = wrap.clientWidth;
-      height = wrap.clientHeight;
-      if (width === 0 || height === 0) return;
-      const currentDpr = Math.min(window.devicePixelRatio || 1, 2);
-
-      canvas.width = Math.floor(width * currentDpr);
-      canvas.height = Math.floor(height * currentDpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
-
-      if (window.innerWidth <= 768) {
-        cx = width * 0.5;
-        cy = height * 0.5;
-        a = Math.min(width * 0.34, height * 0.8);
-      } else {
-        cx = width * 0.75;
-        cy = height * 0.5;
-        a = Math.min(width * 0.22, height * 0.45);
-      }
-      recomputePath();
-    }
-
-    resize();
-
-    interface Particle {
-      t: number;
-      speed: number;
-      radius: number;
-      glowR: number;
-    }
-
-    const particles: Particle[] = Array.from({ length: COUNT }, (_, i) => ({
-      t: (i / COUNT) * Math.PI * 2,
-      speed: BASE_SPEED * (0.8 + Math.random() * 0.4),
-      radius: 1.8 + Math.random() * 2.2,
-      glowR: 10 + Math.random() * 14,
-    }));
-
-    let pulse = 0;
-
-    const tick = (_time: number, deltaTime: number) => {
-      if (a === 0) return;
-      const dt = Math.min(deltaTime / 16.667, 3);
-      pulse += 0.018 * dt;
-
-      ctx.clearRect(0, 0, width, height);
-
-      // Faint base path
-      ctx.beginPath();
-      for (let i = 0; i <= PATH_N; i++) {
-        const { x, y } = pathPts[i];
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.strokeStyle = 'rgba(120, 155, 230, 0.22)';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      // Lobe labels -- drawn before particles so particles render on top
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = '600 11px Inconsolata, monospace';
-      ctx.fillStyle = `rgba(${blueR}, ${blueG}, ${blueB}, 0.75)`;
-      ctx.fillText('OBSERVE', cx - a * 0.52, cy);
-      ctx.fillStyle = `rgba(${greenR}, ${greenG}, ${greenB}, 0.75)`;
-      ctx.fillText('RESPOND', cx + a * 0.52, cy);
-
-      // Center crossing node -- Daemon8, where the loops meet
-      const pA = 0.2 + Math.sin(pulse) * 0.1;
-      const pR = 20 + Math.sin(pulse * 0.7) * 6;
-      const nodeGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, pR);
-      nodeGrad.addColorStop(0, `rgba(180, 215, 255, ${pA})`);
-      nodeGrad.addColorStop(0.45, `rgba(140, 185, 255, ${pA * 0.45})`);
-      nodeGrad.addColorStop(1, 'rgba(100, 150, 255, 0)');
-      ctx.fillStyle = nodeGrad;
-      ctx.beginPath();
-      ctx.arc(cx, cy, pR, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Particles: glow + bright core, colored by lobe
-      for (const p of particles) {
-        p.t = (p.t + p.speed * dt) % (Math.PI * 2);
-        const pos = lem(p.t);
-
-        const glow = ctx.createRadialGradient(pos.x, pos.y, 0, pos.x, pos.y, p.glowR);
-        glow.addColorStop(0, lobeColor(pos.x, 0.38));
-        glow.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(pos.x, pos.y, p.glowR, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = lobeColor(pos.x, 0.88);
-        ctx.beginPath();
-        ctx.arc(pos.x, pos.y, p.radius, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    };
-
-    // Respect prefers-reduced-motion: skip the animation entirely.
-    // The canvas is aria-hidden, so no content is lost for motion-sensitive users.
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!prefersReducedMotion) gsap.ticker.add(tick);
-
-    const ro = new ResizeObserver(resize);
-    ro.observe(wrap);
-
-    return () => {
-      if (!prefersReducedMotion) gsap.ticker.remove(tick);
-      ro.disconnect();
-    };
-  }, []);
-
-  return (
-    <div ref={bodyRef} className="da-hero-lemni" aria-hidden="true">
-      <canvas ref={canvasRef} />
-    </div>
-  );
-}
+// ─── Section 1: Hero ──────────────────────────────────────────────────────────
+// R1: status pill (MOTION M1 ripple on .da-status-pill__dot).
+// R3: second CTA 'Watch Demo' scrolls to #proof (WhatAgentsDo section).
+// S4: updated headline and sub-copy (HERALD approved).
 
 function Hero() {
   return (
     <section className="da-hero">
-      {/* --- DESKTOP HERO CONTENT --- */}
-      <div className="da-hero__content da-only-desktop">
-        <HeroStream />
-        <div className="da-hero__content-inner">
-          <ScrollReveal delay={0.05}>
-            <div className="da-hero__logo">
-              <img src="/wordmark-dark.png" alt="Daemon8" className="da-hero__wordmark" />
-            </div>
-          </ScrollReveal>
+      <div className="da-hero__content">
+        <ScrollReveal>
+          <div className="da-hero__logo">
+            <img src="/wordmark-dark.png" alt="Daemon8" className="da-hero__wordmark" />
+          </div>
+        </ScrollReveal>
 
-          <ScrollReveal delay={0.1}>
-            <h1 className="da-hero__headline">
-              HQ, For Agents.
-            </h1>
-          </ScrollReveal>
+        {/* R1: status pill — illustrative daemon status, MOTION M1 ripple class on dot */}
+        <ScrollReveal delay={0.05}>
+          <div className="da-status-pill">
+            <span className="da-status-pill__dot" />
+            <span className="da-status-pill__label">DAEMON RUNNING</span>
+          </div>
+        </ScrollReveal>
 
-          <ScrollReveal delay={0.22}>
-            <p className="da-hero__sub">
-              Your agents are blind to what their code does while it runs.
-              Daemon8 closes the loop &mdash; observe everything any of your
-              applications send it, then respond with any agent: run
-              JavaScript, capture screenshots, or message other observing
-              agents &mdash; even message them directly. Like mycelium
-              connects the wood wide web, Daemon8 creates a local agentic
-              web via MCP and a local endpoint for any app to contribute to.
-              Provider-agnostic, local-first, and built in Rust. We&rsquo;re
-              just scratching the surface.
-            </p>
-          </ScrollReveal>
+        <ScrollReveal delay={0.1}>
+          <h1 className="da-hero__headline">
+            Your AI agents, one shared stream.
+          </h1>
+        </ScrollReveal>
 
-          <ScrollReveal delay={0.32}>
-            <div className="da-hero__actions">
-              <a href="/login" className="da-btn da-btn--primary">
-                Get Started
-              </a>
-            </div>
-            <p className="da-hero__cta-tagline"><em>The time to build is now.</em></p>
-          </ScrollReveal>
-        </div>
-      </div>
-
-      {/* --- MOBILE HERO CONTENT --- */}
-      <div className="da-hero__content da-only-mobile">
-        <div className="da-hero__content-inner">
-          <ScrollReveal delay={0.05}>
-            <div className="da-hero__logo">
-              <img src="/wordmark-dark.png" alt="Daemon8" className="da-hero__wordmark-mobile" />
-            </div>
-          </ScrollReveal>
-
-          <ScrollReveal delay={0.1}>
-            <h1 className="da-hero__headline">
-              HQ, For Agents.
-            </h1>
-          </ScrollReveal>
-
-          <ScrollReveal delay={0.22}>
-            <p className="da-hero__sub">
-              Your agents are blind to what their code does while it runs.
-              Daemon8 closes the loop &mdash; observe everything any of your
-              applications send it, then respond with any agent: run
-              JavaScript, capture screenshots, or message other observing
-              agents &mdash; even message them directly.
-            </p>
-          </ScrollReveal>
-
-          <ScrollReveal delay={0.32}>
-            <div className="da-hero__actions">
-              <a href="/login" className="da-btn da-btn--primary">
-                Get Started
-              </a>
-            </div>
-            {/* Tagline moved directly under the button/wrap for mobile */}
-            <p className="da-hero__cta-tagline"><em>The time to build is now.</em></p>
-          </ScrollReveal>
-        </div>
-        <HeroStream />
-      </div>
-
-      <ScrollReveal delay={0.2} className="da-hero__video-col">
-        <div className="da-hero__video">
-          <p className="da-video-hint">
-            <span className="da-video-hint__label">Two-Minute Intro</span>
-            A quick walkthrough of what Daemon8 is, what it does, and why
-            your agents need it.
+        <ScrollReveal delay={0.22}>
+          <p className="da-hero__sub">
+            Daemon8 runs locally and connects every AI agent to the same
+            observation stream. Claude Code, Cursor, Opencode, etc. can all
+            participate and respond using MCP. Agents can then post findings,
+            pick up each other&apos;s context, and coordinate in real time,
+            based on a rich and constant stream of peer messaging, browser,
+            ADB, Vega OS, or application logs coming in. Try it today. No
+            account required.
           </p>
-          <DemoVideo
-            title="Daemon8: What It Is and Why It Matters"
-            description="VIDEO: An audio-narrated introduction to Daemon8 — what the daemon captures, how agents connect to it, and what becomes possible when every agent shares the same runtime view."
-            src="/vids/daemon8-self-deploy"
-            poster="/poster.svg"
-            muted={false}
-          />
-        </div>
-      </ScrollReveal>
-    </section>
-  );
-}
+        </ScrollReveal>
 
-function HexDivider() {
-  return (
-    <div className="da-hex-divider">
-      <div className="da-hex-divider__line" />
-      <div className="da-hex-divider__icon" />
-      <div className="da-hex-divider__line" />
-    </div>
-  );
-}
-
-function Terminal({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="da-terminal">
-      <div className="da-terminal__header">
-        <span className="da-terminal__dot da-terminal__dot--red" />
-        <span className="da-terminal__dot da-terminal__dot--yellow" />
-        <span className="da-terminal__dot da-terminal__dot--green" />
-        <span className="da-terminal__title">{title}</span>
+        <ScrollReveal delay={0.32}>
+          <div className="da-hero__actions">
+            <a href="/start" className="da-btn da-btn--primary">
+              Download Free
+            </a>
+            <a href="#proof" className="da-btn da-btn--secondary">
+              Watch Demo
+            </a>
+          </div>
+        </ScrollReveal>
       </div>
-      <div className="da-terminal__body">{children}</div>
-    </div>
-  );
-}
-
-function ObserveRespondSection() {
-  return (
-    <section className="da-section da-section--centered">
-      <ScrollReveal>
-        <p className="da-section__lead">
-          There&rsquo;s nowhere for agents to look while your code runs.
-          Daemon8 changes that.
-        </p>
-        <h2 className="da-section__heading">Observe. Respond.</h2>
-        <p className="da-section__subhead">
-          Console output, network traffic, exceptions, and anything
-          contextually useful &mdash; captured into one place that every
-          agent can query, regardless of provider. Agents don&rsquo;t just
-          read. They respond &mdash; run JavaScript, capture screenshots,
-          inject CSS, inspect the DOM. No browser extension. No per-tool
-          setup.
-        </p>
-      </ScrollReveal>
-
-      <ScrollReveal delay={0.15}>
-        <div className="da-or-panels">
-          <div className="da-or-panel da-or-panel--observe">
-            <div className="da-or-panel__label">Observe</div>
-            <ul className="da-or-panel__list">
-              <li>Console output &mdash; log, warn, error, info, debug</li>
-              <li>Network requests &mdash; method, URL, status, timing</li>
-              <li>JS exceptions with full stack traces</li>
-              <li>Page lifecycle events and tab management</li>
-              <li>Device logs &mdash; Android and Fire TV</li>
-              <li>Application output via HTTP &mdash; any language</li>
-              <li>Checkpoint system &mdash; resume from any point</li>
-            </ul>
-          </div>
-
-          <div className="da-or-panel da-or-panel--respond">
-            <div className="da-or-panel__label">Respond</div>
-            <ul className="da-or-panel__list">
-              <li>Execute JavaScript in any browser tab</li>
-              <li>Inject and revert CSS</li>
-              <li>Capture screenshots &mdash; browser and device</li>
-              <li>Read the DOM on demand</li>
-              <li>Open and navigate browser tabs</li>
-              <li>Control connected devices</li>
-              <li>Read performance counters</li>
-            </ul>
-          </div>
-        </div>
-      </ScrollReveal>
-
-      <ScrollReveal delay={0.2}>
-        <EventStreamVisualization />
-      </ScrollReveal>
     </section>
   );
 }
 
-function MultiAgentSection() {
+// ─── Section 2: Quick Start ───────────────────────────────────────────────────
+// R9: two-step install flow with copy buttons.
+// S5: 'Two commands. Running in 60 seconds.' CLI commands verified (ORACLE).
+// CANVAS C8: da-quickstart__* classes. Two steps: Install + daemon8 setup.
+
+const QUICK_START_STEPS = [
+  {
+    num: '01',
+    label: 'Install',
+    command: 'curl -fsSL https://daemon8.ai/install | sh',
+    caption: 'Downloads the daemon and starts it as a system service.',
+  },
+  {
+    num: '02',
+    label: 'Connect your AI tools',
+    command: 'daemon8 setup',
+    caption: 'Writes MCP configs for Claude Code, Cursor, and Windsurf.',
+  },
+];
+
+function QuickStart() {
   return (
-    <section className="da-section da-section--centered">
+    <section className="da-section da-section--quickstart">
+      <p className="da-section__label">QUICK START</p>
+
+      <div className="da-quickstart">
+        <p className="da-quickstart__intro">Two commands. Running in 60 seconds.</p>
+
+        <div className="da-quickstart__steps">
+          {QUICK_START_STEPS.map((step) => (
+            <ScrollReveal key={step.num}>
+              <div className="da-quickstart__step">
+                <div className="da-quickstart__step-num">{step.num}</div>
+                <div className="da-quickstart__step-label">{step.label}</div>
+                <div className="da-quickstart__panel">
+                  <div className="da-quickstart__cmd-row">
+                    <code className="da-quickstart__cmd">{step.command}</code>
+                    <CopyButton text={step.command} className="da-quickstart__copy" />
+                  </div>
+                </div>
+                <p className="da-quickstart__caption">{step.caption}</p>
+              </div>
+            </ScrollReveal>
+          ))}
+        </div>
+
+        <p className="da-quickstart__anchor">Free. No account. No credit card.</p>
+      </div>
+    </section>
+  );
+}
+
+// ─── Section 3: What Agents Can Do ───────────────────────────────────────────
+// R7: replaces ProofSection. R10: 'Your application' row absorbed here.
+// S6: mixed-source proof terminal (app telemetry + agent coordination). CANVAS C3: subsep hr.
+// Proof line variant field drives CSS color: agent-claude (blue), agent-cursor (purple),
+// app-error (warn), app-log (muted). CANVAS needs 4 new .da-proof-line--{variant} rules.
+
+// S6: originType drives CSS color class. data-origin on each line element lets CANVAS
+// differentiate agent:claude (blue) from agent:cursor (purple) via attribute selectors
+// without complicating the struct. Three originType values (HERALD spec):
+//   'app-error' → var(--da-warn)   'app' → var(--da-muted)   'agent' → per data-origin
+const PROOF_LINES: Array<{
+  origin: string;
+  originType: 'app-error' | 'app' | 'agent';
+  message: string;
+}> = [
+  // S6 content locked (SCRIBE S6 final, HERALD-approved). Mixed stream: app events + agent coordination.
+  { origin: 'app:checkout',  originType: 'app-error', message: 'POST /api/cart failed \u2014 500 Internal Server Error' },
+  { origin: 'agent:claude',  originType: 'agent',     message: 'investigating cart failure \u2014 reading server logs' },
+  { origin: 'app:server',    originType: 'app',       message: 'Stripe SDK: API key missing in test environment' },
+  { origin: 'agent:claude',  originType: 'agent',     message: 'root cause: STRIPE_TEST_KEY not set in .env' },
+  { origin: 'agent:cursor',  originType: 'agent',     message: 'picked up context from agent:claude' },
+  { origin: 'agent:cursor',  originType: 'agent',     message: '.env updated, server restarted' },
+  { origin: 'app:checkout',  originType: 'app',       message: 'POST /api/cart succeeded \u2014 200 (140ms)' },
+];
+
+function WhatAgentsDo() {
+  return (
+    <section id="proof" className="da-section da-section--agents">
+      <p className="da-section__label">WHAT AGENTS CAN DO</p>
+
       <ScrollReveal>
-        <p className="da-section__lead">
-          What if every agent could see what every other agent just found?
-        </p>
-        <h2 className="da-section__heading">Agents talk to each other.</h2>
-        <p className="da-section__subhead">
-          Every agent writes to and reads from the same observation log.
-          One drops a finding, the others pick it up &mdash; across
-          providers, across sessions. No messaging layer. No glue code.
-          Multi-agent coordination that just works.
+        <h2 className="da-section__heading">What your agents can do.</h2>
+      </ScrollReveal>
+
+      <ScrollReveal delay={0.05}>
+        <p className="da-section__body">
+          Claude Code, Cursor, and Windsurf all connect to the same daemon.
+          An agent working in one tool picks up context posted by an agent in
+          another. No handoff docs, no copy-pasting. The stream is the
+          coordination layer.
         </p>
       </ScrollReveal>
 
+      <ProofTerminalReveal>
+        <div className="da-proof-terminal">
+          <div className="da-proof-terminal__chrome">
+            <span className="da-proof-terminal__title">observation stream</span>
+          </div>
+          <div className="da-proof-terminal__body">
+            {PROOF_LINES.map((line, i) => (
+              // data-origin lets CANVAS use [data-origin="agent:claude"] / [data-origin="agent:cursor"]
+              // attribute selectors to differentiate agent colors without expanding originType variants.
+              <div
+                key={i}
+                className={`da-proof-line da-proof-line--${line.originType}`}
+                data-origin={line.origin}
+              >
+                <span className="da-proof-line__origin">{line.origin}</span>
+                <span className="da-proof-line__arrow" aria-hidden="true">&rarr;</span>
+                <span className="da-proof-line__message">{line.message}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </ProofTerminalReveal>
+
+      {/* R5: emphasis line — own ScrollReveal, outside ProofTerminalReveal */}
       <ScrollReveal delay={0.1}>
-        <div style={{ marginTop: '2.5rem' }}>
-          <p className="da-video-hint">
-            <span className="da-video-hint__label">Zero to Playable</span>
-            Watch 3 agents collaborate to build Pong in the browser from
-            scratch. Note: there&rsquo;s a buildup until the 2:00 mark,
-            which is when the fun begins.
-          </p>
+        <p className="da-proof__emphasis">
+          No copy-pasting errors. No describing what you see. Agents see exactly what you see.
+        </p>
+      </ScrollReveal>
+
+      {/* CANVAS C3: subsep hr between terminal and demo video */}
+      <hr className="da-section__subsep" />
+
+      {/* R10: 'Your application' row absorbed from dissolved ConnectionsSection */}
+      <ScrollReveal>
+        <div className="da-connections__row da-connections__row--app">
+          <div className="da-connections__row-accent" />
+          <div className="da-connections__row-body">
+            <span className="da-connections__row-label">Your application</span>
+            <span className="da-connections__row-desc">
+              Any language, any framework. One HTTP POST to localhost:9077 sends
+              telemetry to every connected agent.
+            </span>
+          </div>
+        </div>
+      </ScrollReveal>
+
+      {/* R2: Pong demo promoted — no <details> wrapper */}
+      <ScrollReveal delay={0.1}>
+        <div className="da-proof__demo">
           <DemoVideo
             title="Three agents build Pong in the browser"
             description="VIDEO: Three coding agents collaborate through Daemon8 to build a browser-based Pong game from scratch. The demo shows live coordination across agent sessions, shared observations, and the game taking shape in real time."
@@ -475,117 +262,167 @@ function MultiAgentSection() {
   );
 }
 
-function SpeedSection() {
+// ─── Section 4: Pro Features ──────────────────────────────────────────────────
+// R10: Browser and Devices rows moved here from dissolved ConnectionsSection.
+// S8: Pro section copy. CANVAS C9: da-connections__row--active-control accent (purple).
+// Lead: 'Free gives your agents ears. Pro gives them eyes and hands.' (HERALD-approved).
+
+const PRO_ROWS: Array<{
+  modifier: string;
+  label: string;
+  description: string;
+}> = [
+  {
+    modifier: 'browser',
+    label: 'Browser observation',
+    description: 'Console logs, network requests, and JavaScript exceptions via Chrome DevTools Protocol. No code changes, no extension.',
+  },
+  {
+    modifier: 'devices',
+    label: 'Device observation',
+    description: 'Android, Fire TV, and Vega OS device logs via ADB. Same stream as the browser.',
+  },
+  {
+    modifier: 'active-control',
+    label: 'Active control',
+    description: 'Run JavaScript, capture screenshots, and inject CSS \u2014 from your agent.',
+  },
+];
+
+function ProFeatures() {
   return (
-    <section className="da-section da-section--centered">
+    <section className="da-section da-section--pro">
+      <p className="da-section__label">PRO</p>
+
       <ScrollReveal>
-        <h2 className="da-section__heading">Built in Rust.</h2>
-        <p className="da-section__subhead">
-          A single binary. No runtime dependencies. Setup handles
-          everything &mdash; system service, login item, crash recovery.
-          The CLI gives you access to observations, connections, and
-          device controls when you need them.
+        <p className="da-section__lead">
+          Free gives your agents ears. Pro gives them eyes and hands.
         </p>
       </ScrollReveal>
 
+      <ScrollReveal delay={0.05}>
+        <div className="da-connections">
+          <div className="da-connections__rows">
+            {PRO_ROWS.map((row, i) => (
+              <div key={i} className={`da-connections__row da-connections__row--${row.modifier}`}>
+                <div className="da-connections__row-accent" />
+                <div className="da-connections__row-body">
+                  <span className="da-connections__row-label">{row.label}</span>
+                  <span className="da-connections__row-desc">{row.description}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </ScrollReveal>
+
+      <ScrollReveal delay={0.1}>
+        <a href="/login" className="da-btn da-btn--primary da-pro__cta">
+          Get Pro &mdash; $50/device/year
+        </a>
+      </ScrollReveal>
     </section>
   );
 }
 
-const FEATURES = [
-  'Unlimited observations',
-  'Send data from any language via HTTP',
-  'Browser observation with auto-reconnect',
-  'Android and Fire TV device observation',
-  'Device and browser screenshots',
-  'Unlimited concurrent agents',
-  'Runs as a system service (auto-start, crash recovery)',
-  'Updates for 1 year',
+// ─── FAQ ──────────────────────────────────────────────────────────────────────
+// S10: 5 items — platform FAQ (Q5) added per HERALD Wave 6 ruling.
+
+const FAQS = [
+  {
+    q: 'Do I need an account to use Daemon8?',
+    a: 'No. The Free tier requires no account and no license key. Install Daemon8 with two commands \u2014 it starts as a system service automatically. Your agents can connect immediately. An account is only needed if you want Pro.',
+  },
+  {
+    q: 'What\u2019s the difference between Free and Pro?',
+    a: 'Free gives your agents structured access to everything your application reports \u2014 logs, exceptions, and custom events \u2014 via one HTTP call to port 9077. No account, no license, works immediately. Pro gives your agents direct access to your running browser via Chrome DevTools Protocol (no code changes, no extension) and Android devices via ADB. Pro also unlocks debug_act and debug_connect in the MCP tool surface.',
+  },
+  {
+    q: 'Does it work with my AI coding tool?',
+    a: 'Daemon8 works with any tool that supports MCP \u2014 Claude Code, Cursor, Windsurf, and others. Add the MCP config once and every connected agent shares the same observation stream simultaneously.',
+  },
+  {
+    q: 'Does it send any data to the cloud?',
+    a: 'No. Daemon8 runs entirely on your machine and stores observations in a local SQLite database. Nothing is transmitted to any remote server. License validation for Pro is a periodic signature check against our servers. Your observation data never leaves your machine.',
+  },
+  {
+    q: 'What platforms does Daemon8 run on?',
+    a: 'macOS (Apple Silicon and Intel) and Linux (x86_64 and ARM64) are supported at launch. Windows support is in progress.',
+  },
 ];
 
-function PricingSection() {
+// ─── Section 5: Close ─────────────────────────────────────────────────────────
+// CANVAS C5: .da-pricing--dual (Free + Pro side-by-side, stacked on mobile).
+// Free card CTA → /start. Pro card CTA → /login.
+// CANVAS C10: da-section--close is now da-bg (corrects Wave 5 surface-2 assignment).
+
+function Close() {
   return (
-    <section id="pricing" className="da-section">
+    <section id="pricing" className="da-section da-section--close">
       <ScrollReveal>
-        <div className="da-pricing">
-          <div className="da-price-card">
-            <div className="da-price-card__name">Daemon8</div>
-            <div className="da-price-card__trial-badge">Free 7-day trial</div>
+        <div className="da-pricing da-pricing--dual">
+
+          {/* Free card */}
+          <div className="da-price-card da-price-card--free">
+            <div className="da-price-card__name">Free</div>
+            <div className="da-price-card__amount da-price-card__amount--free">
+              $0
+            </div>
+            <div className="da-price-card__note">
+              No account required. Works immediately.
+            </div>
+            <ul className="da-price-card__features">
+              <li>Claude Code, Cursor, and Windsurf all connect</li>
+              <li>App telemetry via one HTTP POST to localhost:9077 &mdash; any language</li>
+              <li>Agent-to-agent coordination through shared stream</li>
+              <li>Local SQLite storage &mdash; no data leaves your machine</li>
+            </ul>
+            <a href="/start" className="da-price-card__cta da-price-card__cta--free">
+              Download Free
+            </a>
+          </div>
+
+          {/* Pro card */}
+          <div className="da-price-card da-price-card--pro">
+            <div className="da-price-card__name">Pro</div>
             <div className="da-price-card__amount">
               <span className="da-price-card__dollar">$</span>
               <span className="da-price-card__value">50</span>
               <span className="da-price-card__period">/device/year</span>
             </div>
             <div className="da-price-card__note">
-              Free 7-day trial. No credit card required. $50 per device per
-              year after trial. License key activated locally. No cloud. No
-              usage limits.
+              Everything in Free, plus your agents get direct access to your browser and Android devices.
             </div>
             <ul className="da-price-card__features">
-              {FEATURES.map((f) => (
-                <li key={f}>{f}</li>
-              ))}
+              <li>Everything in Free</li>
+              <li>Browser observation via Chrome DevTools Protocol &mdash; no code changes required</li>
+              <li>Android and Fire TV device observation via ADB</li>
+              <li>Run JavaScript, take screenshots, and inject CSS from your agent</li>
+              <li>Unlocks debug_act and debug_connect in the MCP tool surface</li>
             </ul>
             <a href="/login" className="da-price-card__cta">
-              Get Started
+              Get Pro
             </a>
           </div>
+
+        </div>
+      </ScrollReveal>
+
+      <ScrollReveal delay={0.1}>
+        <div className="da-faq-inline">
+          {FAQS.map((faq, i) => (
+            <div key={i} className="da-faq-inline__item">
+              <div className="da-faq-inline__q">{faq.q}</div>
+              <p className="da-faq-inline__a">{faq.a}</p>
+            </div>
+          ))}
         </div>
       </ScrollReveal>
     </section>
   );
 }
 
-const FAQS = [
-  {
-    q: 'What AI tools does Daemon8 work with?',
-    a: 'Claude Code, Cursor, Windsurf, and any editor that supports MCP (Model Context Protocol). The daemon runs as a local MCP server \u2014 if your tool speaks MCP, it connects. Claude Code also supports an experimental real-time push channel where errors and exceptions appear in your session automatically.',
-  },
-  {
-    q: 'Do I need to change my application code?',
-    a: 'Browser observation works with zero code changes. For backend visibility, add one HTTP call wherever you want to observe \u2014 same as adding a log statement. No SDK to install, no dependencies to manage.',
-  },
-  {
-    q: 'What browsers are supported?',
-    a: 'Any Chromium-based browser: Chrome, Edge, Brave, Arc. The daemon connects via Chrome DevTools Protocol and auto-discovers your browser on startup.',
-  },
-  {
-    q: 'Is my data sent to the cloud?',
-    a: 'No. The daemon runs locally, stores observations in a local SQLite database, and communicates with your AI tools over localhost. The only network call is license validation \u2014 no application data is transmitted.',
-  },
-  {
-    q: 'What happens with multiple agents?',
-    a: 'They share the same observation log. Each agent connects independently via MCP. Agents can write observations and read each other\u2019s \u2014 this is the foundation of provider-agnostic multi-agent coordination. Real-time push notifications are available experimentally for Claude Code.',
-  },
-  {
-    q: 'What platforms are supported?',
-    a: 'macOS and Linux, including Apple Silicon, Intel, and ARM64. Windows support is in progress.',
-  },
-  {
-    q: 'How does the free trial work?',
-    a: '7 days, fully functional, no credit card required. Sign in with Google or GitHub to start. No feature restrictions during the trial.',
-  },
-];
-
-function FAQSection() {
-  return (
-    <section className="da-section da-section--centered" id="faq">
-      <ScrollReveal>
-        <h2 className="da-section__heading">FAQ</h2>
-      </ScrollReveal>
-      <div className="da-faq">
-        {FAQS.map((faq, i) => (
-          <ScrollReveal key={i} delay={i * 0.05}>
-            <details className="da-faq__item">
-              <summary className="da-faq__question">{faq.q}</summary>
-              <p className="da-faq__answer">{faq.a}</p>
-            </details>
-          </ScrollReveal>
-        ))}
-      </div>
-    </section>
-  );
-}
+// ─── Footer ───────────────────────────────────────────────────────────────────
 
 function Footer() {
   return (

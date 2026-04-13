@@ -1,18 +1,17 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useState } from 'react'
 import { getSession, getApiBaseUrl } from '#/lib/auth'
-import { Daemon8Icon } from '#/components/Daemon8Logo'
 import { seo } from '#/lib/seo'
 
 export const Route = createFileRoute('/login')({
   head: () => seo({
     title: 'Sign In -- Daemon8',
-    description: 'Sign in to manage your Daemon8 license.',
+    description: 'Sign in to manage your Daemon8 Pro subscription.',
     path: '/login',
   }),
   loader: async () => {
     const session = await getSession()
-    if (session) throw redirect({ to: '/dashboard' })
+    if (session) throw redirect({ to: '/dashboard', search: { verify: undefined, checkout: undefined, session_id: undefined } })
     const authBase = await getApiBaseUrl()
     return { authBase }
   },
@@ -65,7 +64,7 @@ function LoginPage() {
               Sign In
             </h1>
             <p className="da-auth-card__subtitle">
-              Start your 7-day free trial. No credit card required.
+              Sign in to activate Daemon8 Pro.
             </p>
           </div>
 

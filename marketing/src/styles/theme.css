@@ -5,16 +5,28 @@
 
   --basalt: #1E2A42;
   --bone: #E8E0D0;
-  --border-default: rgba(201, 168, 76, 0.10);
+  --border-default: rgba(48, 54, 61, 0.6);
   --surface-2: #111828;
 
   --da-bg: #0D1117;
-  --da-blue: #2f81f7;
-  --da-blue-deep: #1f6feb;
+  --da-blue: #58A6FF;
+  --da-blue-deep: #388bfd;
+  --da-blue-hover: #388bfd;
   --da-blue-glow: transparent;
-  --da-green: #3fb950;
-  --da-green-deep: #238636;
+  --da-green: #7EE787;
+  --da-green-deep: #3fb950;
   --da-green-glow: transparent;
   --da-text: #E6EDF3;
   --da-muted: #8B949E;
+  --da-warn: #D29922;
+  --da-error: #FF7B72;
+  --da-red: #f85149;
+  --da-border: rgba(48, 54, 61, 0.6);
+  --da-surface: #111828;
+  --da-purple: #D2A8FF;
+}
+
+body {
+  margin: 0;
+  background-color: var(--da-bg);
 }

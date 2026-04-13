@@ -73,18 +73,15 @@ export const resendVerification = createServerFn({ method: 'POST' }).handler(asy
   return { ok: true }
 })
 
-export const claimReferral = createServerFn({ method: 'POST' })
+// Re-verify a license post-checkout or on-demand. Accepts either a licenseId
+// (known license) or sessionId (Stripe checkout session → resolves the license).
+export const reVerifyLicense = createServerFn({ method: 'POST' })
   .inputValidator((input: unknown) => {
-    const { referralCode } = input as { referralCode: string }
-    return { referralCode: String(referralCode ?? '') }
+    const { licenseId, sessionId } = input as { licenseId?: string; sessionId?: string }
+    if (!licenseId && !sessionId) throw new Error('licenseId or sessionId required')
+    return { licenseId, sessionId }
   })
-  .handler(async ({ data: { referralCode } }) => {
+  .handler(async ({ data }) => {
     const request = getRequest()
-    await api.claimReferral(referralCode, request)
-    return { ok: true }
+    return api.reVerifyLicense(data, request)
   })
-
-export const getReferralStats = createServerFn({ method: 'GET' }).handler(async () => {
-  const request = getRequest()
-  return api.getReferralStats(request)
-})

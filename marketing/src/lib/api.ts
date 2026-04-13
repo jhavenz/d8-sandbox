@@ -10,15 +10,6 @@ export interface User {
   email_verified: boolean
 }
 
-export interface ReferralStats {
-  referral_code: string
-  share_url: string
-  signups_count: number
-  conversions_count: number
-  credits_earned_cents: number
-  credits_pending_cents: number
-}
-
 export interface License {
   id: string
   email: string
@@ -30,6 +21,11 @@ export interface License {
   last_verified_at: string | null
   stripe_customer_id: string | null
   stripe_subscription_id: string | null
+  // Wave B: backend now returns status + days_remaining in every license response.
+  // These are the authoritative source of truth for UI rendering — do not derive
+  // status from expires_at or other date fields.
+  status: 'active' | 'expiring' | 'expired' | 'past_due'
+  days_remaining: number | null
 }
 
 function forwardCookie(request: Request): HeadersInit {
@@ -129,6 +125,30 @@ export async function getUserLicenses(request: Request): Promise<License[]> {
   return res.json()
 }
 
+// Re-verify a license against the backend, returning a freshly-computed status.
+// Use licenseId when you know it (e.g. force-refresh from the dashboard).
+// Use sessionId to resolve the license from a Stripe checkout session — this is
+// the post-checkout activation path where we don't yet know which license was created.
+// Exactly one of licenseId or sessionId must be provided.
+export async function reVerifyLicense(
+  { licenseId, sessionId }: { licenseId?: string; sessionId?: string },
+  request: Request,
+): Promise<License> {
+  if (!licenseId && !sessionId) {
+    throw new Error('reVerifyLicense requires licenseId or sessionId')
+  }
+  const path = licenseId
+    ? `/api/licenses/${encodeURIComponent(licenseId)}/re-verify`
+    : `/api/licenses/re-verify?session_id=${encodeURIComponent(sessionId!)}`
+
+  const res = await apiFetch(path, {
+    method: 'POST',
+    headers: forwardCookie(request),
+  })
+  if (!res.ok) throw new Error('re-verify failed')
+  return res.json()
+}
+
 export async function deactivateLicense(licenseId: string, request: Request): Promise<boolean> {
   const res = await apiFetch(`/api/licenses/${encodeURIComponent(licenseId)}/deactivate`, {
     method: 'POST',
@@ -147,16 +167,3 @@ export async function removeLicense(licenseId: string, request: Request): Promis
   return { ok: false, error: data.error ?? 'Failed to remove license.' }
 }
 
-export async function claimReferral(referralCode: string, request: Request): Promise<void> {
-  await apiFetch('/api/referral/claim', {
-    method: 'POST',
-    body: JSON.stringify({ referral_code: referralCode }),
-    headers: forwardCookie(request),
-  })
-}
-
-export async function getReferralStats(request: Request): Promise<ReferralStats | null> {
-  const res = await apiFetch('/api/referral', { headers: forwardCookie(request) })
-  if (!res.ok) return null
-  return res.json()
-}

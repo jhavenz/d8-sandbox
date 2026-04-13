@@ -11,12 +11,12 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
 import { Route as TermsRouteImport } from './routes/terms'
-import { Route as ReferralTermsRouteImport } from './routes/referral-terms'
+import { Route as StartRouteImport } from './routes/start'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as InstallRouteImport } from './routes/install'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as JoinCodeRouteImport } from './routes/join.$code'
 import { Route as InstallKeyRouteImport } from './routes/install.$key'
 import { Route as InstallWinKeyRouteImport } from './routes/install-win.$key'
 
@@ -30,9 +30,9 @@ const TermsRoute = TermsRouteImport.update({
   path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ReferralTermsRoute = ReferralTermsRouteImport.update({
-  id: '/referral-terms',
-  path: '/referral-terms',
+const StartRoute = StartRouteImport.update({
+  id: '/start',
+  path: '/start',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrivacyRoute = PrivacyRouteImport.update({
@@ -45,6 +45,11 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InstallRoute = InstallRouteImport.update({
+  id: '/install',
+  path: '/install',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DashboardRoute = DashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -55,15 +60,10 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const JoinCodeRoute = JoinCodeRouteImport.update({
-  id: '/join/$code',
-  path: '/join/$code',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const InstallKeyRoute = InstallKeyRouteImport.update({
-  id: '/install/$key',
-  path: '/install/$key',
-  getParentRoute: () => rootRouteImport,
+  id: '/$key',
+  path: '/$key',
+  getParentRoute: () => InstallRoute,
 } as any)
 const InstallWinKeyRoute = InstallWinKeyRouteImport.update({
   id: '/install-win/$key',
@@ -74,90 +74,89 @@ const InstallWinKeyRoute = InstallWinKeyRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
+  '/install': typeof InstallRouteWithChildren
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
-  '/referral-terms': typeof ReferralTermsRoute
+  '/start': typeof StartRoute
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
   '/install-win/$key': typeof InstallWinKeyRoute
   '/install/$key': typeof InstallKeyRoute
-  '/join/$code': typeof JoinCodeRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
+  '/install': typeof InstallRouteWithChildren
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
-  '/referral-terms': typeof ReferralTermsRoute
+  '/start': typeof StartRoute
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
   '/install-win/$key': typeof InstallWinKeyRoute
   '/install/$key': typeof InstallKeyRoute
-  '/join/$code': typeof JoinCodeRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
+  '/install': typeof InstallRouteWithChildren
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
-  '/referral-terms': typeof ReferralTermsRoute
+  '/start': typeof StartRoute
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
   '/install-win/$key': typeof InstallWinKeyRoute
   '/install/$key': typeof InstallKeyRoute
-  '/join/$code': typeof JoinCodeRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/dashboard'
+    | '/install'
     | '/login'
     | '/privacy'
-    | '/referral-terms'
+    | '/start'
     | '/terms'
     | '/verify-email'
     | '/install-win/$key'
     | '/install/$key'
-    | '/join/$code'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/dashboard'
+    | '/install'
     | '/login'
     | '/privacy'
-    | '/referral-terms'
+    | '/start'
     | '/terms'
     | '/verify-email'
     | '/install-win/$key'
     | '/install/$key'
-    | '/join/$code'
   id:
     | '__root__'
     | '/'
     | '/dashboard'
+    | '/install'
     | '/login'
     | '/privacy'
-    | '/referral-terms'
+    | '/start'
     | '/terms'
     | '/verify-email'
     | '/install-win/$key'
     | '/install/$key'
-    | '/join/$code'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DashboardRoute: typeof DashboardRoute
+  InstallRoute: typeof InstallRouteWithChildren
   LoginRoute: typeof LoginRoute
   PrivacyRoute: typeof PrivacyRoute
-  ReferralTermsRoute: typeof ReferralTermsRoute
+  StartRoute: typeof StartRoute
   TermsRoute: typeof TermsRoute
   VerifyEmailRoute: typeof VerifyEmailRoute
   InstallWinKeyRoute: typeof InstallWinKeyRoute
-  InstallKeyRoute: typeof InstallKeyRoute
-  JoinCodeRoute: typeof JoinCodeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -176,11 +175,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/referral-terms': {
-      id: '/referral-terms'
-      path: '/referral-terms'
-      fullPath: '/referral-terms'
-      preLoaderRoute: typeof ReferralTermsRouteImport
+    '/start': {
+      id: '/start'
+      path: '/start'
+      fullPath: '/start'
+      preLoaderRoute: typeof StartRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/privacy': {
@@ -197,6 +196,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/install': {
+      id: '/install'
+      path: '/install'
+      fullPath: '/install'
+      preLoaderRoute: typeof InstallRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dashboard': {
       id: '/dashboard'
       path: '/dashboard'
@@ -211,19 +217,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/join/$code': {
-      id: '/join/$code'
-      path: '/join/$code'
-      fullPath: '/join/$code'
-      preLoaderRoute: typeof JoinCodeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/install/$key': {
       id: '/install/$key'
-      path: '/install/$key'
+      path: '/$key'
       fullPath: '/install/$key'
       preLoaderRoute: typeof InstallKeyRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof InstallRoute
     }
     '/install-win/$key': {
       id: '/install-win/$key'
@@ -235,17 +234,27 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface InstallRouteChildren {
+  InstallKeyRoute: typeof InstallKeyRoute
+}
+
+const InstallRouteChildren: InstallRouteChildren = {
+  InstallKeyRoute: InstallKeyRoute,
+}
+
+const InstallRouteWithChildren =
+  InstallRoute._addFileChildren(InstallRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DashboardRoute: DashboardRoute,
+  InstallRoute: InstallRouteWithChildren,
   LoginRoute: LoginRoute,
   PrivacyRoute: PrivacyRoute,
-  ReferralTermsRoute: ReferralTermsRoute,
+  StartRoute: StartRoute,
   TermsRoute: TermsRoute,
   VerifyEmailRoute: VerifyEmailRoute,
   InstallWinKeyRoute: InstallWinKeyRoute,
-  InstallKeyRoute: InstallKeyRoute,
-  JoinCodeRoute: JoinCodeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

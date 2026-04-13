@@ -133,15 +133,15 @@
   max-width: 1200px;
   margin-inline: auto;
   padding-inline: 1.5rem;
-  padding-block: 5rem;
+  padding-block: 6rem;
 }
 
 .da-section__label {
   font-family: var(--font-mono);
-  font-size: 0.625rem;
+  font-size: 0.5625rem;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  color: var(--da-muted);
+  color: var(--da-blue);
   margin-bottom: 0.75rem;
 }
 
@@ -149,7 +149,7 @@
   font-family: var(--font-display);
   font-weight: 300;
   color: var(--da-text);
-  font-size: clamp(1.75rem, 4vw, 2.75rem);
+  font-size: clamp(1.5rem, 3vw, 2.25rem);
   line-height: 1.2;
   margin-bottom: 1rem;
 }
@@ -158,9 +158,52 @@
   font-family: var(--font-body);
   font-weight: 300;
   color: var(--da-muted);
-  font-size: 1.0625rem;
-  line-height: 1.8;
+  font-size: 0.9375rem;
+  line-height: 1.7;
   max-width: 640px;
+}
+
+/* Section body — supporting paragraph below a section heading.
+   Looser than subhead: body weight (not 300), slightly larger line-height. */
+.da-section__body {
+  font-family: var(--font-body);
+  color: var(--da-muted);
+  font-size: 0.9375rem;
+  line-height: 1.75;
+  max-width: 640px;
+  margin-bottom: 2rem;
+}
+
+/* C4/C10 — section surface system (Wave 6). All named sections use max-width:none
+   for consistent full-bleed layout. Alternating surface-2 background on quickstart
+   and pro; agents and close stay at da-bg base. */
+.da-section--quickstart,
+.da-section--agents,
+.da-section--pro,
+.da-section--close {
+  max-width: none;
+}
+
+.da-section--quickstart,
+.da-section--pro {
+  background: var(--surface-2);
+}
+
+/* C3 — section dividers (Wave 6). 1px var(--da-border) top border between
+   all sections. .da-section__subsep is a lighter-weight internal divider for
+   within-section breaks (e.g. Section 3: between terminal and demo video). */
+.da-section--quickstart,
+.da-section--agents,
+.da-section--pro,
+.da-section--close,
+.da-footer {
+  border-top: 1px solid var(--da-border);
+}
+
+.da-section__subsep {
+  border: none;
+  border-top: 1px solid rgba(48, 54, 61, 0.35);
+  margin-block: 2.5rem;
 }
 
 .da-section--centered {
@@ -193,11 +236,11 @@
 @media (max-width: 640px) {
   .da-section {
     padding-inline: 1rem;
-    padding-block: 2.5rem;
+    padding-block: 3rem;
   }
 
   .da-section__heading {
-    font-size: 1.375rem;
+    font-size: 1.5rem;
   }
 
   .da-section__subhead {
@@ -339,8 +382,8 @@
 .da-hero__headline {
   font-family: var(--font-display);
   font-weight: 300;
-  font-size: clamp(1.75rem, 3.5vw, 2.5rem);
-  line-height: 1.2;
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  line-height: 1.15;
   color: var(--da-text);
   margin-top: 0;
   margin-bottom: 0.5rem;
@@ -573,6 +616,54 @@
   }
 }
 
+/* ─── Status Pill ────────────────────────────────────────────
+   Hero section illustrative daemon status indicator. Always visible,
+   not scroll-triggered. Styles migrated from hero-stream.css (MOTION M1).
+   .da-status-pill__dot carries the ripple animation. */
+
+.da-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3125rem 0.75rem;
+  border: 1px solid rgba(63, 185, 80, 0.25);
+  border-radius: 2px;
+  background: rgba(63, 185, 80, 0.06);
+  margin-bottom: 1.25rem;
+}
+
+.da-status-pill__label {
+  font-family: var(--font-mono);
+  font-size: 0.5625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--da-green-deep);
+}
+
+@keyframes da-status-ripple {
+  0%   { transform: scale(1); opacity: 0.6; }
+  100% { transform: scale(2); opacity: 0;   }
+}
+
+.da-status-pill__dot {
+  position: relative;
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--da-green);
+  flex-shrink: 0;
+}
+
+.da-status-pill__dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--da-green);
+  animation: da-status-ripple 1.8s ease-out infinite;
+}
+
 /* --- Buttons --- */
 
 .da-btn {
@@ -625,6 +716,18 @@
 .da-btn--ghost:hover {
   background: rgba(47, 129, 247, 0.06);
   border-color: var(--da-blue);
+}
+
+.da-btn--secondary {
+  background: transparent;
+  color: var(--da-blue);
+  border: 1px solid var(--da-blue);
+}
+
+.da-btn--secondary:hover {
+  background: rgba(88, 166, 255, 0.1);
+  border-color: var(--da-blue-deep);
+  color: var(--da-text);
 }
 
 /* --- Pulse Indicator --- */
@@ -727,7 +830,7 @@
 .da-t-blue { color: var(--da-blue); }
 .da-t-muted { color: var(--da-muted); }
 .da-t-perf { color: var(--da-green); opacity: 0.7; }
-.da-t-warn { color: #D29922; }
+.da-t-warn { color: var(--da-warn); }
 .da-t-kw { color: #FF7B72; }
 .da-t-str { color: #A5D6FF; }
 .da-t-fn { color: #D2A8FF; }
@@ -763,102 +866,6 @@
 
   .da-terminal__title {
     font-size: 0.5625rem;
-  }
-}
-
-/* --- Split Terminal (Multi-Agent) --- */
-
-.da-split-terminals {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-}
-
-@media (max-width: 768px) {
-  .da-split-terminals {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    -webkit-overflow-scrolling: touch;
-    gap: 0.75rem;
-    grid-template-columns: none;
-  }
-
-  .da-split-terminals > .da-terminal {
-    min-width: 85vw;
-    scroll-snap-align: center;
-    flex-shrink: 0;
-  }
-}
-
-/* --- Code Tabs (SDK Switcher) --- */
-
-.da-code-wrap {
-  border-radius: 4px;
-  overflow: hidden;
-  border: 1px solid rgba(48, 54, 61, 0.6);
-  box-shadow:
-    0 0 0 1px rgba(47, 129, 247, 0.04),
-    0 8px 32px rgba(0, 0, 0, 0.5);
-}
-
-.da-code-tabs {
-  display: flex;
-  gap: 0;
-  border-bottom: 1px solid rgba(48, 54, 61, 0.6);
-  background: #161B22;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.da-code-tabs__tab {
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--da-muted);
-  background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
-  padding: 0.75rem 1.25rem;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.da-code-tabs__tab:hover {
-  color: var(--da-text);
-  background: rgba(47, 129, 247, 0.03);
-}
-
-.da-code-tabs__tab--active {
-  color: var(--da-blue);
-  border-bottom-color: var(--da-blue);
-}
-
-.da-code-panel {
-  background: #0D1117;
-  padding: 1.25rem 1.5rem;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  line-height: 1.75;
-  color: var(--da-text);
-  overflow-x: auto;
-  white-space: pre;
-  -webkit-overflow-scrolling: touch;
-}
-
-@media (max-width: 640px) {
-  .da-code-tabs__tab {
-    font-size: 0.5625rem;
-    padding: 0.625rem 0.75rem;
-  }
-
-  .da-code-panel {
-    padding: 1rem;
-    font-size: 0.625rem;
-    line-height: 1.7;
   }
 }
 
@@ -911,194 +918,10 @@
   }
 }
 
-/* --- Feature Grid (desktop grid, mobile scroll-snap carousel) --- */
-
-.da-feature-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1rem;
-}
-
-.da-feature-grid--2col {
-  grid-template-columns: repeat(2, 1fr);
-}
-
-@media (max-width: 768px) {
-  .da-feature-grid,
-  .da-feature-grid--2col {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    -webkit-overflow-scrolling: touch;
-    gap: 0.75rem;
-    padding-bottom: 0.75rem;
-    grid-template-columns: none;
-  }
-
-  .da-feature-grid > .da-hex-card,
-  .da-feature-grid--2col > .da-hex-card {
-    min-width: 80vw;
-    scroll-snap-align: center;
-    flex-shrink: 0;
-  }
-}
-
-/* --- Scroll Carousel (generic horizontal snap) --- */
-
-.da-carousel {
-  display: flex;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  -webkit-overflow-scrolling: touch;
-  gap: 0.75rem;
-  scrollbar-width: none;
-}
-
-.da-carousel::-webkit-scrollbar {
-  display: none;
-}
-
-.da-carousel__item {
-  scroll-snap-align: center;
-  flex-shrink: 0;
-}
-
-/* --- Scroll Indicator Dots --- */
-
-.da-dots {
-  display: none;
-  justify-content: center;
-  gap: 0.375rem;
-  margin-top: 0.75rem;
-}
-
-.da-dots__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--da-muted);
-  opacity: 0.3;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  transition: opacity 0.2s ease;
-}
-
-.da-dots__dot--active {
-  opacity: 1;
-  background: var(--da-blue);
-}
-
-@media (max-width: 768px) {
-  .da-dots {
-    display: flex;
-  }
-}
-
-/* --- Speed Stats --- */
-
-.da-stats {
-  display: flex;
-  justify-content: center;
-  gap: 4rem;
-  flex-wrap: wrap;
-  margin-block: 3rem;
-}
-
-.da-stat {
-  text-align: center;
-}
-
-.da-stat__value {
-  font-family: var(--font-mono);
-  font-size: clamp(1.75rem, 4vw, 2.25rem);
-  font-weight: 600;
-  color: var(--da-text);
-  line-height: 1;
-  margin-bottom: 0.375rem;
-}
-
-.da-stat__value--green {
-  color: var(--da-green);
-  opacity: 0.9;
-}
-
-.da-stat__value--warn {
-  color: var(--da-warn);
-  opacity: 0.9;
-}
-
-.da-stat__label {
-  font-family: var(--font-mono);
-  font-size: 0.625rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--da-muted);
-  opacity: 0.8;
-}
-
-@media (max-width: 640px) {
-  .da-stats {
-    gap: 2rem;
-  }
-
-  .da-stat {
-    flex: 0 0 40%;
-  }
-}
-
-/* --- ADB Teaser --- */
-
-.da-teaser {
-  background: var(--surface-2);
-  border: 1px solid var(--border-default);
-  border-left: 3px solid var(--da-blue);
-  border-radius: 4px;
-  padding: 2.5rem;
-  display: flex;
-  align-items: flex-start;
-  gap: 1.5rem;
-}
-
-.da-teaser__badge {
-  font-family: var(--font-mono);
-  font-size: 0.5625rem;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--da-blue);
-  background: var(--da-blue-glow);
-  padding: 0.25rem 0.625rem;
-  border-radius: 4px;
-  white-space: nowrap;
-}
-
-.da-teaser__title {
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: 1.25rem;
-  color: var(--bone);
-  margin-bottom: 0.5rem;
-}
-
-.da-teaser__body {
-  font-family: var(--font-body);
-  font-weight: 300;
-  font-size: 0.9375rem;
-  color: var(--da-muted);
-  line-height: 1.7;
-}
-
-@media (max-width: 640px) {
-  .da-teaser {
-    padding: 1.5rem;
-  }
-}
-
 /* --- Pricing --- */
 
 .da-pricing {
   display: grid;
-  grid-template-columns: 1fr 1fr;
   gap: 1.5rem;
   max-width: 900px;
   margin-inline: auto;
@@ -1116,19 +939,6 @@
   box-shadow:
     0 0 0 1px rgba(88, 166, 255, 0.05),
     0 0 60px rgba(88, 166, 255, 0.04);
-}
-
-/* Free tier — no accent border treatment */
-.da-price-card--free {
-  border-color: var(--da-border);
-}
-
-/* Pro tier — subtle blue accent to signal the upgrade path */
-.da-price-card--pro {
-  border-color: rgba(88, 166, 255, 0.25);
-  box-shadow:
-    0 0 0 1px rgba(88, 166, 255, 0.1),
-    0 0 80px rgba(88, 166, 255, 0.06);
 }
 
 .da-price-card__name {
@@ -1204,17 +1014,6 @@
   flex-shrink: 0;
 }
 
-/* Locked feature row — shown on Free tier for Pro-only capabilities */
-.da-price-card__features li.da-feature--locked {
-  color: var(--da-muted);
-  opacity: 0.5;
-}
-
-.da-price-card__features li.da-feature--locked::before {
-  background: var(--da-muted);
-  opacity: 0.4;
-}
-
 .da-price-card__cta {
   display: block;
   width: 100%;
@@ -1237,226 +1036,6 @@
 
 .da-price-card__cta:hover {
   opacity: 0.85;
-}
-
-/* Free tier CTA — ghost style; no filled button for no-account path */
-.da-price-card--free .da-price-card__cta {
-  background: transparent;
-  color: var(--da-text);
-  border: 1px solid var(--da-border);
-}
-
-.da-price-card--free .da-price-card__cta:hover {
-  border-color: rgba(88, 166, 255, 0.3);
-  opacity: 1;
-}
-
-.da-price-card__cta-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-}
-
-.da-price-card__platform-hint {
-  font-family: var(--font-mono);
-  font-size: 0.625rem;
-  color: var(--da-muted);
-  letter-spacing: 0.02em;
-  text-align: center;
-  line-height: 1.5;
-}
-
-/* Platform availability badges */
-.da-platform-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  font-family: var(--font-mono);
-  font-size: 0.625rem;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--da-muted);
-  border: 1px solid rgba(139, 148, 158, 0.2);
-  border-radius: 3px;
-  padding: 0.1875rem 0.5rem;
-}
-
-/* Experimental badge — Windows in-progress treatment */
-.da-platform-badge--experimental {
-  color: var(--da-warn);
-  border-color: rgba(210, 153, 34, 0.25);
-}
-
-.da-platform-badge--experimental::before {
-  content: '';
-  display: inline-block;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--da-warn);
-  opacity: 0.7;
-}
-
-@media (max-width: 768px) {
-  .da-pricing {
-    grid-template-columns: 1fr;
-    max-width: 480px;
-  }
-}
-
-@media (max-width: 640px) {
-  .da-price-card {
-    padding: 1.5rem;
-    box-sizing: border-box;
-  }
-
-  .da-price-card__value {
-    font-size: 3rem;
-  }
-
-  .da-price-card__features li {
-    font-size: 0.8125rem;
-  }
-}
-
-/* --- Footer CTA --- */
-
-.da-footer-cta {
-  background: var(--surface-2);
-  border: 1px solid var(--border-default);
-  border-radius: 4px;
-  padding: 3rem;
-  text-align: center;
-}
-
-.da-footer-cta__install {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.75rem;
-  background: #0D1117;
-  border: 1px solid rgba(48, 54, 61, 0.6);
-  border-radius: 4px;
-  padding: 0.75rem 1.25rem;
-  margin-bottom: 2rem;
-  cursor: pointer;
-  transition: border-color 0.3s ease;
-}
-
-.da-footer-cta__install:hover {
-  border-color: var(--da-blue);
-}
-
-.da-footer-cta__install code {
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  color: var(--da-blue);
-}
-
-.da-footer-cta__links {
-  display: flex;
-  gap: 1.5rem;
-  justify-content: center;
-  flex-wrap: wrap;
-}
-
-.da-footer-cta__link {
-  font-family: var(--font-mono);
-  font-size: 0.625rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--da-muted);
-  text-decoration: none;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  transition: color 0.3s ease;
-}
-
-.da-footer-cta__link:hover {
-  color: var(--da-blue);
-}
-
-@media (max-width: 640px) {
-  .da-footer-cta {
-    padding: 2rem 1.25rem;
-  }
-
-  .da-footer-cta__install {
-    padding: 0.625rem 1rem;
-    width: 100%;
-    justify-content: center;
-  }
-
-  .da-footer-cta__install code {
-    font-size: 0.6875rem;
-    word-break: break-all;
-    white-space: normal;
-    text-align: left;
-  }
-
-  .da-footer-cta__links {
-    gap: 1rem;
-  }
-}
-
-/* --- Hex Divider --- */
-
-.da-hex-divider {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1rem;
-  max-width: 1200px;
-  margin-inline: auto;
-  padding-inline: 1.5rem;
-}
-
-.da-hex-divider__line {
-  flex: 1;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--basalt) 30%, var(--basalt) 70%, transparent);
-}
-
-.da-hex-divider__icon {
-  width: 12px;
-  height: 14px;
-  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
-  background: var(--da-blue);
-  opacity: 0.2;
-  flex-shrink: 0;
-}
-
-/* --- Gradient Divider --- */
-
-.da-gradient-divider {
-  max-width: 1200px;
-  margin-inline: auto;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--basalt) 30%, var(--basalt) 70%, transparent);
-}
-
-/* --- Direction Indicators --- */
-
-.da-direction {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  font-family: var(--font-mono);
-  font-size: 0.5625rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-
-.da-direction--in {
-  color: var(--da-green);
-}
-
-.da-direction--out {
-  color: var(--da-blue);
-}
-
-.da-direction__arrow {
-  font-size: 0.75rem;
 }
 
 /* --- Demo Video --- */
@@ -1672,381 +1251,6 @@
   object-fit: contain;
 }
 
-/* --- Source Cards (Chrome / Devices / Your App) --- */
-
-.da-source-cards {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1rem;
-  margin-top: 2.5rem;
-}
-
-@media (max-width: 768px) {
-  .da-source-cards {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    -webkit-overflow-scrolling: touch;
-    gap: 0.75rem;
-    padding-bottom: 0.75rem;
-    grid-template-columns: none;
-  }
-
-  .da-source-cards > .da-hex-card {
-    min-width: 80vw;
-    scroll-snap-align: center;
-    flex-shrink: 0;
-  }
-}
-
-/* --- Source Tabs (Chrome / Devices / SDK tabbed section) --- */
-
-.da-source-tabs {
-  display: flex;
-  gap: 0;
-  border-bottom: 2px solid rgba(48, 54, 61, 0.4);
-  margin-bottom: 2rem;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-}
-
-.da-source-tabs::-webkit-scrollbar {
-  display: none;
-}
-
-.da-source-tabs__tab {
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--da-muted);
-  background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -2px;
-  padding: 0.75rem 1.5rem;
-  min-height: 44px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.da-source-tabs__tab:hover {
-  color: var(--da-text);
-}
-
-.da-source-tabs__tab--active {
-  color: var(--da-blue);
-  border-bottom-color: var(--da-blue);
-}
-
-/* --- Observe / Respond --- */
-
-.da-observe-respond {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 3rem;
-  margin-top: 2.5rem;
-}
-
-.da-observe-respond__col {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-}
-
-.da-observe-respond__heading {
-  font-family: var(--font-mono);
-  font-size: 0.625rem;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  margin-bottom: 0.5rem;
-}
-
-.da-observe-respond__heading--observe {
-  color: var(--da-green);
-}
-
-.da-observe-respond__heading--respond {
-  color: var(--da-blue);
-}
-
-.da-observe-respond__list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.da-observe-respond__list li {
-  font-family: var(--font-body);
-  font-weight: 300;
-  font-size: 0.875rem;
-  color: var(--da-text);
-  padding-left: 1.25rem;
-  position: relative;
-  line-height: 1.6;
-}
-
-.da-observe-respond__list li::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0.5em;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-}
-
-.da-observe-respond__heading--observe + .da-observe-respond__list li::before {
-  background: var(--da-green);
-}
-
-.da-observe-respond__heading--respond + .da-observe-respond__list li::before {
-  background: var(--da-blue);
-}
-
-/* Mobile: swipeable panels */
-@media (max-width: 768px) {
-  .da-observe-respond {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    -webkit-overflow-scrolling: touch;
-    gap: 0;
-    grid-template-columns: none;
-  }
-
-  .da-observe-respond__col {
-    min-width: 100%;
-    scroll-snap-align: start;
-    flex-shrink: 0;
-    padding: 0 1rem;
-    box-sizing: border-box;
-  }
-}
-
-/* --- Observe / Respond Panels (Option A redesign) --- */
-
-.da-or-panels {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1.5rem;
-  margin-top: 3rem;
-  max-width: 900px;
-  margin-inline: auto;
-  text-align: left;
-}
-
-.da-or-panel {
-  background: var(--surface-2);
-  border: 1px solid var(--border-default);
-  border-top-width: 2px;
-  border-radius: 4px;
-  padding: 2rem;
-}
-
-.da-or-panel--observe {
-  border-top-color: var(--da-green);
-}
-
-.da-or-panel--respond {
-  border-top-color: var(--da-blue);
-}
-
-.da-or-panel__label {
-  font-family: var(--font-mono);
-  font-size: 0.625rem;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  margin-bottom: 1.5rem;
-  padding-bottom: 0.75rem;
-  border-bottom: 1px solid var(--border-default);
-}
-
-.da-or-panel--observe .da-or-panel__label {
-  color: var(--da-green);
-}
-
-.da-or-panel--respond .da-or-panel__label {
-  color: var(--da-blue);
-}
-
-.da-or-panel__list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.875rem;
-}
-
-.da-or-panel__list li {
-  font-family: var(--font-body);
-  font-weight: 300;
-  font-size: 0.875rem;
-  color: var(--da-text);
-  padding-left: 1.25rem;
-  position: relative;
-  line-height: 1.5;
-}
-
-.da-or-panel__list li::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0.45em;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-}
-
-.da-or-panel--observe .da-or-panel__list li::before {
-  background: var(--da-green);
-}
-
-.da-or-panel--respond .da-or-panel__list li::before {
-  background: var(--da-blue);
-}
-
-@media (max-width: 768px) {
-  .da-or-panels {
-    grid-template-columns: 1fr;
-  }
-
-  .da-or-panel {
-    padding: 1.5rem;
-  }
-
-  .da-or-panel__list {
-    gap: 1rem;
-  }
-
-  .da-or-panel__list li {
-    padding-top: 0.25rem;
-    padding-bottom: 0.25rem;
-  }
-}
-
-/* --- Install Section --- */
-
-.da-install-steps {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1.5rem;
-  margin-top: 2.5rem;
-}
-
-.da-install-step {
-  background: var(--surface-2);
-  border: 1px solid var(--border-default);
-  border-radius: 4px;
-  padding: 2rem;
-}
-
-.da-install-step__number {
-  font-family: var(--font-mono);
-  font-size: 0.625rem;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--da-blue);
-  margin-bottom: 1rem;
-}
-
-.da-install-step__title {
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: 1.0625rem;
-  color: var(--bone);
-  margin-bottom: 0.75rem;
-}
-
-.da-install-step__body {
-  font-family: var(--font-body);
-  font-weight: 300;
-  font-size: 0.8125rem;
-  color: var(--da-muted);
-  line-height: 1.7;
-}
-
-.da-download-btns {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
-}
-
-.da-download-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--da-text);
-  background: rgba(47, 129, 247, 0.06);
-  border: 1px solid rgba(48, 54, 61, 0.6);
-  border-radius: 4px;
-  padding: 0.5rem 0.75rem;
-  min-height: 44px;
-  text-decoration: none;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.da-download-btn:hover {
-  border-color: var(--da-blue);
-  background: rgba(47, 129, 247, 0.1);
-}
-
-.da-platform-note {
-  background: rgba(47, 129, 247, 0.04);
-  border: 1px solid rgba(48, 54, 61, 0.4);
-  border-left: 3px solid var(--da-blue);
-  border-radius: 4px;
-  padding: 1rem 1.25rem;
-  margin-top: 0.75rem;
-}
-
-.da-platform-note__label {
-  font-family: var(--font-mono);
-  font-size: 0.5625rem;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--da-blue);
-  margin-bottom: 0.375rem;
-}
-
-.da-platform-note__text {
-  font-family: var(--font-body);
-  font-weight: 300;
-  font-size: 0.8125rem;
-  color: var(--da-muted);
-  line-height: 1.6;
-}
-
-@media (max-width: 768px) {
-  .da-install-steps {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    -webkit-overflow-scrolling: touch;
-    gap: 0.75rem;
-    padding-bottom: 0.75rem;
-    grid-template-columns: none;
-  }
-
-  .da-install-step {
-    min-width: 85vw;
-    scroll-snap-align: center;
-    flex-shrink: 0;
-  }
-}
 
 /* --- Footer --- */
 
@@ -2246,124 +1450,6 @@
   opacity: 0.3;
 }
 
-/* ═══════════════════════════════════════════
-   Event Stream Visualization (GSAP)
-   ═══════════════════════════════════════════ */
-
-.efv-svg {
-  width: 100%;
-  max-width: 960px;
-  margin: 3.5rem auto 0;
-  display: block;
-  overflow: visible;
-}
-
-/* Guide rails */
-.efv-guide {
-  fill: none;
-  stroke: rgba(63, 185, 80, 0.07);
-  stroke-width: 1.5;
-}
-.efv-guide--blue  { stroke: rgba(47, 129, 247, 0.07); }
-.efv-guide--amber { stroke: rgba(245, 158, 11, 0.05); }
-.efv-guide--dashed { stroke-dasharray: 4 7; }
-
-/* Daemon hexagon */
-.efv-daemon-hex {
-  fill: #0d1117;
-  stroke: var(--da-blue);
-  stroke-width: 1.5;
-  stroke-dasharray: 4 6;
-}
-
-/* Daemon pulse rings */
-.efv-ring {
-  stroke-width: 1.5;
-  pointer-events: none;
-}
-
-/* DB cylinder */
-.efv-db-body {
-  fill: #131c2b;
-  stroke: rgba(47, 129, 247, 0.25);
-  stroke-width: 1;
-}
-.efv-db-cap {
-  fill: #1a2844;
-  stroke: rgba(47, 129, 247, 0.3);
-  stroke-width: 1;
-}
-.efv-db-glow {
-  pointer-events: none;
-}
-
-/* Source nodes */
-.efv-src-glow {
-  fill: radial-gradient(circle, rgba(126,231,135,0.35) 0%, transparent 70%);
-  fill: rgba(63, 185, 80, 0.12);
-}
-.efv-src-core {
-  fill: var(--da-green);
-}
-.efv-src-flash {
-  pointer-events: none;
-}
-/* Pro source nodes: dimmed at rest — these sources require a Pro license.
-   The GSAP animation still runs through them at full opacity via particle
-   keyframes; this dim only affects the persistent glow + core dot state. */
-.efv-src-group--pro .efv-src-glow { opacity: 0.35; }
-.efv-src-group--pro .efv-src-core { opacity: 0.45; }
-.efv-src-group--pro .efv-label--src { opacity: 0.5; }
-
-/* PRO pill badge — rendered inside each pro source group as rect + text */
-.efv-pro-badge {
-  font-family: var(--font-mono);
-  font-size: 7px;
-  font-weight: 700;
-  fill: #0d1117;
-  letter-spacing: 0.06em;
-}
-
-/* Agent nodes */
-.efv-agent-glow {
-  fill: rgba(47, 129, 247, 0.1);
-}
-.efv-agent-core {
-  fill: var(--da-blue);
-}
-.efv-agent-ring {
-  pointer-events: none;
-}
-
-/* Labels */
-.efv-label {
-  font-family: var(--font-mono);
-  font-size: 8px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-.efv-label--daemon { fill: var(--da-blue); font-size: 7px; }
-.efv-label--db     { fill: rgba(47, 129, 247, 0.5); font-size: 7px; }
-.efv-label--src    { fill: var(--da-green); }
-.efv-label--agent  { fill: var(--da-blue); }
-
-.efv-section-label {
-  font-family: var(--font-mono);
-  font-size: 7px;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-}
-.efv-section-label--src   { fill: rgba(63, 185, 80, 0.45); }
-.efv-section-label--agent { fill: rgba(47, 129, 247, 0.45); }
-
-/* Legend */
-.efv-legend-text {
-  font-family: var(--font-mono);
-  font-size: 8px;
-  fill: rgba(255, 255, 255, 0.35);
-}
-.efv-legend-text--blue  { fill: rgba(47, 129, 247, 0.5); }
-.efv-legend-text--amber { fill: rgba(245, 158, 11, 0.5); }
 
 /* ═══════════════════════════════════════════════════════
    Auth Pages (Login)
@@ -2653,6 +1739,101 @@
 }
 
 /* ═══════════════════════════════════════════════════════
+   /start — Free landing page (public, no auth)
+   ═══════════════════════════════════════════════════════ */
+
+.da-start {
+  min-height: 100vh;
+  background: var(--da-bg);
+  color: var(--da-text);
+  display: flex;
+  flex-direction: column;
+}
+
+.da-start-body {
+  max-width: 640px;
+  margin-inline: auto;
+  padding: 5rem 1.5rem 3rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Upgrade banner — shown when signed_in=1 AND session present */
+.da-upgrade-banner {
+  background: rgba(88, 166, 255, 0.05);
+  border: 1px solid rgba(88, 166, 255, 0.2);
+  border-radius: 4px;
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 2.5rem;
+}
+
+.da-upgrade-banner__heading {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--da-blue);
+  margin-bottom: 0.375rem;
+}
+
+.da-upgrade-banner__body {
+  font-family: var(--font-body);
+  font-weight: 300;
+  font-size: 0.875rem;
+  color: var(--da-muted);
+  line-height: 1.6;
+  margin-bottom: 1rem;
+}
+
+.da-upgrade-banner__cta {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 0.625rem 1.125rem;
+  min-height: 44px;
+  background: var(--da-blue);
+  color: var(--da-bg);
+  border: none;
+  border-radius: 4px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+  box-sizing: border-box;
+}
+
+.da-upgrade-banner__cta:hover {
+  opacity: 0.85;
+}
+
+/* Subtle label variant for the signed-in upgrade context */
+.da-start-upgrade {
+  font-family: var(--font-mono);
+  font-size: 0.5625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--da-muted);
+  margin-top: 0.75rem;
+}
+
+@media (max-width: 640px) {
+  .da-start-body {
+    padding: 3.5rem 1rem 2rem;
+  }
+
+  .da-upgrade-banner {
+    padding: 1rem;
+  }
+
+  .da-upgrade-banner__cta {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════
    Dashboard
    ═══════════════════════════════════════════════════════ */
 
@@ -2789,7 +1970,7 @@
 
 /* Stat value variants */
 .da-stat__value--warn {
-  color: #D29922;
+  color: var(--da-warn);
 }
 
 /* License list */
@@ -2851,38 +2032,74 @@
   margin-bottom: 1.5rem;
 }
 
-/* Status badges */
+/* ─── Status Badges ─────────────────────────────────────── */
+
+/* Base pill — monospace, uppercase, sharp (≤3px radius per design language).
+   Old –active/–warn/–expired modifier classes are preserved as fallbacks;
+   the new .da-status-* classes are the canonical v2 treatment. */
 .da-lic-badge {
   font-family: var(--font-mono);
-  font-size: 0.5625rem;
+  font-size: 0.6875rem;
   text-transform: uppercase;
   letter-spacing: 0.12em;
-  padding: 4px 10px;
-  border-radius: 4px;
+  padding: 3px 9px;
+  border-radius: 2px;
   display: inline-block;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
+/* Legacy badge modifiers (kept for backwards compat; overridden by .da-status-*) */
 .da-lic-badge--active {
-  color: var(--da-green);
+  color: var(--da-green-deep);
   border: 1px solid rgba(63, 185, 80, 0.3);
 }
 
 .da-lic-badge--warn {
-  color: #D29922;
+  color: var(--da-warn);
   border: 1px solid rgba(210, 153, 34, 0.3);
 }
 
-.da-lic-badge--trial {
-  color: #fff;
-  background: rgba(99, 179, 237, 0.15);
-  border: 1px solid rgba(99, 179, 237, 0.5);
+.da-lic-badge--expired {
+  color: var(--da-red);
+  border: 1px solid rgba(248, 81, 73, 0.3);
 }
 
-.da-lic-badge--expired {
-  color: var(--da-red, #f85149);
-  border: 1px solid rgba(248, 81, 73, 0.3);
+/* v2 canonical status badges — color is information, not decoration.
+   1px border + 8% bg opacity creates a monitoring-dashboard feel (Grafana-style).
+   These override legacy colors when both classes are applied. */
+.da-status-active {
+  color: var(--da-green-deep);
+  border: 1px solid rgba(63, 185, 80, 0.4);
+  background: rgba(63, 185, 80, 0.08);
+}
+
+.da-status-expiring {
+  color: var(--da-warn);
+  border: 1px solid rgba(210, 153, 34, 0.4);
+  background: rgba(210, 153, 34, 0.08);
+}
+
+.da-status-past-due {
+  color: var(--da-red);
+  border: 1px solid rgba(248, 81, 73, 0.4);
+  background: rgba(248, 81, 73, 0.08);
+}
+
+.da-status-expired {
+  color: var(--da-muted);
+  border: 1px solid rgba(139, 148, 158, 0.3);
+  background: rgba(139, 148, 158, 0.05);
+}
+
+/* Status body — plain-language subscription state below the badge.
+   Intentionally muted: the badge carries urgency, the body explains it. */
+.da-lic-card__status-body {
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  color: var(--da-muted);
+  line-height: 1.55;
+  margin-bottom: 1.25rem;
 }
 
 /* Install snippet inside license card */
@@ -2970,12 +2187,12 @@
 
 .da-daemon-status--running {
   border-color: rgba(63, 185, 80, 0.3);
-  color: #3fb950;
+  color: var(--da-green-deep);
   background: rgba(63, 185, 80, 0.06);
 }
 
 .da-daemon-status--running .da-daemon-status__dot {
-  background: #3fb950;
+  background: var(--da-green-deep);
   box-shadow: 0 0 6px rgba(63, 185, 80, 0.5);
 }
 
@@ -2991,12 +2208,12 @@
 
 .da-daemon-status--stale {
   border-color: rgba(210, 153, 34, 0.3);
-  color: #d29922;
+  color: var(--da-warn);
   background: rgba(210, 153, 34, 0.06);
 }
 
 .da-daemon-status--stale .da-daemon-status__dot {
-  background: #d29922;
+  background: var(--da-warn);
 }
 
 .da-daemon-status--installed {
@@ -3097,217 +2314,6 @@
   color: var(--da-text);
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
-}
-
-/* ─── Referral Section ───────────────────────────────── */
-
-.da-referral-section {
-  margin-top: 1rem;
-}
-
-.da-referral-section__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1.5rem;
-  margin-bottom: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.da-referral-stats {
-  margin-bottom: 0 !important;
-  gap: 0.5rem;
-  display: flex;
-  align-items: center;
-}
-
-.da-referral-stats .da-dashboard-stat {
-  padding: 0.75rem 1rem;
-  min-width: 100px;
-}
-
-.da-referral-stats .da-stat__value {
-  font-size: 1.25rem;
-  margin-bottom: 0.125rem;
-}
-
-/* Permanent link block */
-
-.da-referral-link-block {
-  background: rgba(139, 148, 158, 0.05);
-  border: 1px solid rgba(139, 148, 158, 0.14);
-  border-radius: 4px;
-  padding: 1rem 1.125rem;
-  margin-bottom: 1rem;
-}
-
-.da-referral-link-block__label {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-}
-
-.da-referral-link-block__label .da-section__label {
-  margin-bottom: 0;
-}
-
-.da-referral-link-block__badge {
-  font-size: 0.625rem;
-  font-family: var(--font-mono);
-  color: var(--da-green);
-  background: rgba(63, 185, 80, 0.1);
-  border: 1px solid rgba(63, 185, 80, 0.2);
-  border-radius: 4px;
-  padding: 0.125rem 0.375rem;
-  letter-spacing: 0.02em;
-  display: inline-flex;
-  align-items: center;
-  text-transform: uppercase;
-  position: relative;
-  top: -1px; /* Optical adjustment */
-}
-
-.da-referral-link-block__url {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
-}
-
-.da-referral-link-block__code {
-  flex: 1;
-  font-family: var(--font-mono);
-  font-size: 0.875rem;
-  color: var(--da-text);
-  background: transparent;
-  border: none;
-  padding: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.da-referral-link-block__copy {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.35rem 0.75rem;
-  font-size: 0.8125rem;
-  font-family: var(--font-sans);
-  font-weight: 500;
-  color: var(--da-text);
-  background: rgba(139, 148, 158, 0.1);
-  border: 1px solid rgba(139, 148, 158, 0.18);
-  border-radius: 4px;
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: background 0.15s;
-}
-
-.da-referral-link-block__copy:hover {
-  background: rgba(139, 148, 158, 0.18);
-}
-
-/* Share row */
-
-.da-referral-share {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.da-referral-share .da-section__label {
-  margin-bottom: 0;
-}
-
-.da-referral-share__buttons {
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.da-referral-share__btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  padding: 0.3rem 0.65rem;
-  font-size: 0.8rem;
-  font-family: var(--font-sans);
-  color: var(--da-muted);
-  background: transparent;
-  border: 1px solid rgba(139, 148, 158, 0.18);
-  border-radius: 4px;
-  text-decoration: none;
-  cursor: pointer;
-  transition: color 0.15s, border-color 0.15s, background 0.15s;
-  min-height: 28px;
-  box-sizing: border-box;
-}
-
-.da-referral-share__btn:hover {
-  color: var(--da-text);
-  border-color: rgba(139, 148, 158, 0.35);
-  background: rgba(139, 148, 158, 0.06);
-}
-
-/* How it works */
-
-.da-referral-how {
-  border-top: 1px solid rgba(139, 148, 158, 0.1);
-  padding-top: 0.75rem;
-  margin-top: 0.25rem;
-}
-
-.da-referral-how summary {
-  user-select: none;
-  list-style: none;
-}
-
-.da-referral-how summary::-webkit-details-marker {
-  display: none;
-}
-
-.da-referral-how summary::before {
-  content: '+ ';
-  opacity: 0.5;
-}
-
-.da-referral-how[open] > summary::before {
-  content: '- ';
-}
-
-.da-referral-how summary:hover {
-  color: var(--da-text);
-  cursor: pointer;
-}
-
-/* ─── Content Pages (terms, etc.) ────────────────────── */
-
-.da-content-page {
-  max-width: 720px;
-  margin: 4rem auto;
-  padding: 0 1.5rem;
-}
-
-.da-content-page__inner {
-  background: var(--da-surface);
-  border: 1px solid rgba(139, 148, 158, 0.12);
-  border-radius: 4px;
-  padding: 2.5rem;
-}
-
-.da-content-page ul {
-  padding-left: 1.5rem;
-  margin: 0;
-}
-
-.da-content-page li {
-  margin-bottom: 0.4rem;
 }
 
 /* ─── Collapsible Install ────────────────────────────── */
@@ -3425,6 +2431,44 @@
   }
 }
 
+/* ─── Public / Free Dashboard Views ────────────────────── */
+
+/* Unauthenticated and Free views show a single centered card.
+   Full-viewport centering: terminal-style presence, not a page layout.
+   --public: unauthenticated (outer div owns the modifier directly).
+   --free:   authenticated Free tier (ROUTER applies when licenses.length === 0). */
+.da-dashboard--public .da-dashboard-body,
+.da-dashboard--free .da-dashboard-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100vh - 60px);
+  padding-block: 2rem;
+}
+
+/* Suppress hover effect on the centering card — static presence only */
+.da-dashboard--public .da-hex-card:hover,
+.da-dashboard--free .da-hex-card:hover {
+  border-color: rgba(48, 54, 61, 0.8);
+  background: rgba(22, 27, 34, 0.5);
+}
+
+/* ─── Dashboard Stat Cards ──────────────────────────────── */
+
+/* Stat cards in the pro dashboard summary bar.
+   Compact metric treatment: number dominates, label recedes. */
+.da-dashboard-stat {
+  padding: 1rem 1.25rem;
+  text-align: center;
+}
+
+/* Suppress the hex-card hover accent — stats are informational, not interactive */
+.da-dashboard-stat:hover {
+  border-color: rgba(48, 54, 61, 0.8);
+  background: rgba(22, 27, 34, 0.5);
+}
+
 /* ─── Auth Pages Responsive ────────────────────────────── */
 
 @media (max-width: 540px) {
@@ -3461,16 +2505,14 @@
 /* ─── Verification Banner ─────────────────────────────── */
 
 .da-verify-banner {
-  background: rgba(99, 179, 237, 0.1);
-  border: 1px solid rgba(99, 179, 237, 0.2);
-  border-radius: 4px;
+  border-left: 3px solid var(--da-blue-deep);
+  background: rgba(47, 129, 247, 0.04);
   padding: 0.75rem 1.25rem;
   margin: 0 auto 1.5rem;
   max-width: 1100px;
   font-family: var(--font-mono);
   font-size: 0.75rem;
   color: var(--da-blue);
-  text-align: center;
 }
 
 .da-verify-banner__resend {
@@ -3503,38 +2545,134 @@
 }
 
 .da-verify-toast {
-  background: rgba(63, 185, 80, 0.1);
-  border: 1px solid rgba(63, 185, 80, 0.3);
-  border-radius: 4px;
+  border-left: 3px solid var(--da-green-deep);
+  background: rgba(63, 185, 80, 0.04);
   padding: 0.75rem 1.25rem;
   margin: 0 auto 1.5rem;
   max-width: 1100px;
   font-family: var(--font-mono);
   font-size: 0.75rem;
-  color: var(--da-green);
-  text-align: center;
+  color: var(--da-green-deep);
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 0.75rem;
 }
 
 .da-verify-toast__close {
   background: none;
   border: none;
-  color: var(--da-green);
+  color: var(--da-green-deep);
   cursor: pointer;
   font-size: 0.875rem;
-  opacity: 0.6;
+  opacity: 0.5;
   min-width: 44px;
   min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  margin-left: auto;
 }
 
 .da-verify-toast__close:hover {
   opacity: 1;
+}
+
+/* ─── Pro Activation Banner ─────────────────────────────── */
+
+/* The first thing a new Pro customer sees after checkout.
+   Left border accent signals success. Barely-there background
+   distinguishes from the page without competing with content.
+   MOTION's AnimatedActivationBanner applies .da-pro-activation-banner
+   as its root className — the entrance animation (fade + slide)
+   is owned by that component; static styles are ours. */
+.da-pro-activation-banner {
+  border-left: 3px solid var(--da-green-deep);
+  background: rgba(63, 185, 80, 0.04);
+  margin-bottom: 1.5rem;
+}
+
+/* Pending variant: activation resolving, swap green for blue */
+.da-pro-activation-banner--pending {
+  border-left-color: var(--da-blue-deep);
+  background: rgba(47, 129, 247, 0.04);
+}
+
+/* Inner layout: copy on the left, dismiss × on the right */
+.da-pro-activation-banner__inner {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 1.25rem 1.5rem;
+}
+
+.da-pro-activation-banner__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.da-pro-activation-banner__body {
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  color: var(--da-text);
+  line-height: 1.6;
+  margin-bottom: 1rem;
+}
+
+/* 'config file' inline link — matches banner accent color */
+.da-pro-activation-banner__link {
+  color: var(--da-green-deep);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+  transition: opacity 0.2s ease;
+}
+
+.da-pro-activation-banner__link:hover {
+  opacity: 0.75;
+}
+
+/* License key display block — code block treatment.
+   Reuses .da-lic-install__row internals for the key + copy button. */
+.da-pro-activation-banner__key-row {
+  background: var(--da-bg);
+  border: 1px solid rgba(48, 54, 61, 0.6);
+  border-radius: 3px;
+  padding: 0.875rem 1rem;
+}
+
+/* Dismiss × button — unobtrusive until hovered */
+.da-pro-activation-banner__dismiss {
+  background: none;
+  border: none;
+  color: var(--da-muted);
+  cursor: pointer;
+  font-size: 1.125rem;
+  line-height: 1;
+  padding: 0.25rem;
+  min-width: 32px;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  opacity: 0.5;
+  transition: opacity 0.2s ease;
+}
+
+.da-pro-activation-banner__dismiss:hover {
+  opacity: 1;
+}
+
+@media (max-width: 540px) {
+  .da-pro-activation-banner__inner {
+    padding: 1rem;
+    flex-wrap: wrap;
+  }
+
+  .da-pro-activation-banner__body {
+    font-size: 0.875rem;
+  }
 }
 
 /* ─── Touch Targets ────────────────────────────────────── */
@@ -3719,6 +2857,481 @@
 
   .da-faq {
     text-align: left;
+  }
+}
+
+/* ═══════════════════════════════════════════
+   Proof Terminal (Wave 5 — ProofSection)
+   ═══════════════════════════════════════════ */
+
+/* Dark inset panel. Distinct from .da-terminal — this one is a
+   multi-agent conversation, not a generic code snippet.
+   MOTION targets .da-proof-line for the stagger entrance (M4). */
+.da-proof-terminal {
+  background: rgba(8, 11, 16, 0.9);
+  border: 1px solid rgba(48, 54, 61, 0.6);
+  border-radius: 3px;
+  overflow: hidden;
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+/* Minimal chrome: title only, no fake traffic-light buttons */
+.da-proof-terminal__chrome {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 1rem;
+  border-bottom: 1px solid rgba(48, 54, 61, 0.5);
+  background: rgba(13, 17, 23, 0.6);
+}
+
+.da-proof-terminal__title {
+  font-family: var(--font-mono);
+  font-size: 0.5625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--da-muted);
+}
+
+.da-proof-terminal__body {
+  padding: 1.25rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+/* One observation line. All lines share this base.
+   Four columns: timestamp · origin · verb · text content.
+   Monospace throughout — this is a data stream, not prose. */
+/* ─── Proof Terminal Line System (Wave 6) ───────────────────
+   3-column grid: origin | arrow | message. No timestamp, no verb.
+   originType class drives origin color; data-origin attribute
+   refines agent identity (claude vs cursor) without expanding
+   the struct. */
+
+.da-proof-line {
+  display: grid;
+  grid-template-columns: 8rem 1.25rem 1fr;
+  gap: 0;
+  padding: 0.2rem 0;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.6;
+  align-items: baseline;
+}
+
+/* Origin label — color determined by originType + data-origin */
+.da-proof-line__origin {
+  font-size: 0.6875rem;
+  padding-right: 0.5rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--da-muted); /* default; overridden by modifiers below */
+}
+
+/* Arrow separator — purely structural, dims into the background */
+.da-proof-line__arrow {
+  font-size: 0.6875rem;
+  color: rgba(139, 148, 158, 0.35);
+  text-align: center;
+}
+
+/* Message content */
+.da-proof-line__message {
+  color: var(--da-text);
+  word-break: break-word;
+}
+
+/* ── Origin color system ── */
+
+/* App telemetry — muted; raw data flowing in the background */
+.da-proof-line--app .da-proof-line__origin {
+  color: var(--da-muted);
+}
+
+/* App error events — warn color; draws the eye to the failure */
+.da-proof-line--app-error .da-proof-line__origin {
+  color: var(--da-warn);
+}
+
+/* Agent lines — fallback muted; per-agent color via data-origin */
+.da-proof-line--agent .da-proof-line__origin {
+  color: var(--da-muted);
+}
+
+.da-proof-line--agent[data-origin="agent:claude"] .da-proof-line__origin {
+  color: var(--da-blue);
+}
+
+.da-proof-line--agent[data-origin="agent:cursor"] .da-proof-line__origin {
+  color: var(--da-purple);
+}
+
+@media (max-width: 640px) {
+  .da-proof-line {
+    grid-template-columns: 6.5rem 1rem 1fr;
+    font-size: 0.6875rem;
+  }
+
+  .da-proof-terminal__body {
+    padding: 1rem 0.75rem;
+  }
+}
+
+/* Emphasis line below proof terminal — 'No copy-pasting errors...' */
+.da-proof__emphasis {
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  color: var(--da-muted);
+  line-height: 1.6;
+  text-align: center;
+  max-width: 560px;
+  margin: 1.5rem auto 0;
+}
+
+/* Demo video wrapper — breathing room between terminal and video */
+.da-proof__demo {
+  margin-top: 1rem;
+}
+
+/* Pro section upgrade CTA — centered block button */
+.da-pro__cta {
+  display: block;
+  width: fit-content;
+  margin: 2rem auto 0;
+}
+
+/* Free card price amount — no dollar/value/period breakdown, just '$0' */
+.da-price-card__amount--free {
+  font-family: var(--font-display);
+  font-size: 4rem;
+  font-weight: 300;
+  color: var(--da-text);
+  line-height: 1;
+  text-align: center;
+  margin-bottom: 0.5rem;
+}
+
+/* ═══════════════════════════════════════════
+   Connections Section (Wave 5)
+   ═══════════════════════════════════════════ */
+
+/* Three source rows with left-border accents + optional stats strip.
+   Left-border color = source identity (browser/devices/your code).
+   No icons — the color and label carry the identity. */
+.da-connections {
+  max-width: 860px;
+  margin-inline: auto;
+}
+
+.da-connections__rows {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(48, 54, 61, 0.6);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.da-connections__row {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid rgba(48, 54, 61, 0.4);
+  transition: background 0.15s ease;
+}
+
+.da-connections__row:last-child {
+  border-bottom: none;
+}
+
+.da-connections__row:hover {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+/* Left-border accent strip — source identity, not decoration */
+.da-connections__row-accent {
+  width: 3px;
+  flex-shrink: 0;
+  align-self: stretch;
+}
+
+.da-connections__row--browser .da-connections__row-accent {
+  background: var(--da-blue-deep);
+}
+
+.da-connections__row--devices .da-connections__row-accent {
+  background: var(--da-green-deep);
+}
+
+.da-connections__row--app .da-connections__row-accent {
+  background: var(--da-warn);
+}
+
+/* C9 — Pro section accent (Wave 6). Active control row uses purple to signal
+   the agent-action capability tier (eval_js, screenshots, CSS injection). */
+.da-connections__row--active-control .da-connections__row-accent {
+  background: var(--da-purple);
+}
+
+.da-connections__row-body {
+  padding: 1.25rem 1.5rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.da-connections__row-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--da-text);
+  margin-bottom: 0.25rem;
+}
+
+.da-connections__row-desc {
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  color: var(--da-muted);
+  line-height: 1.55;
+}
+
+/* Stats strip: dropped Wave 5 (no confirmed benchmarks — HERALD ruling).
+   .da-connections__rows carries the section without it. */
+
+@media (max-width: 640px) {
+  .da-connections__row-body {
+    padding: 1rem;
+  }
+}
+
+/* ═══════════════════════════════════════════
+   Close Section — Single Pricing Card + Inline FAQ (Wave 5)
+   ═══════════════════════════════════════════ */
+
+/* Free anchor paragraph above the Pro pricing card.
+   Gentle reminder for visitors who landed directly on #pricing.
+   Not a section header — reads as a contextual note, not a headline. */
+.da-close__free-anchor {
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  color: var(--da-muted);
+  line-height: 1.6;
+  text-align: center;
+  max-width: 480px;
+  margin: 0 auto 2rem;
+}
+
+/* Single centered Pro card — v2 CloseSection (legacy single-card layout).
+   No two-column grid. No shadow (v2 design language: borders only).
+   .da-pricing--single overrides the base two-column layout. */
+.da-pricing--single {
+  grid-template-columns: 1fr;
+  max-width: 480px;
+}
+
+/* C5 — Dual pricing layout (Wave 6 free-first). Free left, Pro right on desktop.
+   Stacks to single column on mobile with Free on top (reading priority). */
+.da-pricing--dual {
+  grid-template-columns: 1fr 1fr;
+  max-width: 880px;
+}
+
+@media (max-width: 640px) {
+  .da-pricing--dual {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* v2 card base: remove box-shadow entirely (borders only invariant). */
+.da-price-card {
+  box-shadow: none;
+}
+
+/* Free card: muted border, no accent — the baseline, not the upgrade. */
+.da-price-card--free {
+  border-color: var(--da-border);
+  box-shadow: none;
+}
+
+/* Free card CTA: green fill — signals 'go, download, no commitment'. */
+.da-price-card__cta--free {
+  background: var(--da-green-deep);
+  color: var(--da-bg);
+  border: none;
+}
+
+.da-price-card__cta--free:hover {
+  opacity: 0.88;
+}
+
+/* Pro card: boosted blue border + subtle interior tint to signal upgrade path.
+   No box-shadow per borders-only invariant — visual distinction via border
+   contrast and background differential only. */
+.da-price-card--pro {
+  border-color: rgba(88, 166, 255, 0.35);
+  background: rgba(47, 129, 247, 0.04);
+  box-shadow: none;
+}
+
+/* Inline flat FAQ — replaces the accordion for CloseSection.
+   3-4 items: always visible, no expand/collapse friction.
+   Each item separated by a 1px border line. */
+.da-faq-inline {
+  max-width: 720px;
+  margin: 3rem auto 0;
+}
+
+.da-faq-inline__item {
+  padding: 1.25rem 0;
+  border-bottom: 1px solid rgba(48, 54, 61, 0.5);
+}
+
+.da-faq-inline__item:last-child {
+  border-bottom: none;
+}
+
+.da-faq-inline__q {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: var(--da-text);
+  margin-bottom: 0.5rem;
+}
+
+.da-faq-inline__a {
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  color: var(--da-muted);
+  line-height: 1.65;
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .da-faq-inline__q {
+    font-size: 0.8125rem;
+  }
+
+  .da-faq-inline__a {
+    font-size: 0.8125rem;
+  }
+}
+
+/* ─── Quick Start section ────────────────────────────────────
+   C8 (Wave 6). Two-step installation flow on the landing page.
+   Dark inset panels display commands; step numbers (01/02) in
+   da-blue mono establish sequence. Copy button visually mirrors
+   da-lic-install__copy but is namespaced independently so either
+   can change without coupling the landing page to the dashboard. */
+
+.da-quickstart {
+  max-width: 640px;
+  margin-inline: auto;
+}
+
+.da-quickstart__intro {
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: clamp(1.25rem, 2.5vw, 1.75rem);
+  color: var(--da-text);
+  line-height: 1.25;
+  text-align: center;
+  margin-bottom: 2.5rem;
+}
+
+.da-quickstart__steps {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.da-quickstart__step-num {
+  font-family: var(--font-mono);
+  font-size: 0.5625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--da-blue);
+  margin-bottom: 0.375rem;
+}
+
+.da-quickstart__step-label {
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  color: var(--da-muted);
+  margin-bottom: 0.625rem;
+}
+
+.da-quickstart__panel {
+  background: rgba(8, 11, 16, 0.9);
+  border: 1px solid rgba(48, 54, 61, 0.6);
+  border-radius: 3px;
+  padding: 0.875rem 1rem;
+}
+
+.da-quickstart__cmd-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.da-quickstart__cmd {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--da-blue);
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.da-quickstart__copy {
+  background: none;
+  border: 1px solid rgba(48, 54, 61, 0.6);
+  border-radius: 3px;
+  padding: 0.375rem;
+  min-width: 32px;
+  min-height: 32px;
+  color: var(--da-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.2s ease, color 0.2s ease;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.da-quickstart__copy:hover {
+  border-color: var(--da-blue);
+  color: var(--da-text);
+}
+
+.da-quickstart__caption {
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  color: var(--da-muted);
+  margin-top: 0.5rem;
+  line-height: 1.5;
+}
+
+.da-quickstart__anchor {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--da-muted);
+  text-align: center;
+  margin-top: 2rem;
+}
+
+@media (max-width: 640px) {
+  .da-quickstart {
+    max-width: 100%;
+  }
+
+  .da-quickstart__cmd {
+    font-size: 0.6875rem;
   }
 }
 
