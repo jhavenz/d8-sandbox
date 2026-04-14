@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import server from "./dist/server/server.js";
+import { tryHandleInstall } from "./install-handler.js";
 
 const port = parseInt(process.env.PORT || "3007");
 const host = process.env.HOST || "0.0.0.0";
@@ -7,6 +8,18 @@ const host = process.env.HOST || "0.0.0.0";
 createServer(async (req, res) => {
   const protocol = req.headers["x-forwarded-proto"] || "http";
   const url = new URL(req.url, `${protocol}://${req.headers.host}`);
+
+  // Install script routes — must be intercepted before TanStack Start because
+  // server.handlers in createFileRoute is not compiled by this build pipeline.
+  if (req.method === "GET") {
+    const installResponse = tryHandleInstall(url.pathname);
+    if (installResponse) {
+      res.writeHead(installResponse.status, Object.fromEntries(installResponse.headers.entries()));
+      const text = await installResponse.text();
+      res.end(text);
+      return;
+    }
+  }
 
   const headers = new Headers();
   for (const [key, value] of Object.entries(req.headers)) {
