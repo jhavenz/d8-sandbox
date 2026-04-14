@@ -25,7 +25,11 @@ __pycache__/
 !/sdks/**
 !/marketing/**
 !/backend/**
+!/app/**
 !/LICENSE
+
+# app: lock files (bun.lock is canonical)
+app/package-lock.json
 
 # Re-ignore markdown everywhere (overrides directory negations above)
 **/*.md

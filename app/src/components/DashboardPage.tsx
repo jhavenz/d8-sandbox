@@ -1,0 +1,304 @@
+import { useState, useEffect } from 'react'
+import { Link, useSearch } from '@tanstack/react-router'
+import { Wordmark } from './Wordmark'
+import { CopyButton } from './CopyButton'
+import { Eye, EyeOff, ChevronDown, ChevronUp } from 'lucide-react'
+import {
+  signOut,
+  getLicenseDevicesFn,
+  createStripeCheckoutFn,
+  createStripePortalFn,
+  reVerifyLicense,
+} from '#/lib/server'
+import type { License, Device } from '#/lib/api'
+
+import { Route } from '../routes/dashboard'
+
+const statusColors: Record<string, { bg: string; text: string; dot: string }> = {
+  active: { bg: 'bg-d8-primary/10', text: 'text-d8-primary', dot: 'bg-d8-primary' },
+  expiring: { bg: 'bg-d8-primary/10', text: 'text-d8-primary/70', dot: 'bg-d8-primary/70' },
+  past_due: { bg: 'bg-d8-error/10', text: 'text-d8-error', dot: 'bg-d8-error' },
+  expired: { bg: 'bg-d8-error/10', text: 'text-d8-error', dot: 'bg-d8-error' },
+}
+
+function DashHeader({ email }: { email: string }) {
+  const handleSignOut = async () => {
+    await signOut()
+    window.location.href = '/'
+  }
+
+  return (
+    <header className="border-b border-d8-border h-16 flex items-center px-4">
+      <div className="mx-auto max-w-[720px] w-full flex items-center justify-between">
+        <Link to="/"><Wordmark size="sm" /></Link>
+        <div className="flex items-center gap-4 text-[13px]">
+          <span className="text-d8-text-muted">{email}</span>
+          <button
+            onClick={handleSignOut}
+            className="text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+          >
+            Sign Out
+          </button>
+        </div>
+      </div>
+    </header>
+  )
+}
+
+export function DashboardPage() {
+  const { user, licenses, freeLicense } = Route.useLoaderData()
+  const search = useSearch({ from: '/dashboard' })
+
+  const [showKey, setShowKey] = useState(false)
+  const [showSetup, setShowSetup] = useState(false)
+  const [devices, setDevices] = useState<Device[]>([])
+  const [checkoutSuccess, setCheckoutSuccess] = useState(false)
+
+  const proLicense = licenses.find(
+    (l: License) => l.tier === 'pro' && (l.status === 'active' || l.status === 'expiring'),
+  )
+  const isPro = !!proLicense
+  const activeLicense = proLicense ?? freeLicense
+  const licenseId = activeLicense?.id ?? ''
+
+  const installCmd = licenseId
+    ? `curl -fsSL https://daemon8.ai/install/${licenseId} | sh`
+    : 'curl -fsSL https://daemon8.ai/install/YOUR_KEY | sh'
+
+  const masked = licenseId
+    ? licenseId.slice(0, 6) + '\u2022'.repeat(Math.max(0, licenseId.length - 10)) + licenseId.slice(-4)
+    : ''
+
+  useEffect(() => {
+    if (search.checkout === 'success' && search.session_id) {
+      reVerifyLicense({ data: { sessionId: search.session_id } })
+        .then(() => setCheckoutSuccess(true))
+        .catch(() => {})
+    }
+  }, [search.checkout, search.session_id])
+
+  useEffect(() => {
+    if (isPro && proLicense) {
+      getLicenseDevicesFn({ data: { licenseId: proLicense.id } })
+        .then(setDevices)
+        .catch(() => {})
+    }
+  }, [isPro, proLicense])
+
+  const handleUpgrade = async () => {
+    try {
+      const result = await createStripeCheckoutFn()
+      window.location.href = result.url
+    } catch {
+      // Checkout creation failed silently
+    }
+  }
+
+  const handleManageSubscription = async () => {
+    if (!proLicense) return
+    try {
+      const result = await createStripePortalFn({ data: { licenseId: proLicense.id } })
+      window.location.href = result.url
+    } catch {
+      // Portal creation failed silently
+    }
+  }
+
+  return (
+    <div className="min-h-screen">
+      <DashHeader email={user.email} />
+
+      <div className="mx-auto max-w-[720px] px-4 py-10">
+        {checkoutSuccess && (
+          <div className="mb-6 p-4 border border-d8-free/30 rounded-[8px] bg-d8-free/5 text-center">
+            <p className="text-[15px] text-d8-free" style={{ fontWeight: 500 }}>
+              Welcome to Daemon8 Pro
+            </p>
+            <p className="text-[14px] text-d8-text-muted mt-1">
+              Your subscription is active. Install the daemon on any device using the command below.
+            </p>
+          </div>
+        )}
+
+        {!isPro ? (
+          <div className="max-w-[560px] mx-auto">
+            <p className="text-[13px] text-d8-primary tracking-[0.05em] mb-1" style={{ fontWeight: 500 }}>FREE PLAN</p>
+            <h1 className="text-[28px] text-d8-text tracking-[-0.02em] mb-2">Daemon8 Free</h1>
+            <p className="text-[15px] text-d8-text-muted mb-6">
+              Application telemetry and multi-agent coordination are ready. Install the daemon using your install command below.
+            </p>
+
+            <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">
+              <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>YOUR INSTALL COMMAND</p>
+              <div className="border border-d8-border-bright rounded-[4px] bg-d8-surface-2 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <code className="font-mono text-[13px] text-d8-text break-all">{installCmd}</code>
+                  <CopyButton text={installCmd} />
+                </div>
+              </div>
+              <p className="text-[12px] text-d8-text-muted mt-2">This command is unique to your account. Do not share it.</p>
+            </div>
+
+            <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">
+              <p className="text-[14px] text-d8-text mb-1" style={{ fontWeight: 500 }}>After install</p>
+              <p className="text-[14px] text-d8-text-muted">
+                Run <code className="font-mono text-d8-text text-[13px]">daemon8 setup</code> to write MCP configs for Claude Code, Cursor, and Windsurf.
+              </p>
+            </div>
+
+            <div className="border border-d8-primary/30 rounded-[8px] bg-d8-surface-2 p-5 text-center">
+              <p className="text-[15px] text-d8-text mb-2" style={{ fontWeight: 500 }}>Want browser and device observation?</p>
+              <p className="text-[14px] text-d8-text-muted mb-4">
+                Upgrade to Pro for CDP browser access, ADB device logs, and active control tools. Unlimited devices.
+              </p>
+              <button
+                onClick={handleUpgrade}
+                className="px-6 py-3 bg-d8-primary text-d8-bg rounded-[4px] text-[14px] hover:opacity-90 transition-opacity duration-200"
+                style={{ fontWeight: 600 }}
+              >
+                Upgrade to Pro &mdash; $100/year
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="mb-6">
+              <p className="text-[13px] text-d8-text-muted tracking-[0.05em] mb-1" style={{ fontWeight: 500 }}>PRO SUBSCRIPTION</p>
+              <h1 className="text-[28px] text-d8-text tracking-[-0.02em] mb-1">Daemon8 Pro</h1>
+              <p className="text-[15px] text-d8-text-muted">Unlimited devices. Browser and device observation included.</p>
+            </div>
+
+            <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 overflow-hidden mb-6">
+              <div className="p-4 md:p-5">
+                <div className="flex items-start justify-between gap-2 mb-3">
+                  <div>
+                    <p className="text-[15px] text-d8-text" style={{ fontWeight: 500 }}>Pro &mdash; $100/year</p>
+                    {proLicense.expires_at && (
+                      <p className="text-[13px] text-d8-text-muted mt-0.5">
+                        Renews {new Date(proLicense.expires_at).toLocaleDateString()}
+                      </p>
+                    )}
+                  </div>
+                  {(() => {
+                    const sc = statusColors[proLicense.status] ?? statusColors.active
+                    return (
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[24px] text-[12px] tracking-[0.05em] ${sc.bg} ${sc.text}`}
+                        style={{ fontWeight: 500 }}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${sc.dot}`} />
+                        {proLicense.status.toUpperCase()}
+                      </span>
+                    )
+                  })()}
+                </div>
+
+                <div className="mb-4">
+                  <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-1" style={{ fontWeight: 500 }}>ACCOUNT TOKEN</p>
+                  <div className="flex items-center gap-2">
+                    <code className="font-mono text-[13px] text-d8-text">{showKey ? proLicense.id : masked}</code>
+                    <button
+                      onClick={() => setShowKey(!showKey)}
+                      className="text-d8-text-muted hover:text-d8-text shrink-0"
+                    >
+                      {showKey ? <EyeOff size={14} /> : <Eye size={14} />}
+                    </button>
+                    <CopyButton text={proLicense.id} />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-[13px] mb-4">
+                  {[
+                    ['Plan', 'Pro'],
+                    ['Started', new Date(proLicense.created_at).toLocaleDateString()],
+                    ['Days remaining', proLicense.days_remaining != null ? String(proLicense.days_remaining) : '--'],
+                  ].map(([label, val]) => (
+                    <div key={label}>
+                      <p className="text-d8-text-muted tracking-[0.05em]" style={{ fontWeight: 500 }}>{label}</p>
+                      <p className="font-mono text-d8-text">{val}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={handleManageSubscription}
+                    className="px-3 py-1.5 border border-d8-border-bright rounded-[4px] text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+                  >
+                    Manage Subscription
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">
+              <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>INSTALL ON ANY DEVICE</p>
+              <div className="border border-d8-border-bright rounded-[4px] bg-d8-surface-2 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <code className="font-mono text-[12px] md:text-[13px] text-d8-text break-all">{installCmd}</code>
+                  <CopyButton text={installCmd} />
+                </div>
+              </div>
+              <p className="text-[12px] text-d8-text-muted mt-2">Run this command on any machine. Your Pro subscription covers unlimited devices.</p>
+            </div>
+
+            <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">
+              <button
+                onClick={() => setShowSetup(!showSetup)}
+                className="flex items-center gap-1 text-[14px] text-d8-text hover:text-d8-primary transition-colors duration-200"
+                style={{ fontWeight: 500 }}
+              >
+                Agent setup {showSetup ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              </button>
+              {showSetup && (
+                <div className="mt-3 p-3 bg-d8-surface-2 border border-d8-border rounded-[4px]">
+                  <p className="text-[12px] text-d8-text-muted mb-1">Manual MCP config (Claude Code):</p>
+                  <p className="text-[12px] text-d8-text-muted mb-2">Or run <code className="font-mono text-d8-text">daemon8 setup</code> to write configs for all supported tools automatically.</p>
+                  <pre className="font-mono text-[12px] text-d8-text overflow-x-auto">{`{
+  "mcpServers": {
+    "daemon8": {
+      "type": "http",
+      "url": "http://localhost:9077/mcp"
+    },
+    "daemon8-channel": {
+      "command": "daemon8",
+      "args": ["channel"]
+    }
+  }
+}`}</pre>
+                </div>
+              )}
+            </div>
+
+            <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 overflow-hidden">
+              <div className="px-4 md:px-5 py-3 border-b border-d8-border flex items-center justify-between">
+                <p className="text-[12px] text-d8-text-muted tracking-[0.05em]" style={{ fontWeight: 500 }}>
+                  CONNECTED DEVICES ({devices.length})
+                </p>
+              </div>
+              <div className="divide-y divide-d8-border/50">
+                {devices.length === 0 ? (
+                  <div className="px-4 md:px-5 py-6 text-center">
+                    <p className="text-[14px] text-d8-text-muted">No devices connected yet. Install the daemon to see your devices here.</p>
+                  </div>
+                ) : (
+                  devices.map((d) => (
+                    <div key={d.machine_id} className="px-4 md:px-5 py-3 flex items-center justify-between gap-4">
+                      <div>
+                        <p className="font-mono text-[13px] text-d8-text">{d.machine_id}</p>
+                        <p className="text-[12px] text-d8-text-muted">{d.os} {d.os_version}</p>
+                      </div>
+                      <p className="text-[12px] text-d8-text-muted shrink-0">
+                        Last seen {new Date(d.last_seen_at).toLocaleDateString()}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

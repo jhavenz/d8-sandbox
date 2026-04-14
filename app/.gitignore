@@ -1,0 +1,8 @@
+.*
+*.md
+node_modules/
+dist/
+.output/
+.vinxi/
+!.gitignore
+!.env.example
