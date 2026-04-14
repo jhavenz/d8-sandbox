@@ -196,12 +196,12 @@ async fn setup_license(config_path: &Path, pre_supplied: Option<String>) -> Resu
         }
     } else {
         let key: String = cliclack::input("License key")
-            .placeholder("k_...")
+            .placeholder("k_... or f_...")
             .validate(|input: &String| {
-                if input.starts_with("k_") && input.len() >= 26 && input.len() <= 30 {
+                if (input.starts_with("k_") || input.starts_with("f_")) && input.len() >= 26 && input.len() <= 30 {
                     Ok(())
                 } else {
-                    Err("License key must start with k_ and be 26-30 characters (get yours at https://daemon8.ai)")
+                    Err("License key must start with k_ (Pro) or f_ (Free) and be 26-30 characters")
                 }
             })
             .interact()?;

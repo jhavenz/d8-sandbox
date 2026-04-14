@@ -10,10 +10,20 @@ use tokio_stream::StreamExt;
 
 #[derive(clap::Args, Clone)]
 pub struct ClientArgs {
-    #[arg(long, default_value = "9077")]
-    pub port: u16,
+    #[arg(long)]
+    pub port: Option<u16>,
     #[arg(long)]
     pub json: bool,
+}
+
+impl ClientArgs {
+    pub fn resolved_port(&self) -> u16 {
+        self.port.unwrap_or_else(|| {
+            crate::config::load(None)
+                .map(|c| c.server.port)
+                .unwrap_or(9077)
+        })
+    }
 }
 
 #[derive(clap::Args)]
@@ -198,7 +208,7 @@ pub async fn cmd_status(args: ClientArgs) -> Result<()> {
     let screenshot_dir = config::resolve_screenshot_path(&cfg);
 
     // Daemon process check
-    let port = args.port;
+    let port = args.resolved_port();
     let addr = std::net::SocketAddr::new(
         std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
         port,
@@ -285,7 +295,7 @@ pub async fn cmd_status(args: ClientArgs) -> Result<()> {
 }
 
 pub async fn cmd_tail(args: TailArgs) -> Result<()> {
-    let url = format!("{}/api/stream", base_url(args.client.port));
+    let url = format!("{}/api/stream", base_url(args.client.resolved_port()));
     let mut es = EventSource::get(&url);
 
     let kind_filter: Option<Vec<String>> = args
@@ -343,7 +353,7 @@ pub async fn cmd_tail(args: TailArgs) -> Result<()> {
                 if e.is_connect() {
                     eprintln!(
                         "Cannot connect to daemon at localhost:{}. Is it running? Start with: daemon8 serve",
-                        args.client.port
+                        args.client.resolved_port()
                     );
                     return Ok(());
                 }
@@ -383,11 +393,11 @@ pub async fn cmd_query(args: QueryArgs) -> Result<()> {
     params.push(format!("limit={}", args.limit));
 
     let query_string = params.join("&");
-    let url = format!("{}/api/observe?{query_string}", base_url(args.client.port));
+    let url = format!("{}/api/observe?{query_string}", base_url(args.client.resolved_port()));
 
     let resp = reqwest::get(&url)
         .await
-        .map_err(|e| handle_reqwest_error(e, args.client.port))?;
+        .map_err(|e| handle_reqwest_error(e, args.client.resolved_port()))?;
     let resp = check_response(resp).await?;
 
     let slice: StateSlice = resp
@@ -437,10 +447,10 @@ pub async fn cmd_query(args: QueryArgs) -> Result<()> {
 }
 
 pub async fn cmd_connections(args: ClientArgs) -> Result<()> {
-    let url = format!("{}/api/connections", base_url(args.port));
+    let url = format!("{}/api/connections", base_url(args.resolved_port()));
     let resp = reqwest::get(&url)
         .await
-        .map_err(|e| handle_reqwest_error(e, args.port))?;
+        .map_err(|e| handle_reqwest_error(e, args.resolved_port()))?;
     let resp = check_response(resp).await?;
 
     if args.json {
@@ -508,7 +518,7 @@ pub async fn cmd_chrome(sub: ChromeSubcommand) -> Result<()> {
 }
 
 async fn cmd_chrome_tabs(args: ClientArgs) -> Result<()> {
-    let url = format!("{}/api/browser/act", base_url(args.port));
+    let url = format!("{}/api/browser/act", base_url(args.resolved_port()));
     let body = serde_json::json!({ "action": "list_tabs" });
 
     let client = reqwest::Client::new();
@@ -517,7 +527,7 @@ async fn cmd_chrome_tabs(args: ClientArgs) -> Result<()> {
         .json(&body)
         .send()
         .await
-        .map_err(|e| handle_reqwest_error(e, args.port))?;
+        .map_err(|e| handle_reqwest_error(e, args.resolved_port()))?;
     let resp = check_response(resp).await?;
 
     let result: serde_json::Value = resp.json().await.context("failed to parse response")?;
@@ -561,7 +571,7 @@ async fn cmd_chrome_eval(
     tab: Option<String>,
     client_args: ClientArgs,
 ) -> Result<()> {
-    let url = format!("{}/api/browser/act", base_url(client_args.port));
+    let url = format!("{}/api/browser/act", base_url(client_args.resolved_port()));
     let body = serde_json::json!({
         "action": "eval_js",
         "expression": expression,
@@ -574,7 +584,7 @@ async fn cmd_chrome_eval(
         .json(&body)
         .send()
         .await
-        .map_err(|e| handle_reqwest_error(e, client_args.port))?;
+        .map_err(|e| handle_reqwest_error(e, client_args.resolved_port()))?;
     let resp = check_response(resp).await?;
 
     let result: serde_json::Value = resp.json().await.context("failed to parse response")?;
@@ -597,7 +607,7 @@ async fn cmd_chrome_screenshot(
     output: String,
     client_args: ClientArgs,
 ) -> Result<()> {
-    let url = format!("{}/api/browser/act", base_url(client_args.port));
+    let url = format!("{}/api/browser/act", base_url(client_args.resolved_port()));
     let body = serde_json::json!({
         "action": "screenshot",
         "tab_id": tab,
@@ -610,7 +620,7 @@ async fn cmd_chrome_screenshot(
         .json(&body)
         .send()
         .await
-        .map_err(|e| handle_reqwest_error(e, client_args.port))?;
+        .map_err(|e| handle_reqwest_error(e, client_args.resolved_port()))?;
     let resp = check_response(resp).await?;
 
     let result: serde_json::Value = resp.json().await.context("failed to parse response")?;
@@ -640,7 +650,7 @@ async fn cmd_chrome_inject_css(
     tab: Option<String>,
     client_args: ClientArgs,
 ) -> Result<()> {
-    let url = format!("{}/api/browser/act", base_url(client_args.port));
+    let url = format!("{}/api/browser/act", base_url(client_args.resolved_port()));
     let body = serde_json::json!({
         "action": "inject_css",
         "css": css,
@@ -653,7 +663,7 @@ async fn cmd_chrome_inject_css(
         .json(&body)
         .send()
         .await
-        .map_err(|e| handle_reqwest_error(e, client_args.port))?;
+        .map_err(|e| handle_reqwest_error(e, client_args.resolved_port()))?;
     let resp = check_response(resp).await?;
 
     let result: serde_json::Value = resp.json().await.context("failed to parse response")?;
@@ -671,7 +681,7 @@ async fn cmd_chrome_inject_css(
 }
 
 async fn cmd_chrome_revert_css(tab: Option<String>, client_args: ClientArgs) -> Result<()> {
-    let url = format!("{}/api/browser/act", base_url(client_args.port));
+    let url = format!("{}/api/browser/act", base_url(client_args.resolved_port()));
     let body = serde_json::json!({
         "action": "revert_css",
         "tab_id": tab,
@@ -683,7 +693,7 @@ async fn cmd_chrome_revert_css(tab: Option<String>, client_args: ClientArgs) -> 
         .json(&body)
         .send()
         .await
-        .map_err(|e| handle_reqwest_error(e, client_args.port))?;
+        .map_err(|e| handle_reqwest_error(e, client_args.resolved_port()))?;
     let resp = check_response(resp).await?;
 
     let result: serde_json::Value = resp.json().await.context("failed to parse response")?;
@@ -702,7 +712,7 @@ async fn cmd_chrome_revert_css(tab: Option<String>, client_args: ClientArgs) -> 
 }
 
 async fn cmd_chrome_perf(tab: Option<String>, client_args: ClientArgs) -> Result<()> {
-    let url = format!("{}/api/browser/act", base_url(client_args.port));
+    let url = format!("{}/api/browser/act", base_url(client_args.resolved_port()));
     let mut body = serde_json::json!({ "action": "get_perf_metrics" });
     if let Some(ref t) = tab {
         body["tab_id"] = serde_json::json!(t);
@@ -714,7 +724,7 @@ async fn cmd_chrome_perf(tab: Option<String>, client_args: ClientArgs) -> Result
         .json(&body)
         .send()
         .await
-        .map_err(|e| handle_reqwest_error(e, client_args.port))?;
+        .map_err(|e| handle_reqwest_error(e, client_args.resolved_port()))?;
     let resp = check_response(resp).await?;
 
     let result: serde_json::Value = resp.json().await.context("failed to parse response")?;
@@ -752,7 +762,7 @@ async fn cmd_chrome_dom(
     tab: Option<String>,
     client_args: ClientArgs,
 ) -> Result<()> {
-    let url = format!("{}/api/browser/act", base_url(client_args.port));
+    let url = format!("{}/api/browser/act", base_url(client_args.resolved_port()));
     let mut body = serde_json::json!({ "action": "get_dom" });
     if let Some(ref s) = selector {
         body["selector"] = serde_json::json!(s);
@@ -767,7 +777,7 @@ async fn cmd_chrome_dom(
         .json(&body)
         .send()
         .await
-        .map_err(|e| handle_reqwest_error(e, client_args.port))?;
+        .map_err(|e| handle_reqwest_error(e, client_args.resolved_port()))?;
     let resp = check_response(resp).await?;
 
     let result: serde_json::Value = resp.json().await.context("failed to parse response")?;
@@ -799,7 +809,7 @@ async fn cmd_chrome_set_viewport(
     tab: Option<String>,
     client_args: ClientArgs,
 ) -> Result<()> {
-    let url = format!("{}/api/browser/act", base_url(client_args.port));
+    let url = format!("{}/api/browser/act", base_url(client_args.resolved_port()));
     let body = serde_json::json!({
         "action": "set_viewport",
         "tab_id": tab,
@@ -816,7 +826,7 @@ async fn cmd_chrome_set_viewport(
         .json(&body)
         .send()
         .await
-        .map_err(|e| handle_reqwest_error(e, client_args.port))?;
+        .map_err(|e| handle_reqwest_error(e, client_args.resolved_port()))?;
     let resp = check_response(resp).await?;
 
     let result: serde_json::Value = resp.json().await.context("failed to parse response")?;
@@ -839,7 +849,7 @@ async fn cmd_chrome_set_viewport(
 }
 
 async fn cmd_chrome_clear_viewport(tab: Option<String>, client_args: ClientArgs) -> Result<()> {
-    let url = format!("{}/api/browser/act", base_url(client_args.port));
+    let url = format!("{}/api/browser/act", base_url(client_args.resolved_port()));
     let body = serde_json::json!({
         "action": "clear_viewport",
         "tab_id": tab,
@@ -851,7 +861,7 @@ async fn cmd_chrome_clear_viewport(tab: Option<String>, client_args: ClientArgs)
         .json(&body)
         .send()
         .await
-        .map_err(|e| handle_reqwest_error(e, client_args.port))?;
+        .map_err(|e| handle_reqwest_error(e, client_args.resolved_port()))?;
     let resp = check_response(resp).await?;
 
     let result: serde_json::Value = resp.json().await.context("failed to parse response")?;
