@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, useSearch } from '@tanstack/react-router'
 import { Wordmark } from './Wordmark'
 import { CopyButton } from './CopyButton'
+import { HighlightedCodeBlock } from './HighlightedCodeBlock'
 import { Eye, EyeOff, ChevronDown, ChevronUp } from 'lucide-react'
 import {
   signOut,
@@ -262,7 +263,7 @@ export function DashboardPage() {
                 <div className="mt-3 p-3 bg-d8-surface-2 border border-d8-border rounded-[4px]">
                   <p className="text-[12px] text-d8-text-muted mb-1">Manual MCP config (Claude Code):</p>
                   <p className="text-[12px] text-d8-text-muted mb-2">Or run <code className="font-mono text-d8-text">daemon8 setup</code> to write configs for all supported tools automatically.</p>
-                  <pre className="font-mono text-[12px] text-d8-text overflow-x-auto">{`{
+                  <HighlightedCodeBlock code={`{
   "mcpServers": {
     "daemon8": {
       "type": "http",
@@ -273,7 +274,7 @@ export function DashboardPage() {
       "args": ["channel"]
     }
   }
-}`}</pre>
+}`} lang="json" />
                 </div>
               )}
             </div>

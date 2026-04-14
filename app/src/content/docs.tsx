@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
-import { CopyButton } from '#/components/CopyButton'
+import { HighlightedCodeBlock as CodeBlock } from '#/components/HighlightedCodeBlock'
 
 type DocsGroupId = 'start-here' | 'user-guide' | 'reference'
 
@@ -23,22 +23,6 @@ export const DOCS_GROUPS: DocsGroup[] = [
   { id: 'user-guide', label: 'User Guide' },
   { id: 'reference', label: 'Reference' },
 ]
-
-function CodeBlock({ code, lang }: { code: string; lang?: string }) {
-  return (
-    <div className="border border-d8-border-bright rounded-[8px] bg-d8-surface-2 overflow-hidden my-5">
-      <div className="flex items-center justify-between px-3 py-2 border-b border-d8-border">
-        <span className="text-[11px] text-d8-text-muted tracking-[0.05em]" style={{ fontWeight: 500 }}>
-          {lang ?? 'text'}
-        </span>
-        <CopyButton text={code} />
-      </div>
-      <pre className="p-4 font-mono text-[13px] text-d8-text overflow-x-auto whitespace-pre-wrap break-words">
-        {code}
-      </pre>
-    </div>
-  )
-}
 
 function Callout({ children }: { children: ReactNode }) {
   return (
