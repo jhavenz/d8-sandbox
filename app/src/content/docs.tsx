@@ -373,13 +373,220 @@ export const DOCS_PAGES: DocsPage[] = [
           second. Put reference detail lower on the page instead of front-loading it.
         </p>
 
+        <SectionTitle>Start With These Pages</SectionTitle>
+        <SimpleTable
+          headers={['If You Need To...', 'Start Here']}
+          rows={[
+            ['Connect Daemon8 to your coding tool', 'Connect Your AI Tool'],
+            ['Send one observation from your app', 'Send Application Telemetry'],
+            ['Let more than one agent work from the same trace', 'Multi-Agent Coordination'],
+            ['Understand trust and data collection', 'Telemetry And Privacy'],
+          ]}
+        />
+
         <Callout>
           Start with{' '}
-          <Link to="/docs/$slug" params={{ slug: 'telemetry-and-privacy' }} className="text-d8-primary hover:opacity-80 transition-opacity">
-            Telemetry and Privacy
+          <Link to="/docs/$slug" params={{ slug: 'connect-your-ai-tool' }} className="text-d8-primary hover:opacity-80 transition-opacity">
+            Connect Your AI Tool
           </Link>
-          {' '}if you want the trust model explained precisely. The rest of the User
-          Guide can expand from that same practical standard in later passes.
+          {' '}if you want the quickest next step after Quickstart. Use{' '}
+          <Link to="/docs/$slug" params={{ slug: 'telemetry-and-privacy' }} className="text-d8-primary hover:opacity-80 transition-opacity">
+            Telemetry And Privacy
+          </Link>
+          {' '}when you want the trust model explained precisely.
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'connect-your-ai-tool',
+    title: 'Connect Your AI Tool',
+    navLabel: 'Connect Your AI Tool',
+    group: 'user-guide',
+    description:
+      'Use the setup command to write MCP configuration so your coding tool can see the daemon.',
+    body: (
+      <>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed">
+          Once Daemon8 is installed, the next practical step is simple: make your tool
+          aware of it. In most cases that means running one setup command so the daemon
+          can write the MCP configuration your editor or coding tool expects.
+        </p>
+
+        <SectionTitle>The Smallest Useful Step</SectionTitle>
+        <CodeBlock code={`daemon8 setup`} lang="bash" />
+        <p className="text-[15px] text-d8-text-muted leading-relaxed">
+          In the current app copy and quickstart flow, this is the setup path used for
+          tools such as Claude Code, Cursor, and Windsurf.
+        </p>
+
+        <SectionTitle>What Setup Does</SectionTitle>
+        <SimpleTable
+          headers={['Step', 'What Happens']}
+          rows={[
+            ['Find the right config location', 'The daemon uses the correct platform path instead of making you edit it by hand'],
+            ['Write MCP config', 'Your tool gets the daemon endpoint and tool registration it needs'],
+            ['Preserve the account-backed install flow', 'Setup continues from the install token already tied to your account'],
+          ]}
+        />
+
+        <SectionTitle>What To Expect Afterward</SectionTitle>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed">
+          After setup, your agent should be able to see the daemon tool surface. The
+          fastest check is to ask it to call <code className="font-mono text-d8-text text-[13px]">debug_summary</code>{' '}
+          first, then <code className="font-mono text-d8-text text-[13px]">debug_observe</code>.
+        </p>
+        <CodeBlock
+          code={`Use debug_summary first, then call debug_observe and tell me what the daemon can currently see.`}
+          lang="text"
+        />
+
+        <Callout>
+          If your tool still cannot see the daemon after setup, jump to{' '}
+          <Link to="/docs/$slug" params={{ slug: 'troubleshooting' }} className="text-d8-primary hover:opacity-80 transition-opacity">
+            Troubleshooting
+          </Link>
+          . If setup works, the next useful step is usually{' '}
+          <Link to="/docs/$slug" params={{ slug: 'send-application-telemetry' }} className="text-d8-primary hover:opacity-80 transition-opacity">
+            Send Application Telemetry
+          </Link>
+          .
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'send-application-telemetry',
+    title: 'Send Application Telemetry',
+    navLabel: 'Send Application Telemetry',
+    group: 'user-guide',
+    description:
+      'Send one observation into the daemon over HTTP, then confirm that your agent can read it.',
+    body: (
+      <>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed">
+          Start small. You do not need an SDK rollout to prove the loop works. One HTTP
+          call is enough to put a trace into the stream and confirm that your agent can
+          work from it.
+        </p>
+
+        <SectionTitle>The Smallest Useful Example</SectionTitle>
+        <CodeBlock
+          code={`curl -X POST http://localhost:9077/ingest \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "kind": "log",
+    "app": "checkout",
+    "severity": "info",
+    "data": {
+      "message": "payment attempt started"
+    }
+  }'`}
+          lang="bash"
+        />
+
+        <SectionTitle>What Fields Matter Most</SectionTitle>
+        <SimpleTable
+          headers={['Field', 'Why It Matters']}
+          rows={[
+            ['kind', 'Tells the daemon what sort of observation this is'],
+            ['app', 'Gives you a stable source name to filter on later'],
+            ['severity', 'Helps agents and humans prioritize what they are looking at'],
+            ['data', 'Carries the actual message or structured detail'],
+          ]}
+        />
+
+        <SectionTitle>Read It Back</SectionTitle>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed">
+          After writing the observation, ask your agent to inspect the stream instead of
+          pasting the result around manually.
+        </p>
+        <CodeBlock
+          code={`Use debug_observe and tell me whether you can see the "payment attempt started" observation from app "checkout".`}
+          lang="text"
+        />
+
+        <SectionTitle>What Just Happened?</SectionTitle>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed">
+          Your app wrote one event to the local daemon on port 9077. The daemon stored
+          it as part of the shared stream. Your agent then read that stream through MCP.
+          That is the practical unit the rest of the product builds on.
+        </p>
+
+        <Callout>
+          If you want the exact request shape and endpoint details, continue to{' '}
+          <Link to="/docs/$slug" params={{ slug: 'http-ingest' }} className="text-d8-primary hover:opacity-80 transition-opacity">
+            HTTP Ingest
+          </Link>
+          . If you want to use the stream for more than one agent, continue to{' '}
+          <Link to="/docs/$slug" params={{ slug: 'multi-agent-coordination' }} className="text-d8-primary hover:opacity-80 transition-opacity">
+            Multi-Agent Coordination
+          </Link>
+          .
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'multi-agent-coordination',
+    title: 'Multi-Agent Coordination',
+    navLabel: 'Multi-Agent Coordination',
+    group: 'user-guide',
+    description:
+      'Use the stream as shared context so one agent can leave traces another agent can pick up later.',
+    body: (
+      <>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed">
+          Multi-agent coordination only feels magical when the context is hidden. Once
+          the stream is visible, the pattern is straightforward: one agent leaves a
+          trace, another agent reads it, and a human does not have to relay the same
+          finding twice.
+        </p>
+
+        <SectionTitle>A Small Coordination Loop</SectionTitle>
+        <CodeBlock
+          code={`Use debug_ingest to write a note into the stream:
+
+{
+  "app": "agent-a",
+  "data": {
+    "message": "Found the checkout timeout in the payment callback"
+  }
+}`}
+          lang="text"
+        />
+        <p className="text-[15px] text-d8-text-muted leading-relaxed">
+          Then have another agent call <code className="font-mono text-d8-text text-[13px]">debug_observe</code>{' '}
+          with the same app name or message fragment.
+        </p>
+
+        <SectionTitle>Why This Works</SectionTitle>
+        <SimpleTable
+          headers={['Old Handoff', 'Shared-Stream Handoff']}
+          rows={[
+            ['Copy a finding into chat or a note', 'Write the finding directly into the stream'],
+            ['Hope the next agent sees the right paste', 'Query the same shared trace later'],
+            ['Human stays in the middle', 'Human only steps in when judgment is actually needed'],
+          ]}
+        />
+
+        <SectionTitle>Keep It Grounded</SectionTitle>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed">
+          The point is not to dramatize multi-agent work. The point is to remove relay
+          work. If the stream already contains the observation, the next agent should be
+          able to continue from there.
+        </p>
+
+        <Callout>
+          If you want the exact tools behind this pattern, go to{' '}
+          <Link to="/docs/$slug" params={{ slug: 'mcp-tools' }} className="text-d8-primary hover:opacity-80 transition-opacity">
+            MCP Tools
+          </Link>
+          . If the observation never shows up, go to{' '}
+          <Link to="/docs/$slug" params={{ slug: 'troubleshooting' }} className="text-d8-primary hover:opacity-80 transition-opacity">
+            Troubleshooting
+          </Link>
+          .
         </Callout>
       </>
     ),
@@ -448,6 +655,57 @@ export const DOCS_PAGES: DocsPage[] = [
     ),
   },
   {
+    slug: 'troubleshooting',
+    title: 'Troubleshooting',
+    navLabel: 'Troubleshooting',
+    group: 'user-guide',
+    description:
+      'Common first-run problems and the shortest path to confirming where the loop is broken.',
+    body: (
+      <>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed">
+          Most first-run failures come from one of a few simple breaks in the loop:
+          the daemon is not running, the tool was not connected cleanly, or the
+          observation never made it into the stream.
+        </p>
+
+        <SectionTitle>Start With The Simplest Check</SectionTitle>
+        <CodeBlock
+          code={`Ask your agent to call debug_summary first. If that fails, the tool is not seeing the daemon yet.`}
+          lang="text"
+        />
+
+        <SectionTitle>Common Problems</SectionTitle>
+        <SimpleTable
+          headers={['Problem', 'What To Check First']}
+          rows={[
+            ['The agent cannot see any daemon tools', 'Run daemon8 setup again, then restart or reload the tool that reads MCP config'],
+            ['An observation never appears', 'Confirm you sent it to http://localhost:9077/ingest and then query with debug_observe'],
+            ['Install flow feels wrong or incomplete', 'Copy the install command from your dashboard again so you are using the account-backed token'],
+            ['You are unsure whether the daemon is alive', 'Use debug_summary before trying more specific tool calls'],
+          ]}
+        />
+
+        <SectionTitle>Where To Go Next</SectionTitle>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed">
+          Use{' '}
+          <Link to="/docs/$slug" params={{ slug: 'connect-your-ai-tool' }} className="text-d8-primary hover:opacity-80 transition-opacity">
+            Connect Your AI Tool
+          </Link>
+          {' '}if the MCP tool surface is missing. Use{' '}
+          <Link to="/docs/$slug" params={{ slug: 'send-application-telemetry' }} className="text-d8-primary hover:opacity-80 transition-opacity">
+            Send Application Telemetry
+          </Link>
+          {' '}if the stream itself is the problem. Use{' '}
+          <Link to="/docs/$slug" params={{ slug: 'telemetry-and-privacy' }} className="text-d8-primary hover:opacity-80 transition-opacity">
+            Telemetry And Privacy
+          </Link>
+          {' '}if the question is about trust or product behavior rather than setup.
+        </p>
+      </>
+    ),
+  },
+  {
     slug: 'reference',
     title: 'Reference',
     navLabel: 'Reference',
@@ -493,6 +751,118 @@ export const DOCS_PAGES: DocsPage[] = [
           with the implementation. If a detail is uncertain or still in motion, that is a
           cue to tighten the implementation or defer the claim, not to hand-wave it in the
           docs.
+        </p>
+
+        <Callout>
+          Start with{' '}
+          <Link to="/docs/$slug" params={{ slug: 'mcp-tools' }} className="text-d8-primary hover:opacity-80 transition-opacity">
+            MCP Tools
+          </Link>
+          {' '}for the read/query surface, then{' '}
+          <Link to="/docs/$slug" params={{ slug: 'http-ingest' }} className="text-d8-primary hover:opacity-80 transition-opacity">
+            HTTP Ingest
+          </Link>
+          {' '}for the write path from your app into the daemon.
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'mcp-tools',
+    title: 'MCP Tools',
+    navLabel: 'MCP Tools',
+    group: 'reference',
+    description:
+      'The core daemon tool surface, organized by when you reach for each tool.',
+    body: (
+      <>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed">
+          Start reference with intent, not alphabet soup. The quickest way to learn the
+          MCP surface is to ask what job you are trying to do.
+        </p>
+
+        <SectionTitle>Core Read And Query Tools</SectionTitle>
+        <SimpleTable
+          headers={['Tool', 'When To Use It']}
+          rows={[
+            ['debug_summary', 'You want to know whether the daemon is alive and what it can currently see'],
+            ['debug_observe', 'You want to inspect what happened in the stream'],
+            ['debug_checkpoint', 'You are about to do something and want to compare before/after'],
+            ['debug_ingest', 'You want to write a note, finding, or event into the stream'],
+            ['debug_subscribe', 'You want the current session to be alerted when certain observations arrive'],
+            ['debug_connections', 'You want to see which apps, browsers, or devices are feeding the stream'],
+          ]}
+        />
+
+        <SectionTitle>Command Surface</SectionTitle>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed">
+          Paid adds the action side of the tool surface. In the current model, that is
+          where tools such as{' '}
+          <code className="font-mono text-d8-text text-[13px]">debug_act</code> and{' '}
+          <code className="font-mono text-d8-text text-[13px]">debug_connect</code> live.
+        </p>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
+          Those tools matter when an agent needs to navigate a page, inspect the DOM,
+          take screenshots, change viewport or storage state, or override which browser
+          target the daemon talks to.
+        </p>
+
+        <SectionTitle>Recommended First Calls</SectionTitle>
+        <CodeBlock
+          code={`1. debug_summary
+2. debug_observe
+3. debug_checkpoint before a risky step
+4. debug_ingest when you need to leave something behind for later`}
+          lang="text"
+        />
+      </>
+    ),
+  },
+  {
+    slug: 'http-ingest',
+    title: 'HTTP Ingest',
+    navLabel: 'HTTP Ingest',
+    group: 'reference',
+    description:
+      'The local HTTP write path for sending structured observations into the daemon.',
+    body: (
+      <>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed">
+          Use HTTP ingest when you want your app to write directly into the shared
+          stream over localhost.
+        </p>
+
+        <SectionTitle>Endpoint</SectionTitle>
+        <CodeBlock code={`POST http://localhost:9077/ingest`} lang="http" />
+
+        <SectionTitle>Minimum Useful Payload</SectionTitle>
+        <CodeBlock
+          code={`{
+  "kind": "log",
+  "app": "checkout",
+  "severity": "info",
+  "data": {
+    "message": "payment attempt started"
+  }
+}`}
+          lang="json"
+        />
+
+        <SectionTitle>Field Notes</SectionTitle>
+        <SimpleTable
+          headers={['Field', 'Purpose']}
+          rows={[
+            ['kind', 'Observation category'],
+            ['app', 'Source name used for filtering and grouping'],
+            ['severity', 'Signal level for the observation'],
+            ['data', 'Structured payload carried into the stream'],
+          ]}
+        />
+
+        <SectionTitle>What Happens Next</SectionTitle>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed">
+          Once the daemon accepts the payload, the observation becomes available to
+          `debug_observe` and the rest of the shared-stream workflow.
         </p>
       </>
     ),
