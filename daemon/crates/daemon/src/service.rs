@@ -29,49 +29,34 @@ fn local_bin_dir() -> String {
 pub fn cmd_install() -> Result<()> {
     let binary = binary_path()?;
     let binary_str = binary.display().to_string();
+    let cfg = crate::config::load(None).unwrap_or_default();
+    let port = cfg.server.port;
+    let chrome_endpoint = if !cfg.browser.path.is_empty() || cfg.browser.auto_connect {
+        Some(cfg.browser.endpoint.clone())
+    } else {
+        None
+    };
 
     println!("Installing daemon8 service...");
     println!("  Binary: {binary_str}");
 
     #[cfg(target_os = "macos")]
-    {
-        let cfg = crate::config::load(None).unwrap_or_default();
-        let chrome_endpoint = if !cfg.browser.path.is_empty() || cfg.browser.auto_connect {
-            Some(cfg.browser.endpoint.clone())
-        } else {
-            None
-        };
-        install_launchd(&binary_str, chrome_endpoint.as_deref())?;
-    }
+    install_launchd(&binary_str, chrome_endpoint.as_deref(), port)?;
 
     #[cfg(target_os = "linux")]
-    {
-        let cfg = crate::config::load(None).unwrap_or_default();
-        let chrome_endpoint = if !cfg.browser.path.is_empty() || cfg.browser.auto_connect {
-            Some(cfg.browser.endpoint.clone())
-        } else {
-            None
-        };
-        install_systemd(&binary_str, chrome_endpoint.as_deref())?;
-    }
+    install_systemd(&binary_str, chrome_endpoint.as_deref(), port)?;
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
         println!();
-        println!("Daemon8 is now running. MCP clients connect to http://localhost:9077/mcp");
+        println!("Daemon8 is now running. MCP clients connect to http://localhost:{port}/mcp");
     }
 
     #[cfg(windows)]
     {
-        let cfg = crate::config::load(None).unwrap_or_default();
-        let chrome_endpoint = if !cfg.browser.path.is_empty() || cfg.browser.auto_connect {
-            Some(cfg.browser.endpoint.clone())
-        } else {
-            None
-        };
-        install_schtasks(&binary_str, chrome_endpoint.as_deref())?;
+        install_schtasks(&binary_str, chrome_endpoint.as_deref(), port)?;
         println!();
-        println!("Daemon8 is now running. MCP clients connect to http://localhost:9077/mcp");
+        println!("Daemon8 is now running. MCP clients connect to http://localhost:{port}/mcp");
     }
 
     Ok(())
@@ -135,7 +120,7 @@ fn launchctl_message(output: &Output) -> String {
 }
 
 #[cfg(target_os = "macos")]
-fn install_launchd(binary: &str, chrome_endpoint: Option<&str>) -> Result<()> {
+fn install_launchd(binary: &str, chrome_endpoint: Option<&str>, port: u16) -> Result<()> {
     let path = plist_path();
     let path_str = path.display().to_string();
     let cargo_bin = cargo_bin_dir();
@@ -222,7 +207,7 @@ fn install_launchd(binary: &str, chrome_endpoint: Option<&str>) -> Result<()> {
     // Wait for it to start
     for _ in 0..10 {
         std::thread::sleep(std::time::Duration::from_millis(500));
-        if std::net::TcpStream::connect("127.0.0.1:9077").is_ok() {
+        if std::net::TcpStream::connect(format!("127.0.0.1:{port}")).is_ok() {
             println!("  Status: running");
             return Ok(());
         }
@@ -274,7 +259,7 @@ fn unit_path() -> PathBuf {
 }
 
 #[cfg(target_os = "linux")]
-fn install_systemd(binary: &str, chrome_endpoint: Option<&str>) -> Result<()> {
+fn install_systemd(binary: &str, chrome_endpoint: Option<&str>, port: u16) -> Result<()> {
     let path = unit_path();
     let cargo_bin = cargo_bin_dir();
     let local_bin = local_bin_dir();
@@ -333,7 +318,7 @@ WantedBy=default.target
     // Wait for it to start
     for _ in 0..10 {
         std::thread::sleep(std::time::Duration::from_millis(500));
-        if std::net::TcpStream::connect("127.0.0.1:9077").is_ok() {
+        if std::net::TcpStream::connect(format!("127.0.0.1:{port}")).is_ok() {
             println!("  Status: running");
             return Ok(());
         }
@@ -372,7 +357,7 @@ fn uninstall_systemd() -> Result<()> {
 // ---------------------------------------------------------------------------
 
 #[cfg(windows)]
-fn install_schtasks(binary: &str, chrome_endpoint: Option<&str>) -> Result<()> {
+fn install_schtasks(binary: &str, chrome_endpoint: Option<&str>, port: u16) -> Result<()> {
     let chrome_args = chrome_endpoint
         .map(|ep| format!(" --browser {ep}"))
         .unwrap_or_default();
@@ -467,7 +452,7 @@ fn install_schtasks(binary: &str, chrome_endpoint: Option<&str>) -> Result<()> {
 
     for _ in 0..10 {
         std::thread::sleep(std::time::Duration::from_millis(500));
-        if std::net::TcpStream::connect("127.0.0.1:9077").is_ok() {
+        if std::net::TcpStream::connect(format!("127.0.0.1:{port}")).is_ok() {
             println!("  Status: running");
             return Ok(());
         }

@@ -43,7 +43,7 @@ class LicenseRemoveTest extends TestCase
         ], $overrides));
     }
 
-    private function makeTrialLicense(User $user): License
+    private function makeFreeLicense(User $user): License
     {
         return License::create([
             'id' => app(LicenseService::class)->generateKey(),
@@ -170,10 +170,10 @@ class LicenseRemoveTest extends TestCase
         $this->assertNull($license->cancelled_at);
     }
 
-    public function test_remove_trial_license_returns_422(): void
+    public function test_remove_free_license_returns_422(): void
     {
         $user = $this->makeUser();
-        $trial = $this->makeTrialLicense($user);
+        $freeLicense = $this->makeFreeLicense($user);
 
         $this->partialMock(StripeService::class, function ($mock) {
             $mock->shouldNotReceive('decrementSubscriptionQuantity');
@@ -181,12 +181,12 @@ class LicenseRemoveTest extends TestCase
         });
 
         $response = $this->fromTrustedOrigin()->actingAs($user)
-            ->postJson("/api/licenses/{$trial->id}/remove");
+            ->postJson("/api/licenses/{$freeLicense->id}/remove");
 
         $response->assertStatus(422);
         $this->assertStringContainsString('free', strtolower($response->json('error') ?? ''));
-        $trial->refresh();
-        $this->assertNull($trial->cancelled_at);
+        $freeLicense->refresh();
+        $this->assertNull($freeLicense->cancelled_at);
     }
 
     public function test_remove_handles_stripe_failure_with_502(): void

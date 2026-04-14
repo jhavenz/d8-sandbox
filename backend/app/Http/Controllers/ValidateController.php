@@ -128,7 +128,12 @@ class ValidateController extends Controller
         if ($request->boolean('telemetry_extended')) {
             try {
                 $uptimeHours = is_numeric($request->input('uptime_hours')) ? (int) $request->input('uptime_hours') : null;
-                $toolCallsBucket = is_string($request->input('tool_calls_bucket')) ? substr((string) $request->input('tool_calls_bucket'), 0, 16) : null;
+                $bucket = $request->input('tool_calls_bucket');
+                $toolCallsBucket = match (true) {
+                    is_array($bucket) => json_encode($bucket),
+                    is_string($bucket) && strlen($bucket) > 0 => $bucket,
+                    default => null,
+                };
 
                 VerifyEvent::create([
                     'license_id' => $license->id,

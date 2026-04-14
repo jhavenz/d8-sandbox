@@ -49,7 +49,9 @@ impl ServerHandler for ChannelMcp {
 // ---------------------------------------------------------------------------
 
 pub async fn cmd_channel() -> Result<()> {
-    let stream_url = "http://localhost:9077/api/stream";
+    let cfg = crate::config::load(None).unwrap_or_default();
+    let port = cfg.server.port;
+    let stream_url = format!("http://localhost:{port}/api/stream");
 
     // Probe: is the daemon running?
     let client = reqwest::Client::builder()
@@ -58,7 +60,7 @@ pub async fn cmd_channel() -> Result<()> {
 
     let mut connected = false;
     for attempt in 1..=3 {
-        if client.get(stream_url).send().await.is_ok() {
+        if client.get(&stream_url).send().await.is_ok() {
             connected = true;
             break;
         }
@@ -80,7 +82,7 @@ pub async fn cmd_channel() -> Result<()> {
 
     let peer: rmcp::service::Peer<rmcp::RoleServer> = (*service).clone();
 
-    let relay = tokio::spawn(sse_relay(peer));
+    let relay = tokio::spawn(sse_relay(peer, port));
 
     let _ = service.waiting().await;
 
@@ -92,12 +94,12 @@ pub async fn cmd_channel() -> Result<()> {
 // sse_relay -- subscribe to daemon SSE, push warn/error as channel notifications
 // ---------------------------------------------------------------------------
 
-async fn sse_relay(peer: rmcp::service::Peer<rmcp::RoleServer>) {
+async fn sse_relay(peer: rmcp::service::Peer<rmcp::RoleServer>, port: u16) {
     use reqwest_eventsource::{Event, EventSource};
     use tokio_stream::StreamExt;
 
     let mut last_push = Instant::now() - Duration::from_secs(2);
-    let mut es = EventSource::get("http://localhost:9077/api/stream");
+    let mut es = EventSource::get(format!("http://localhost:{port}/api/stream"));
 
     while let Some(event) = es.next().await {
         let json_str = match event {

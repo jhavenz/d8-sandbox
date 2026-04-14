@@ -64,7 +64,7 @@ class StripeWebhookTest extends TestCase
         ]);
     }
 
-    private function makeTrial(User $user, ?\DateTimeInterface $expiresAt = null): License
+    private function makeFreeLicense(User $user, ?\DateTimeInterface $expiresAt = null): License
     {
         return License::create([
             'id' => app(LicenseService::class)->generateKey(),
@@ -160,8 +160,8 @@ class StripeWebhookTest extends TestCase
         Queue::fake();
 
         $user = $this->makeUser('checkout-byid@example.com');
-        $trial = $this->makeTrial($user);
-        $trialStart = $trial->expires_at;
+        $freeLicense = $this->makeFreeLicense($user);
+        $freeLicenseExpiry = $freeLicense->expires_at;
 
         $event = [
             'id' => 'evt_checkout_byid_'.uniqid(),
@@ -173,20 +173,20 @@ class StripeWebhookTest extends TestCase
                     'customer_email' => $user->email,
                     'customer' => 'cus_test_byid',
                     'subscription' => 'sub_test_byid',
-                    'metadata' => ['license_id' => $trial->id],
+                    'metadata' => ['license_id' => $freeLicense->id],
                 ],
             ],
         ];
 
         $this->signedPost($event)->assertOk()->assertJson(['received' => true]);
 
-        $trial->refresh();
-        $this->assertSame('cus_test_byid', $trial->stripe_customer_id);
-        $this->assertSame('sub_test_byid', $trial->stripe_subscription_id);
-        // Stacking math: old trial expiry + 1 year
+        $freeLicense->refresh();
+        $this->assertSame('cus_test_byid', $freeLicense->stripe_customer_id);
+        $this->assertSame('sub_test_byid', $freeLicense->stripe_subscription_id);
+        // Stacking math: old free license expiry + 1 year
         $this->assertTrue(
-            $trial->expires_at->greaterThan($trialStart->copy()->addYear()->subMinute()),
-            'expires_at should have stacked +1 year on top of the trial'
+            $freeLicense->expires_at->greaterThan($freeLicenseExpiry->copy()->addYear()->subMinute()),
+            'expires_at should have stacked +1 year on top of the free license'
         );
 
         Queue::assertPushed(
@@ -200,7 +200,7 @@ class StripeWebhookTest extends TestCase
         Queue::fake();
 
         $user = $this->makeUser('checkout-stale@example.com');
-        $trial = $this->makeTrial($user);
+        $freeLicense = $this->makeFreeLicense($user);
 
         $event = [
             'id' => 'evt_checkout_stale_'.uniqid(),
@@ -221,13 +221,13 @@ class StripeWebhookTest extends TestCase
         $this->signedPost($event)->assertOk()->assertJson(['received' => true]);
 
         // The handler should have fallen back to the email path and
-        // upgraded the actually-existing trial license under that email.
-        $trial->refresh();
-        $this->assertSame('sub_test_stale', $trial->stripe_subscription_id);
-        $this->assertSame('cus_test_stale', $trial->stripe_customer_id);
+        // upgraded the actually-existing free license under that email.
+        $freeLicense->refresh();
+        $this->assertSame('sub_test_stale', $freeLicense->stripe_subscription_id);
+        $this->assertSame('cus_test_stale', $freeLicense->stripe_customer_id);
         $this->assertTrue(
-            $trial->expires_at->greaterThan(now()->addDays(360)),
-            'fallback path should have stacked +1 year onto the trial'
+            $freeLicense->expires_at->greaterThan(now()->addDays(360)),
+            'fallback path should have stacked +1 year onto the free license'
         );
 
         Queue::assertPushed(
@@ -241,7 +241,7 @@ class StripeWebhookTest extends TestCase
         Queue::fake();
 
         $user = $this->makeUser('checkout-byemail@example.com');
-        $trial = $this->makeTrial($user);
+        $freeLicense = $this->makeFreeLicense($user);
 
         $event = [
             'id' => 'evt_checkout_byemail_'.uniqid(),
@@ -260,10 +260,10 @@ class StripeWebhookTest extends TestCase
 
         $this->signedPost($event)->assertOk();
 
-        $trial->refresh();
-        $this->assertSame('sub_test_byemail', $trial->stripe_subscription_id);
-        $this->assertSame('cus_test_byemail', $trial->stripe_customer_id);
-        $this->assertSame('pro', $trial->tier, 'upgrade() must flip tier to pro');
+        $freeLicense->refresh();
+        $this->assertSame('sub_test_byemail', $freeLicense->stripe_subscription_id);
+        $this->assertSame('cus_test_byemail', $freeLicense->stripe_customer_id);
+        $this->assertSame('pro', $freeLicense->tier, 'upgrade() must flip tier to pro');
 
         Queue::assertPushed(SendPurchaseConfirmationEmail::class);
     }

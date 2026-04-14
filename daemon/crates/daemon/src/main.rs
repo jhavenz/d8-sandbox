@@ -733,7 +733,8 @@ fn cmd_config_set(config_path: Option<String>, key: &str, value: &str) -> Result
     eprintln!("Set {key} = {value}");
 
     let hot_reloadable = key == "browser.endpoint";
-    let daemon_running = std::net::TcpStream::connect("127.0.0.1:9077").is_ok();
+    let cfg = config::load(None).unwrap_or_default();
+    let daemon_running = std::net::TcpStream::connect(format!("127.0.0.1:{}", cfg.server.port)).is_ok();
 
     if !hot_reloadable && daemon_running {
         eprintln!();

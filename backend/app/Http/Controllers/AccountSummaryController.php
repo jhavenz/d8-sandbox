@@ -6,6 +6,7 @@ use App\Models\License;
 use App\Services\ReassignmentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Daemon-facing endpoint called during `daemon8 setup`.
@@ -24,6 +25,11 @@ class AccountSummaryController extends Controller
         $key = $request->query('key', '');
         if (! $key || (! str_starts_with($key, 'k_') && ! str_starts_with($key, 'f_')) || strlen($key) > 30) {
             return response()->json(null, 404);
+        }
+
+        $machine = $request->query('machine', '');
+        if ($machine) {
+            Log::info('account_summary_request', ['key' => $key, 'machine' => $machine]);
         }
 
         $license = License::with(['user.licenses' => function ($query) {

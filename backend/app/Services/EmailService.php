@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Jobs\SendCancellationNoticeEmail;
 use App\Jobs\SendPurchaseConfirmationEmail;
-use App\Jobs\SendReferralCreditEmail;
 use App\Jobs\SendWaitlistConfirmationEmail;
 use Resend\Client;
 
@@ -32,11 +31,6 @@ class EmailService
     public function sendWaitlistConfirmation(string $email, string $confirmUrl): void
     {
         SendWaitlistConfirmationEmail::dispatch($email, $confirmUrl);
-    }
-
-    public function sendReferralCreditNotification(string $email, string $name, int $totalCreditCents): void
-    {
-        SendReferralCreditEmail::dispatch($email, $name, $totalCreditCents);
     }
 
     /**
@@ -91,29 +85,6 @@ class EmailService
             'to' => [$email],
             'subject' => 'Daemon8 subscription cancelled',
             'text' => "Your Daemon8 license will remain active until {$expiresAt}. After that date, the daemon will stop running.",
-        ]);
-    }
-
-    public function doSendReferralCreditNotification(string $email, string $name, int $totalCreditCents): void
-    {
-        $dollars = number_format($totalCreditCents / 100, 0);
-        $greeting = $name ? "Hi {$name}," : 'Hi,';
-
-        $this->resend->emails->send([
-            'from' => 'Daemon8 <mail@havy.tech>',
-            'to' => [$email],
-            'subject' => "You've earned \${$dollars} in referral credits",
-            'text' => implode("\n", [
-                $greeting,
-                '',
-                "You've earned \${$dollars} in referral credits on Daemon8. The credit has been",
-                'applied to your account and will automatically reduce your next invoice.',
-                '',
-                'Sign in to your dashboard to see your referral stats:',
-                '  https://daemon8.ai/dashboard',
-                '',
-                '-- The Daemon8 Team',
-            ]),
         ]);
     }
 

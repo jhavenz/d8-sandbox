@@ -28,9 +28,7 @@ const EMBEDDED_PUBLIC_KEY: [u8; PUBLIC_KEY_LENGTH] = *include_bytes!("../keys/pu
 #[derive(Debug, serde::Deserialize, Clone)]
 struct LicensePayload {
     key_v: u32,
-    #[allow(dead_code)]
     key: LicenseKey,
-    #[allow(dead_code)]
     email: String,
     expires: String,
     machine: String,
@@ -42,6 +40,10 @@ struct LicensePayload {
     status: Option<LicenseStatus>,
     #[serde(default)]
     days_remaining: Option<i64>,
+    /// Authoritative tier from the server token. Optional for backward
+    /// compatibility with tokens issued before tier was added.
+    #[serde(default)]
+    tier: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -310,8 +312,6 @@ impl LicenseGuard {
 /// Wraps `LicenseStateDb` to implement the `LicenseStatusNotifier` contract
 /// defined in `crates/types`.  Each call is synchronous and non-blocking;
 /// SQLite operations are guarded by the existing `StdMutex<Connection>`.
-// allow: constructed via LicenseGuard::notifier(), called by FORGE in Batch 4 Part B.
-#[allow(dead_code)]
 struct LicenseNotifierImpl {
     state_db: Arc<LicenseStateDb>,
     reverify_notify: Arc<Notify>,
@@ -500,6 +500,7 @@ impl LicenseGuard {
         };
 
         check_machine(&payload);
+        tracing::debug!(email = %payload.email, "license token validated");
 
         let clock_skew = detect_clock_skew(&payload);
         if clock_skew {
@@ -1180,8 +1181,6 @@ fn parse_iso_timestamp_secs(s: &str) -> i64 {
 // since both require loading and verifying the same cached token.
 // ---------------------------------------------------------------------------
 
-// Suppress dead_code warnings until gate.rs is wired in Phase 1.
-#[allow(dead_code)]
 /// Outcome of the entitlement + token-scope license checks.
 /// `None` on a field means that check passed; `Some(reason)` means it failed.
 pub(crate) struct LicenseProbe {
@@ -1239,7 +1238,12 @@ pub(crate) fn probe(config_dir: &Path) -> LicenseProbe {
     check_machine(&payload);
     let entitlement: Option<String> = None;
 
-    let tier = Some(payload.key.tier());
+    // Read authoritative tier from token, fall back to key prefix for old tokens
+    let tier = Some(match payload.tier.as_deref() {
+        Some("pro") => CapabilityTier::Pro,
+        Some("free") => CapabilityTier::Free,
+        _ => payload.key.tier(),
+    });
 
     // Token scope is independent: even a machine-bound token can expire.
     // We probe without clock-skew strictness here; strict skew enforcement
@@ -1358,7 +1362,7 @@ mod tests {
             server_time: None,
             status: None,
             days_remaining: None,
-
+            tier: None,
         };
         // Machine mismatch is analytics-only -- never returns an error.
         check_machine(&payload);
@@ -1384,7 +1388,7 @@ mod tests {
             server_time: None,
             status: None,
             days_remaining: None,
-
+            tier: None,
         };
         assert!(check_valid_until(&payload, false).is_ok());
     }
@@ -1401,7 +1405,7 @@ mod tests {
             server_time: None,
             status: None,
             days_remaining: None,
-
+            tier: None,
         };
         assert!(check_valid_until(&payload, false).is_err());
     }
@@ -1418,7 +1422,7 @@ mod tests {
             server_time: Some("2020-01-01T00:00:00Z".into()),
             status: None,
             days_remaining: None,
-
+            tier: None,
         };
         assert!(detect_clock_skew(&payload));
     }
@@ -1435,7 +1439,7 @@ mod tests {
             server_time: Some(iso_now()),
             status: None,
             days_remaining: None,
-
+            tier: None,
         };
         assert!(!detect_clock_skew(&payload));
     }
@@ -1453,7 +1457,7 @@ mod tests {
             server_time: None,
             status: None,
             days_remaining: None,
-
+            tier: None,
         };
         let info = info_from_payload(&payload);
         assert!(info.valid);
@@ -1497,7 +1501,7 @@ mod tests {
             server_time: None,
             status: Some(LicenseStatus::Expiring),
             days_remaining: Some(25),
-
+            tier: None,
         };
         let info = info_from_payload(&payload);
         assert_eq!(info.status, LicenseStatus::Expiring);
@@ -1520,7 +1524,7 @@ mod tests {
             server_time: None,
             status: Some(LicenseStatus::Expired),
             days_remaining: Some(0),
-
+            tier: None,
         };
         let info = info_from_payload(&payload);
         assert_eq!(info.status, LicenseStatus::Expired);
@@ -1540,7 +1544,7 @@ mod tests {
             server_time: None,
             status: Some(LicenseStatus::PastDue),
             days_remaining: Some(3),
-
+            tier: None,
         };
         let info = info_from_payload(&payload);
         assert_eq!(info.status, LicenseStatus::PastDue);
@@ -1619,7 +1623,6 @@ mod integration_tests {
     }
 
     #[derive(Clone, Debug)]
-    #[allow(dead_code)]
     enum MockResponse {
         ValidToken {
             valid_until: String,

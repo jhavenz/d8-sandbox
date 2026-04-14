@@ -4,7 +4,6 @@ namespace App\Services;
 
 use Stripe\BillingPortal\Session as PortalSession;
 use Stripe\Checkout\Session;
-use Stripe\CustomerBalanceTransaction;
 use Stripe\Event;
 use Stripe\Stripe;
 use Stripe\Subscription;
@@ -70,23 +69,6 @@ class StripeService
     public function retrieveCheckoutSession(string $sessionId): object
     {
         return Session::retrieve($sessionId);
-    }
-
-    /**
-     * Post a credit to a customer's Stripe balance. Amount is in cents.
-     * IMPORTANT: negative amount = credit (customer owes less).
-     *            positive amount = debit (customer owes more).
-     *
-     * @param  array<string, string>  $metadata
-     */
-    public function postCustomerBalanceCredit(string $customerId, int $amountCents, array $metadata = []): void
-    {
-        CustomerBalanceTransaction::create($customerId, [
-            'amount' => $amountCents,
-            'currency' => 'usd',
-            'description' => 'Referral credit',
-            'metadata' => $metadata,
-        ]);
     }
 
     public function decrementSubscriptionQuantity(string $subscriptionId, int $newQuantity): void

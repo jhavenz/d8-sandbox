@@ -493,13 +493,16 @@ fn write_mcp_config(tool_name: &str, config_path: &Path) -> Result<()> {
         std::fs::create_dir_all(parent)?;
     }
 
+    let port = crate::config::load(None).unwrap_or_default().server.port;
+
     // Claude Code's restricted PATH won't resolve bare "daemon8"; use the absolute path.
     let binary_path =
         std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("daemon8"));
 
+    let mcp_url = format!("http://localhost:{port}/mcp");
     let daemon8_entry = serde_json::json!({
         "type": "http",
-        "url": "http://localhost:9077/mcp"
+        "url": mcp_url,
     });
 
     let channel_entry = serde_json::json!({
@@ -518,7 +521,7 @@ fn write_mcp_config(tool_name: &str, config_path: &Path) -> Result<()> {
                 "--transport",
                 "http",
                 "daemon8",
-                "http://localhost:9077/mcp",
+                &mcp_url,
             ])
             .status()
             .map(|s| s.success())
@@ -587,7 +590,8 @@ fn write_mcp_config(tool_name: &str, config_path: &Path) -> Result<()> {
 
 fn setup_service() -> Result<()> {
     if service_installed() {
-        let addr: std::net::SocketAddr = "127.0.0.1:9077".parse().unwrap();
+        let port = crate::config::load(None).unwrap_or_default().server.port;
+        let addr: std::net::SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
         let running =
             std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_secs(1)).is_ok();
 
@@ -771,15 +775,16 @@ fn setup_telemetry(config_path: &Path) -> Result<()> {
 // ---------------------------------------------------------------------------
 
 async fn run_health_check() {
+    let port = crate::config::load(None).unwrap_or_default().server.port;
     let spinner = cliclack::spinner();
     spinner.start("Verifying daemon is running...");
 
     for attempt in 1..=8u8 {
         tokio::time::sleep(std::time::Duration::from_millis(750)).await;
-        if let Ok(resp) = reqwest::get("http://127.0.0.1:9077/health").await
+        if let Ok(resp) = reqwest::get(format!("http://127.0.0.1:{port}/health")).await
             && resp.status().is_success()
         {
-            spinner.stop("Daemon8 is running on port 9077");
+            spinner.stop(format!("Daemon8 is running on port {port}"));
             return;
         }
         if attempt < 8 {

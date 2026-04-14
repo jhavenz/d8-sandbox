@@ -110,8 +110,8 @@ class ValidateTest extends TestCase
         $response->assertJson(['error' => 'invalid license key']);
     }
 
-    // Expired trial without subscription returns 402
-    public function test_validate_rejects_expired_trial(): void
+    // Expired license without subscription returns 402
+    public function test_validate_rejects_expired_license(): void
     {
         $license = $this->makeLicense(['expires_at' => now()->subDay()]);
         RateLimiter::clear('validate-key:'.$license->id);

@@ -42,7 +42,7 @@ CORS config (`config/cors.php`) allows `SITE_URL` with credentials. The `Validat
 Google + GitHub OAuth via Socialite (`AuthController`). Stateless OAuth redirects. On callback:
 1. Check if provider account is already linked (via `user_providers` table)
 2. Check if email matches an existing user (link the new provider)
-3. Create new user + auto-create 7-day trial license
+3. Create new user + auto-create free license
 
 Users can optionally set a password for email/password login (`POST /api/auth/login`). Password is only available after first signing in via OAuth.
 
@@ -50,10 +50,10 @@ Multi-provider: a user can link both Google and GitHub to the same account. The 
 
 ### License System
 
-Each license key is a string PK: `k_` prefix + 24 random alphanumeric chars. One license = unlimited devices. Users purchase one license per account.
+Each license key is a string PK: `f_` (free) or `k_` (pro) prefix + 24 random alphanumeric chars. One license = unlimited devices. Users purchase one license per account.
 
-- **Trial**: 7-day, auto-created on first OAuth login. No Stripe, no email sent.
-- **Paid**: $100/yr, unlimited devices. Stripe subscription. `expires_at` extended by 1 year on each `invoice.paid` webhook.
+- **Free**: perpetual, auto-created on first OAuth login or email registration. Key prefix `f_`. No Stripe, no expiry.
+- **Pro**: $100/yr, unlimited devices. Stripe subscription. Key prefix `k_`. `expires_at` extended by 1 year on each `invoice.paid` webhook.
 - **Machine tracking**: `machine` (hardware SHA256 hash) and `machine_id` (UUID v4 from setup) are recorded for analytics only -- neither blocks entitlement across devices.
 - **Deactivation**: reserved for future use (e.g. lost/stolen device removal).
 
@@ -62,7 +62,7 @@ A user has one license covering all their devices.
 ### License Validation (Daemon Binary)
 
 `POST /api/validate` with `{key, machine}`:
-1. Validates key format (`k_` prefix, max 30 chars)
+1. Validates key format (`f_` or `k_` prefix, max 30 chars)
 2. Finds license, checks expiry (402 if expired without paid subscription)
 3. Binds to machine on first call, rejects mismatched machines (403)
 4. Signs a token with Ed25519 (`LicenseSigningService`) valid for 48 hours
@@ -76,7 +76,7 @@ The daemon caches this token locally and refreshes 3x/day. The Ed25519 public ke
 - `POST /api/stripe/portal` -- creates a billing portal session for managing subscriptions
 - `POST /api/stripe/webhook` -- handles `checkout.session.completed`, `invoice.paid`, `customer.subscription.deleted`
 
-On checkout completion, the trial license is upgraded (Stripe customer/subscription IDs attached, expiry stacked +1 year). Multi-license purchases (quantity 2..10) create N local license rows all sharing the same `stripe_subscription_id`. On renewal (`invoice.paid`), ALL licenses bound to that subscription extend by 1 year using stacking math: `max(expires_at, now()) + 1 year` so renewing customers never lose unused time. On cancellation, Stripe IDs are nullified but license remains active until `expires_at`.
+On checkout completion, the free license is upgraded to pro (Stripe customer/subscription IDs attached, expiry stacked +1 year). Multi-license purchases (quantity 2..10) create N local license rows all sharing the same `stripe_subscription_id`. On renewal (`invoice.paid`), ALL licenses bound to that subscription extend by 1 year using stacking math: `max(expires_at, now()) + 1 year` so renewing customers never lose unused time. On cancellation, Stripe IDs are nullified but license remains active until `expires_at`.
 
 Webhook is idempotent: every Stripe event ID is recorded in `processed_stripe_events` inside the same DB transaction as the license mutation. Duplicate deliveries are rejected via PK constraint. See `50-projects/daemonai/reference/subscription-model.md` in the vault for the canonical billing reference.
 
@@ -87,7 +87,7 @@ Resend SDK via `EmailService`. Emails sent ONLY for:
 - Cancellation notice (with expiry date)
 - Waitlist confirmation (double opt-in)
 
-NEVER email trial users. No marketing emails. No onboarding emails.
+No marketing emails. No onboarding emails.
 
 ### Waitlist
 
@@ -98,7 +98,7 @@ Pre-launch signup for non-macOS users. Double opt-in via token confirmation. The
 ```
 routes/api.php                              -- all API routes (no web routes used)
 bootstrap/app.php                           -- middleware stack (session on API routes)
-config/daemon8.php                          -- trial_days, token_validity_hours, license_private_key, site_url
+config/daemon8.php                          -- token_validity_hours, license_private_key, site_url, reassignment limits
 config/services.php                         -- google, github, stripe, resend credentials
 config/cors.php                             -- CORS for marketing site origin
 app/Http/Controllers/AuthController.php     -- OAuth flow, email/password login, session
@@ -108,7 +108,7 @@ app/Http/Controllers/StripeController.php   -- checkout, portal, webhook handler
 app/Http/Controllers/WaitlistController.php -- waitlist signup + confirmation
 app/Http/Middleware/ValidateCors.php        -- wide CORS for /api/validate only
 app/Services/LicenseSigningService.php      -- Ed25519 token signing (libsodium)
-app/Services/LicenseService.php             -- trial creation, upgrade, extend, nullify
+app/Services/LicenseService.php             -- free license creation, upgrade to pro, extend, nullify
 app/Services/StripeService.php              -- Stripe API wrapper
 app/Services/EmailService.php               -- Resend email sender
 app/Models/User.php                         -- HasUlids, has licenses + providers
@@ -142,9 +142,9 @@ Two categories of routes:
 ## Business Rules
 
 - macOS-only at launch. The backend does not enforce this; it is a marketing/distribution constraint.
-- 7-day free trial, no credit card required, no email sent to trial users.
-- $100/yr, unlimited devices. One license key per account covers all of a user's machines.
-- Trial license auto-created on first OAuth login. Only one trial created per user (keyed by email).
+- Free tier: perpetual, key prefix `f_`, no expiry, one per account. No credit card required.
+- Pro tier: $100/yr, unlimited devices, key prefix `k_`. One license key per account covers all of a user's machines.
+- Free license auto-created on first OAuth login or email registration. Only one free license created per user (keyed by email).
 - Stripe webhook is the source of truth for subscription state. Never trust client-side claims about payment status.
 - Email/password login is supplemental. Users must first sign in via OAuth, then optionally set a password.
 - Cancellation does not immediately revoke access. License remains active until `expires_at`.
@@ -158,7 +158,7 @@ Two categories of routes:
 - No Form Request classes -- validation is inline in controllers. Extract to Form Requests when validation grows complex.
 - No Policies -- authorization is inline (`$license->user_id !== $request->user()->id`). Extract to Policies when authorization logic grows.
 - Config values accessed via `config('daemon8.*')` and `config('services.*')`. Never use `env()` outside config files.
-- License keys generated by `LicenseService::generateKey()` -- not ULIDs, not UUIDs. Custom format: `k_` + 24 random chars.
+- License keys generated by `LicenseService::generateKey()` -- not ULIDs, not UUIDs. Custom format: `f_` (free) or `k_` (pro) + 24 random chars.
 - `StripeService` sets the API key in its constructor. All Stripe interactions go through this service.
 - `EmailService` catches and logs send failures silently -- email should never break the request flow.
 
@@ -195,12 +195,12 @@ Quick reference:
 ## Do Not
 
 - Do not add Sanctum or token-based auth. This API uses session auth exclusively.
-- Do not send emails to trial users. Ever.
+- Do not send emails to free-tier users. Only purchase confirmation and cancellation notices for Pro.
 - Do not change port 8977. The marketing site and Caddy config depend on it.
 - Do not use `env()` outside config files.
 - Do not expose license private key or Stripe webhook secret in responses or logs.
 - Do not add web routes. Everything is an API route with session middleware.
-- Do not change the license key format (`k_` prefix). The daemon binary validates this prefix.
+- Do not change the license key format (`f_` free, `k_` pro). The daemon binary validates these prefixes.
 - Do not trust `expires_at` alone for paid status -- always check `stripe_subscription_id` via `hasPaidSubscription()`.
 - Do not add dependencies without approval.
 - Do not create documentation files unless explicitly requested.

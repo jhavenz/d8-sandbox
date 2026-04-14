@@ -321,7 +321,9 @@ class AuthController extends Controller
             return response()->json(['status' => 'pending']);
         }
 
-        app(LicenseService::class)->createFreeLicense($user);
+        if ($user->licenses()->doesntExist()) {
+            app(LicenseService::class)->createFreeLicense($user);
+        }
 
         $user->sendEmailVerificationNotification();
 

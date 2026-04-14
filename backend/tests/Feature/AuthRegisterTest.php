@@ -39,7 +39,6 @@ class AuthRegisterTest extends TestCase
         $this->assertNull($user->email_verified_at);
         $this->assertNull($user->password);
         $this->assertNull($user->password_set_at);
-        $this->assertNotEmpty($user->referral_code);
 
         // Free license must be provisioned immediately.
         $this->assertDatabaseHas('licenses', [

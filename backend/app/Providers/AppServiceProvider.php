@@ -2,8 +2,6 @@
 
 namespace App\Providers;
 
-use App\Models\User;
-use App\Observers\UserObserver;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -18,8 +16,6 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        User::observe(UserObserver::class);
-
         // Layered rate limit on /api/validate: per-IP 60/min (broad cap)
         // AND per-key 6/hr (caps damage from a single compromised key
         // regardless of attacker IP rotation).

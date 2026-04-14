@@ -113,7 +113,7 @@ class OAuthCallbackTest extends TestCase
             'provider_id' => 'github-456',
         ]);
 
-        // Only one user, only one license (no duplicate trial)
+        // Only one user, only one license (no duplicate free license)
         $this->assertSame(1, User::where('email', 'linker@example.com')->count());
         $this->assertSame(1, License::where('user_id', $user->id)->count());
     }
@@ -197,7 +197,7 @@ class OAuthCallbackTest extends TestCase
     // savepoint fix, because SQLite doesn't abort the enclosing transaction
     // on a unique-violation the way Postgres does. The test proves the
     // CORRECT behavior (recover onto the winning row, do not double-create
-    // a trial) but only fully exercises the Postgres-specific failure mode
+    // a free license) but only fully exercises the Postgres-specific failure mode
     // when run against Postgres.
     public function test_callback_recovers_when_user_email_already_exists_mid_transaction(): void
     {
@@ -224,7 +224,7 @@ class OAuthCallbackTest extends TestCase
             'provider_id' => 'google-new-provider-id',
         ]);
 
-        // No new trial license was created for the pre-existing user
+        // No new free license was created for the pre-existing user
         // (they may or may not have one already, but the recovery path
         // must not auto-create one).
         $this->assertSame(0, License::where('user_id', $existing->id)->count());

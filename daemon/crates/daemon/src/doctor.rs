@@ -262,13 +262,15 @@ fn check_data_dir(cfg: &config::Config) -> Check {
 }
 
 fn check_port(port: u16) -> Check {
+    // Leak is intentional: doctor is a one-shot CLI command, runs once, exits.
+    let name: &'static str = Box::leak(format!("port {port}").into_boxed_str());
     match TcpListener::bind(format!("127.0.0.1:{port}")) {
         Ok(_) => Check {
-            name: "port 9077",
+            name,
             result: CheckResult::Ok,
         },
         Err(_) => Check {
-            name: "port 9077",
+            name,
             result: CheckResult::Warn("in use (another daemon may be running)".into()),
         },
     }
