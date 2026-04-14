@@ -8,7 +8,6 @@ use App\Models\License;
 use App\Models\ProcessedStripeEvent;
 use App\Models\User;
 use App\Services\LicenseService;
-use App\Services\StripeService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
@@ -22,12 +21,8 @@ use Tests\TestCase;
  * dedupe + transaction + handler path executes. No mocking of
  * StripeService::constructWebhookEvent.
  *
- * The Session::retrieve call inside handleCheckoutCompleted (used to
- * fetch line_items.quantity) is exercised only in its failure branch
- * here, because no live Stripe API key is configured in tests. The
- * handler's try/catch falls back to quantity=1, which is correct for
- * all single-license assertions below. Multi-license quantity flows
- * are covered by direct LicenseService tests elsewhere.
+ * Quantity is always 1 (unlimited devices per license). The product
+ * model is Free tier (perpetual) + Pro tier ($100/yr, unlimited devices).
  */
 class StripeWebhookTest extends TestCase
 {
@@ -268,54 +263,9 @@ class StripeWebhookTest extends TestCase
         $trial->refresh();
         $this->assertSame('sub_test_byemail', $trial->stripe_subscription_id);
         $this->assertSame('cus_test_byemail', $trial->stripe_customer_id);
+        $this->assertSame('pro', $trial->tier, 'upgrade() must flip tier to pro');
 
         Queue::assertPushed(SendPurchaseConfirmationEmail::class);
-    }
-
-    public function test_checkout_completed_with_quantity_three_creates_three_licenses(): void
-    {
-        Queue::fake();
-
-        // Partial-mock StripeService so retrieveCheckoutQuantity returns 3
-        // while leaving constructWebhookEvent intact -- the signed payload
-        // must still verify against the real webhook secret.
-        $this->partialMock(
-            StripeService::class,
-            fn ($mock) => $mock->shouldReceive('retrieveCheckoutQuantity')->andReturn(3)
-        );
-
-        $user = $this->makeUser('multi-qty@example.com');
-        $trial = $this->makeTrial($user);
-
-        $event = [
-            'id' => 'evt_checkout_multi_'.uniqid(),
-            'type' => 'checkout.session.completed',
-            'data' => [
-                'object' => [
-                    'id' => 'cs_test_multi_'.uniqid(),
-                    'object' => 'checkout.session',
-                    'customer_email' => $user->email,
-                    'customer' => 'cus_multi_qty',
-                    'subscription' => 'sub_multi_qty',
-                    'metadata' => ['license_id' => $trial->id],
-                ],
-            ],
-        ];
-
-        $this->signedPost($event)->assertOk();
-
-        // Exactly three licenses share the new subscription: the upgraded
-        // trial plus two newly-created paid licenses.
-        $this->assertSame(3, License::where('stripe_subscription_id', 'sub_multi_qty')->count());
-
-        $subLicenses = License::where('stripe_subscription_id', 'sub_multi_qty')->get();
-        foreach ($subLicenses as $lic) {
-            $this->assertSame($user->id, $lic->user_id);
-            $this->assertSame('cus_multi_qty', $lic->stripe_customer_id);
-        }
-
-        // Exactly one purchase confirmation email, regardless of quantity.
-        Queue::assertPushed(SendPurchaseConfirmationEmail::class, 1);
     }
 
     // =====================================================================

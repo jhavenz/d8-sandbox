@@ -2,10 +2,8 @@
 
 namespace App\Services;
 
-use Illuminate\Support\Facades\Log;
 use Stripe\BillingPortal\Session as PortalSession;
 use Stripe\Checkout\Session;
-use Stripe\Customer;
 use Stripe\CustomerBalanceTransaction;
 use Stripe\Event;
 use Stripe\Stripe;
@@ -36,11 +34,6 @@ class StripeService
             'line_items' => [[
                 'price' => config('services.stripe.price_id'),
                 'quantity' => 1,
-                'adjustable_quantity' => [
-                    'enabled' => true,
-                    'minimum' => 1,
-                    'maximum' => 10,
-                ],
             ]],
             'metadata' => $metadata,
             // {CHECKOUT_SESSION_ID} is a Stripe template variable expanded server-side.
@@ -77,26 +70,6 @@ class StripeService
     public function retrieveCheckoutSession(string $sessionId): object
     {
         return Session::retrieve($sessionId);
-    }
-
-    public function retrieveCheckoutQuantity(string $sessionId): int
-    {
-        try {
-            $lineItems = Session::retrieve($sessionId, [
-                'expand' => ['line_items'],
-            ])->line_items;
-
-            if ($lineItems?->data) {
-                return (int) ($lineItems->data[0]->quantity ?? 1);
-            }
-        } catch (\Throwable $e) {
-            Log::warning('failed to retrieve checkout line items, defaulting quantity to 1', [
-                'session_id' => $sessionId,
-                'error' => $e->getMessage(),
-            ]);
-        }
-
-        return 1;
     }
 
     /**

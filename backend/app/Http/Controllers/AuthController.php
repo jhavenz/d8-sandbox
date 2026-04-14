@@ -269,6 +269,65 @@ class AuthController extends Controller
         return redirect(config('daemon8.site_url').'/dashboard?verify=success');
     }
 
+    public function register(Request $request): JsonResponse
+    {
+        try {
+            $request->validate([
+                'email' => 'required|email',
+            ]);
+        } catch (ValidationException $e) {
+            $first = collect($e->errors())->flatten()->first();
+
+            return response()->json(['error' => $first ?? 'Invalid input.'], 422);
+        }
+
+        $email = $request->input('email');
+
+        $existing = User::where('email', $email)->first();
+
+        if ($existing) {
+            if ($existing->hasVerifiedEmail()) {
+                return response()->json(['status' => 'exists']);
+            }
+
+            // Unverified: resend the verification email and tell the frontend
+            // to show the "check your inbox" screen.
+            $existing->sendEmailVerificationNotification();
+
+            return response()->json(['status' => 'pending']);
+        }
+
+        // New user: create inside a SAVEPOINT so a unique-email race doesn't
+        // poison the outer request context.
+        try {
+            $user = DB::transaction(function () use ($email) {
+                return User::create([
+                    'email' => $email,
+                    'name' => '',
+                    'password' => null,
+                    'password_set_at' => null,
+                ]);
+            });
+        } catch (UniqueConstraintViolationException) {
+            // A concurrent request won the race. Treat as pending.
+            $user = User::where('email', $email)->firstOrFail();
+
+            if ($user->hasVerifiedEmail()) {
+                return response()->json(['status' => 'exists']);
+            }
+
+            $user->sendEmailVerificationNotification();
+
+            return response()->json(['status' => 'pending']);
+        }
+
+        app(LicenseService::class)->createFreeLicense($user);
+
+        $user->sendEmailVerificationNotification();
+
+        return response()->json(['status' => 'created'], 201);
+    }
+
     public function resendVerification(Request $request): JsonResponse
     {
         if ($request->user()->hasVerifiedEmail()) {

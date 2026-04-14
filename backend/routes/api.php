@@ -17,6 +17,9 @@ Route::get('/auth/{provider}', [AuthController::class, 'redirect'])
 Route::get('/auth/callback/{provider}', [AuthController::class, 'callback'])
     ->where('provider', 'google|github');
 
+Route::post('/auth/register', [AuthController::class, 'register'])
+    ->middleware(['throttle:10,1', 'origin']);
+
 Route::post('/auth/login', [AuthController::class, 'login'])
     ->middleware(['throttle:5,1', 'origin']);
 
@@ -47,6 +50,7 @@ Route::middleware(['auth', 'origin'])->group(function () {
     Route::post('/licenses/{license}/deactivate', [LicenseController::class, 'deactivate']);
     Route::post('/licenses/{license}/remove', [LicenseController::class, 'remove']);
     Route::get('/licenses/{license}/stripe-customer', [LicenseController::class, 'stripeCustomer']);
+    Route::get('/licenses/{license}/devices', [LicenseController::class, 'devices']);
 
     // Re-verify: literal route before wildcard to prevent 're-verify' being
     // treated as a license model ID in the {license} binding below.

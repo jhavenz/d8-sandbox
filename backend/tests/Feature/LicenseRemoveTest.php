@@ -184,7 +184,7 @@ class LicenseRemoveTest extends TestCase
             ->postJson("/api/licenses/{$trial->id}/remove");
 
         $response->assertStatus(422);
-        $this->assertStringContainsString('trial', strtolower($response->json('error') ?? ''));
+        $this->assertStringContainsString('free', strtolower($response->json('error') ?? ''));
         $trial->refresh();
         $this->assertNull($trial->cancelled_at);
     }

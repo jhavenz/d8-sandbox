@@ -33,30 +33,21 @@ class LicenseService
         ]);
     }
 
-    public function createTrialLicense(User $user): License
-    {
-        return License::create([
-            'id' => $this->generateKey(),
-            'user_id' => $user->id,
-            'email' => $user->email,
-            'expires_at' => now()->addDays(config('daemon8.trial_days')),
-        ]);
-    }
-
     public function createPaidLicense(User $user, string $customerId, string $subscriptionId): License
     {
         return License::create([
             'id' => $this->generateKey(),
             'user_id' => $user->id,
             'email' => $user->email,
+            'tier' => 'pro',
             'stripe_customer_id' => $customerId,
             'stripe_subscription_id' => $subscriptionId,
             'expires_at' => now()->addYear(),
         ]);
     }
 
-    // Caller must be inside a DB transaction. Stacking math preserves
-    // unused trial days when upgrading mid-trial.
+    // Caller must be inside a DB transaction. Flips tier to pro and
+    // attaches Stripe IDs. Stacking math: max(expires_at, now()) + 1y.
     public function upgrade(string $email, string $customerId, string $subscriptionId): License
     {
         $license = License::where('email', $email)
@@ -65,6 +56,7 @@ class LicenseService
             ->firstOrFail();
 
         $license->update([
+            'tier' => 'pro',
             'stripe_customer_id' => $customerId,
             'stripe_subscription_id' => $subscriptionId,
             'expires_at' => $this->stackYear($license->expires_at),
@@ -138,7 +130,7 @@ class LicenseService
             }
 
             if ($fresh->stripe_subscription_id === null) {
-                throw new \RuntimeException('cannot cancel a trial license');
+                throw new \RuntimeException('cannot cancel a free license');
             }
 
             $subId = $fresh->stripe_subscription_id;

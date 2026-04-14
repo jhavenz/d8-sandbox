@@ -26,8 +26,9 @@ class StripeController extends Controller
     {
         $user = $request->user();
 
-        // v2: Free users have no license record; pass null so the webhook
-        // creates a new paid license via createPaidLicense() on completion.
+        // No license_id metadata: the webhook finds the user's free license
+        // via upgrade() and flips its tier to pro. If upgrade() can't find
+        // an unsubscribed license (edge case), it falls back to createPaidLicense().
         $session = $stripe->createCheckoutSession($user->email, null);
 
         if (! $session->url) {
@@ -77,15 +78,8 @@ class StripeController extends Controller
             return response()->json(['received' => true, 'idempotent' => true]);
         }
 
-        // Pre-fetch anything requiring network I/O before opening the transaction
-        // so we don't hold row locks across a Stripe round-trip.
-        $checkoutQuantity = 1;
-        if ($event->type === 'checkout.session.completed') {
-            $checkoutQuantity = $stripe->retrieveCheckoutQuantity($event->data->object->id);
-        }
-
         try {
-            DB::transaction(function () use ($event, $licenseService, $emailService, $checkoutQuantity) {
+            DB::transaction(function () use ($event, $licenseService, $emailService) {
                 // Claim the event ID first; a racing retry hits the PK constraint
                 // and the whole transaction rolls back cleanly.
                 ProcessedStripeEvent::create([
@@ -99,7 +93,6 @@ class StripeController extends Controller
                         $event->data->object,
                         $licenseService,
                         $emailService,
-                        $checkoutQuantity,
                     ),
                     'invoice.paid' => $this->handleInvoicePaid(
                         $event->data->object,
@@ -138,7 +131,6 @@ class StripeController extends Controller
         Session $session,
         LicenseService $licenseService,
         EmailService $emailService,
-        int $quantity,
     ): void {
         $email = $session->customer_email ?? $session->customer_details?->email;
         if (! $email) {
@@ -161,6 +153,7 @@ class StripeController extends Controller
         if ($license) {
             // Direct metadata-bound path: existing license ID was in checkout metadata.
             $license->update([
+                'tier' => 'pro',
                 'stripe_customer_id' => $customerId,
                 'stripe_subscription_id' => $subscriptionId,
                 'expires_at' => ($license->expires_at && $license->expires_at->isFuture()
@@ -176,35 +169,20 @@ class StripeController extends Controller
                 ]);
             }
 
-            // Try the email-based upgrade path first. Under v2 this will throw
-            // ModelNotFoundException for any user who has no existing license record
-            // (i.e. all Free users). The catch below handles that as the normal path.
-            // Log the branch so we can measure how often v1-style records are still
-            // being hit in production; when the count reaches zero we can delete upgrade().
+            // Free users have an f_ license with no stripe_subscription_id.
+            // upgrade() finds it, flips tier to pro, and attaches Stripe IDs.
+            // If no unsubscribed license exists (edge case), fall back to
+            // creating a new paid license.
             try {
-                Log::info('stripe.checkout_upgrade_v1_path', [
-                    'session_id' => $session->id,
-                    'email' => $email,
-                ]);
                 $licenseService->upgrade($email, $customerId, $subscriptionId);
             } catch (ModelNotFoundException) {
-                // v2 normal case: Free user has no existing license record.
-                // Lookup the user by email and create the first paid license.
                 $user = User::where('email', $email)->firstOrFail();
                 $licenseService->createPaidLicense($user, $customerId, $subscriptionId);
             }
         }
 
-        // Every license on this subscription shares the same
-        // stripe_subscription_id; that's how extend()/nullifySubscription() find them.
-        $user = User::where('email', $email)->first();
-        if ($user && $quantity > 1) {
-            for ($i = 1; $i < $quantity; $i++) {
-                $licenseService->createPaidLicense($user, $customerId, $subscriptionId);
-            }
-        }
-
         // Sync user-level stripe_customer_id.
+        $user = User::where('email', $email)->first();
         if ($user && ! $user->stripe_customer_id) {
             $user->update(['stripe_customer_id' => $customerId]);
         }

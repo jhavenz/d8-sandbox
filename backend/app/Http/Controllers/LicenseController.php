@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\License;
+use App\Models\MachinePing;
 use App\Services\LicenseService;
 use App\Services\ReassignmentLimitException;
 use App\Services\ReassignmentService;
@@ -110,5 +111,24 @@ class LicenseController extends Controller
         return response()->json([
             'stripe_customer_id' => $license->stripe_customer_id,
         ]);
+    }
+
+    public function devices(Request $request, License $license): JsonResponse
+    {
+        if ($license->user_id !== $request->user()->id) {
+            abort(403);
+        }
+
+        $devices = MachinePing::where('license_id', $license->id)
+            ->orderByDesc('last_seen_at')
+            ->get(['machine_id', 'os', 'os_version', 'daemon_version', 'last_seen_at']);
+
+        return response()->json($devices->map(fn (MachinePing $ping) => [
+            'machine_id' => $ping->machine_id,
+            'os' => $ping->os,
+            'os_version' => $ping->os_version,
+            'daemon_version' => $ping->daemon_version,
+            'last_seen_at' => $ping->last_seen_at?->toISOString(),
+        ]));
     }
 }
