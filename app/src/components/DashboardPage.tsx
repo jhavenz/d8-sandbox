@@ -53,6 +53,7 @@ export function DashboardPage() {
   const [showSetup, setShowSetup] = useState(false)
   const [devices, setDevices] = useState<Device[]>([])
   const [checkoutSuccess, setCheckoutSuccess] = useState(false)
+  const [stripeError, setStripeError] = useState('')
 
   const proLicense = licenses.find(
     (l: License) => l.tier === 'pro' && (l.status === 'active' || l.status === 'expiring'),
@@ -86,21 +87,23 @@ export function DashboardPage() {
   }, [isPro, proLicense])
 
   const handleUpgrade = async () => {
+    setStripeError('')
     try {
       const result = await createStripeCheckoutFn()
       window.location.href = result.url
     } catch {
-      // Checkout creation failed silently
+      setStripeError('Something went wrong. Please try again.')
     }
   }
 
   const handleManageSubscription = async () => {
     if (!proLicense) return
+    setStripeError('')
     try {
       const result = await createStripePortalFn({ data: { licenseId: proLicense.id } })
       window.location.href = result.url
     } catch {
-      // Portal creation failed silently
+      setStripeError('Something went wrong. Please try again.')
     }
   }
 
@@ -115,7 +118,7 @@ export function DashboardPage() {
               Welcome to Daemon8 Pro
             </p>
             <p className="text-[14px] text-d8-text-muted mt-1">
-              Your subscription is active. Install the daemon on any device using the command below.
+              Your paid plan is active. Install the daemon on any device using the command below.
             </p>
           </div>
         )}
@@ -125,7 +128,9 @@ export function DashboardPage() {
             <p className="text-[13px] text-d8-primary tracking-[0.05em] mb-1" style={{ fontWeight: 500 }}>FREE PLAN</p>
             <h1 className="text-[28px] text-d8-text tracking-[-0.02em] mb-2">Daemon8 Free</h1>
             <p className="text-[15px] text-d8-text-muted mb-6">
-              Application telemetry and multi-agent coordination are ready. Install the daemon using your install command below.
+              Free lets your agents observe the shared stream. Install the daemon using
+              your account command below, then connect your tool and start reading what
+              is already happening.
             </p>
 
             <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">
@@ -147,9 +152,10 @@ export function DashboardPage() {
             </div>
 
             <div className="border border-d8-primary/30 rounded-[8px] bg-d8-surface-2 p-5 text-center">
-              <p className="text-[15px] text-d8-text mb-2" style={{ fontWeight: 500 }}>Want browser and device observation?</p>
+              <p className="text-[15px] text-d8-text mb-2" style={{ fontWeight: 500 }}>Want agents to act through the stream?</p>
               <p className="text-[14px] text-d8-text-muted mb-4">
-                Upgrade to Pro for CDP browser access, ADB device logs, and active control tools. Unlimited devices.
+                Go paid for browser and device control, screenshots, DOM work, storage
+                actions, and the rest of the command surface. Unlimited devices.
               </p>
               <button
                 onClick={handleUpgrade}
@@ -158,6 +164,7 @@ export function DashboardPage() {
               >
                 Upgrade to Pro &mdash; $100/year
               </button>
+              {stripeError && <p className="text-[13px] text-d8-error mt-2">{stripeError}</p>}
             </div>
           </div>
         ) : (
@@ -165,7 +172,7 @@ export function DashboardPage() {
             <div className="mb-6">
               <p className="text-[13px] text-d8-text-muted tracking-[0.05em] mb-1" style={{ fontWeight: 500 }}>PRO SUBSCRIPTION</p>
               <h1 className="text-[28px] text-d8-text tracking-[-0.02em] mb-1">Daemon8 Pro</h1>
-              <p className="text-[15px] text-d8-text-muted">Unlimited devices. Browser and device observation included.</p>
+              <p className="text-[15px] text-d8-text-muted">Unlimited devices. Paid lets agents act through the same shared stream they already observe.</p>
             </div>
 
             <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 overflow-hidden mb-6">
@@ -194,7 +201,7 @@ export function DashboardPage() {
                 </div>
 
                 <div className="mb-4">
-                  <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-1" style={{ fontWeight: 500 }}>ACCOUNT TOKEN</p>
+                  <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-1" style={{ fontWeight: 500 }}>INSTALL TOKEN</p>
                   <div className="flex items-center gap-2">
                     <code className="font-mono text-[13px] text-d8-text">{showKey ? proLicense.id : masked}</code>
                     <button
@@ -228,6 +235,7 @@ export function DashboardPage() {
                     Manage Subscription
                   </button>
                 </div>
+                {stripeError && <p className="text-[13px] text-d8-error mt-2">{stripeError}</p>}
               </div>
             </div>
 
@@ -239,7 +247,7 @@ export function DashboardPage() {
                   <CopyButton text={installCmd} />
                 </div>
               </div>
-              <p className="text-[12px] text-d8-text-muted mt-2">Run this command on any machine. Your Pro subscription covers unlimited devices.</p>
+              <p className="text-[12px] text-d8-text-muted mt-2">Run this command on any device. Your paid plan covers unlimited devices.</p>
             </div>
 
             <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">

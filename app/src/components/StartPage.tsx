@@ -4,7 +4,7 @@ import { Wordmark } from './Wordmark'
 import { CopyButton } from './CopyButton'
 import { Footer } from './Footer'
 import { Mail, CheckCircle } from 'lucide-react'
-import { registerWithEmailFn, getSession, getFreeLicenseFn, getApiBaseUrl } from '#/lib/server'
+import { registerWithEmailFn, getSession, getFreeLicenseFn, getApiBaseUrl, resendVerificationFn } from '#/lib/server'
 
 type Step = 'signup' | 'verify' | 'install'
 
@@ -15,6 +15,7 @@ export function StartPage() {
   const [loading, setLoading] = useState(false)
   const [freeLicenseId, setFreeLicenseId] = useState<string | null>(null)
   const [apiBase, setApiBase] = useState('')
+  const [resendSent, setResendSent] = useState(false)
 
   useEffect(() => {
     getApiBaseUrl().then(setApiBase)
@@ -111,7 +112,8 @@ export function StartPage() {
               <p className="text-[13px] text-d8-primary tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>FREE FOREVER</p>
               <h1 className="text-[32px] md:text-[44px] text-d8-text tracking-[-0.02em] mb-4">Get started with Daemon8</h1>
               <p className="text-[16px] text-d8-text-muted leading-relaxed mb-8">
-                Create your account to get started with Daemon8. After verifying your email, visit your dashboard to get your unique install command.
+                Create your account to get started with Daemon8. After verifying your
+                email, you will get the install command tied to your account.
               </p>
 
               <div className="space-y-3 mb-4">
@@ -167,7 +169,7 @@ export function StartPage() {
 
               <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">
                 <p className="text-[13px] text-d8-text-muted tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>WHY VERIFY?</p>
-                <p className="text-[14px] text-d8-text-muted">Your install URL includes a token tied to your verified email. This ensures only you can activate the daemon on your machine.</p>
+                <p className="text-[14px] text-d8-text-muted">Your install URL includes a token tied to your verified account. That keeps the setup flow attached to the right account context without making you manage the details by hand.</p>
               </div>
 
               {error && <p className="text-[13px] text-d8-error mb-4">{error}</p>}
@@ -181,7 +183,21 @@ export function StartPage() {
                 {loading ? 'Checking...' : "I've verified my email"}
               </button>
               <p className="mt-4 text-[13px] text-d8-text-muted">
-                Didn't receive it? <button className="text-d8-primary hover:opacity-80 transition-opacity">Resend verification email</button>
+                {resendSent ? (
+                  <span className="text-d8-primary">Sent! Check your inbox.</span>
+                ) : (
+                  <>Didn't receive it?{' '}
+                    <button
+                      onClick={async () => {
+                        await resendVerificationFn()
+                        setResendSent(true)
+                      }}
+                      className="text-d8-primary hover:opacity-80 transition-opacity"
+                    >
+                      Resend verification email
+                    </button>
+                  </>
+                )}
               </p>
             </div>
           )}
@@ -201,7 +217,9 @@ export function StartPage() {
 
               <h1 className="text-[32px] md:text-[44px] text-d8-text tracking-[-0.02em] mb-4">Install Daemon8</h1>
               <p className="text-[16px] text-d8-text-muted leading-relaxed mb-6">
-                Copy your install command from your dashboard and paste it in your terminal. The installer detects your platform, verifies your token, downloads the binary, and starts the daemon.
+                Copy your install command from your dashboard and paste it in your
+                terminal. The installer detects your platform, verifies your account
+                token, downloads the binary, and hands off to setup.
               </p>
 
               <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>
@@ -223,14 +241,14 @@ export function StartPage() {
                 <div>
                   <p className="text-[14px] text-d8-text mb-1" style={{ fontWeight: 500 }}>Want more?</p>
                   <p className="text-[14px] text-d8-text-muted">
-                    Browser CDP and device observation with{' '}
+                    Go paid when you want agents to act through the same stream with{' '}
                     <Link to="/dashboard" className="text-d8-primary hover:opacity-80 transition-opacity">Pro &mdash; $100/year</Link>.
                   </p>
                 </div>
                 <div>
                   <p className="text-[14px] text-d8-text mb-1" style={{ fontWeight: 500 }}>Manage your account</p>
                   <p className="text-[14px] text-d8-text-muted">
-                    Visit your <Link to="/dashboard" className="text-d8-primary hover:opacity-80 transition-opacity">dashboard</Link> to view your install command anytime, manage licenses, or upgrade to Pro.
+                    Visit your <Link to="/dashboard" className="text-d8-primary hover:opacity-80 transition-opacity">dashboard</Link> to view your install command anytime, manage your plan, or go paid later.
                   </p>
                 </div>
               </div>

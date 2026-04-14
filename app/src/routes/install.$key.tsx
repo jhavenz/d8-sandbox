@@ -5,7 +5,7 @@ const INSTALL_SCRIPT = `#!/usr/bin/env bash
 set -euo pipefail
 
 # Daemon8 installer
-# License key: __LICENSE_KEY__
+# Install token: __LICENSE_KEY__
 
 GREEN="\\033[0;32m"
 BLUE="\\033[0;34m"
@@ -89,8 +89,8 @@ ok "Installed to \${INSTALL_DIR}/daemon8"
 step 2 $TOTAL_STEPS "Run setup"
 
 # Hand off to the daemon's interactive setup wizard.
-# The daemon owns all config writing -- the license key is passed directly
-# so setup can write it to the correct platform config path and activate it.
+# The daemon owns all config writing -- the install token is passed directly
+# so setup can write the right account-backed config for this machine.
 echo ""
 "\${INSTALL_DIR}/daemon8" setup --license-key "$LICENSE_KEY"
 `
@@ -98,7 +98,7 @@ echo ""
 export const Route = createFileRoute('/install/$key')({
   head: () => seo({
     title: 'Install Daemon8',
-    description: 'Activate your Daemon8 license and install the binary.',
+    description: 'Install the Daemon8 binary and continue setup for your account.',
     path: '/install',
   }),
   component: () => {
