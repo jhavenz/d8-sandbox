@@ -29,6 +29,7 @@ export function seo({ title, description, path, image }: SeoOptions) {
       { name: 'twitter:card', content: 'summary_large_image' },
       { name: 'twitter:title', content: fullTitle },
       { name: 'twitter:description', content: desc },
+      { name: 'twitter:image', content: ogImage.startsWith('http') ? ogImage : `${SITE_URL}${ogImage}` },
     ],
     links: [
       { rel: 'canonical', href: canonical },

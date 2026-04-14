@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { verifyEmailFn } from '#/lib/server'
 
 export const Route = createFileRoute('/verify-email')({
+  head: () => ({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] }),
   validateSearch: (search: Record<string, unknown>) => ({
     id: (search.id as string) || '',
     hash: (search.hash as string) || '',

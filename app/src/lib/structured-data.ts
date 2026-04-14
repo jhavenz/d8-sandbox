@@ -10,8 +10,9 @@ export function organizationSchema() {
   return {
     '@type': 'Organization',
     '@id': `${SITE_URL}/#organization`,
-    name: 'Havy.tech LLC',
-    url: 'https://havy.tech',
+    name: SITE_NAME,
+    url: SITE_URL,
+    logo: { '@type': 'ImageObject', url: `${SITE_URL}/icon.svg` },
     contactPoint: {
       '@type': 'ContactPoint',
       email: 'mail@havy.tech',
@@ -25,6 +26,7 @@ export function webSiteSchema() {
     '@type': 'WebSite',
     '@id': `${SITE_URL}/#website`,
     name: SITE_NAME,
+    description: DEFAULT_DESCRIPTION,
     url: SITE_URL,
     publisher: { '@id': `${SITE_URL}/#organization` },
   }

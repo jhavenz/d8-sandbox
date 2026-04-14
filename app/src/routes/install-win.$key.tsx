@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { seo } from '#/lib/seo'
 
 const INSTALL_SCRIPT = `$ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -32,6 +33,14 @@ Write-Host "[3/3] Running setup..."
 `
 
 export const Route = createFileRoute('/install-win/$key')({
+  head: () => {
+    const s = seo({
+      title: 'Install Daemon8 for Windows',
+      description: 'Install the Daemon8 binary on Windows using your account license key.',
+      path: '/install-win',
+    })
+    return { title: s.title, meta: s.meta, links: s.links }
+  },
   component: () => {
     if (typeof window !== 'undefined') {
       window.location.href = '/dashboard'
