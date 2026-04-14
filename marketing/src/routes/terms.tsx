@@ -33,29 +33,21 @@ function TermsPage() {
 
         <h2>License</h2>
         <p>
-          Daemon8 is commercial software. A valid license key is required to run the daemon
-          beyond the 7-day free trial. Each license key is bound to a single machine. You may
-          transfer a license to a different machine by deactivating it from your dashboard first.
+          Daemon8 is commercial software. It is available in two tiers: Free (perpetual, no
+          payment required) and Pro ($100/year, unlimited devices). A Pro license key is required
+          to access Pro features. Free accounts require no license key.
         </p>
 
         <h3>License Scope</h3>
         <ul>
-          <li>Each license permits use on one (1) device at a time</li>
+          <li>A Pro license covers unlimited devices under a single account</li>
           <li>Licenses are non-transferable to other users</li>
-          <li>You may purchase multiple licenses for multiple devices</li>
           <li>The daemon binary may not be redistributed, reverse-engineered, or modified</li>
         </ul>
 
-        <h2>Free Trial</h2>
-        <p>
-          New accounts receive a 7-day free trial with full functionality. No payment information
-          is required to start a trial. After the trial expires, the daemon stops running until
-          you upgrade to a paid subscription.
-        </p>
-
         <h2>Subscriptions and Billing</h2>
         <ul>
-          <li>Paid licenses are billed annually at the current price ($50/year per device)</li>
+          <li>Paid licenses are billed annually at the current price ($100/year, unlimited devices)</li>
           <li>Subscriptions renew automatically unless cancelled</li>
           <li>You may cancel at any time from the dashboard -- your license remains active until the end of the billing period</li>
           <li>Refunds are handled on a case-by-case basis -- contact us within 14 days of purchase</li>

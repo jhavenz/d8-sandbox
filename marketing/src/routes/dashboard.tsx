@@ -262,7 +262,7 @@ function FreeDashboard({ apiBase, emailVerified }: { apiBase: string; emailVerif
           disabled={loading}
           className="da-btn da-btn--primary"
         >
-          {loading ? 'Redirecting...' : 'Upgrade to Pro — $50/year'}
+          {loading ? 'Redirecting...' : 'Upgrade to Pro — $100/year'}
         </button>
         {error && <div className="da-auth-error" style={{ marginTop: '0.75rem' }}>{error}</div>}
       </div>

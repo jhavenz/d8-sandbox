@@ -72,6 +72,11 @@ mkdir -p "$INSTALL_DIR"
 mv "$TMPDIR/daemon8" "$INSTALL_DIR/daemon8"
 chmod +x "$INSTALL_DIR/daemon8"
 
+# macOS: launchd refuses to run unsigned binaries downloaded from the internet
+if [ "$(uname -s)" = "Darwin" ]; then
+  codesign --force --sign - "\${INSTALL_DIR}/daemon8" 2>/dev/null || true
+fi
+
 # Install the LICENSE file next to the binary so the setup wizard can find it.
 if [ -f "$TMPDIR/LICENSE" ]; then
   cp "$TMPDIR/LICENSE" "$INSTALL_DIR/LICENSE"
@@ -106,7 +111,8 @@ export const Route = createFileRoute('/install/$key')({
     handlers: {
       GET: async ({ params }) => {
         const { key } = params
-        if (!key || !key.startsWith('k_') || key.length < 26 || key.length > 30) {
+        const validPrefix = key.startsWith('k_') || key.startsWith('f_')
+        if (!key || !validPrefix || key.length < 26 || key.length > 34) {
           return new Response('invalid key', { status: 400, headers: { 'Content-Type': 'text/plain' } })
         }
 

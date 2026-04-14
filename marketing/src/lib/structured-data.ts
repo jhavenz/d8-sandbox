@@ -42,11 +42,11 @@ export function webApplicationSchema() {
     publisher: { '@id': `${SITE_URL}/#organization` },
     offers: {
       '@type': 'Offer',
-      price: '50.00',
+      price: '100.00',
       priceCurrency: 'USD',
       availability: 'https://schema.org/InStock',
       url: `${SITE_URL}/#pricing`,
-      description: 'Per device, per year. Free 7-day trial, no credit card required.',
+      description: 'Unlimited devices, per year. Free 7-day trial, no credit card required.',
     },
   }
 }

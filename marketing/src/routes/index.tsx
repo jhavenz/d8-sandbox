@@ -318,7 +318,7 @@ function ProFeatures() {
 
       <ScrollReveal delay={0.1}>
         <a href="/login" className="da-btn da-btn--primary da-pro__cta">
-          Get Pro &mdash; $50/device/year
+          Get Pro &mdash; $100/year
         </a>
       </ScrollReveal>
     </section>
@@ -387,11 +387,11 @@ function Close() {
             <div className="da-price-card__name">Pro</div>
             <div className="da-price-card__amount">
               <span className="da-price-card__dollar">$</span>
-              <span className="da-price-card__value">50</span>
-              <span className="da-price-card__period">/device/year</span>
+              <span className="da-price-card__value">100</span>
+              <span className="da-price-card__period">/year</span>
             </div>
             <div className="da-price-card__note">
-              Everything in Free, plus your agents get direct access to your browser and Android devices.
+              Unlimited devices. Everything in Free, plus your agents get direct access to your browser and Android devices.
             </div>
             <ul className="da-price-card__features">
               <li>Everything in Free</li>

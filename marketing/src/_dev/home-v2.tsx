@@ -485,16 +485,14 @@ function PricingSection() {
         <div className="da-pricing">
           <div className="da-price-card">
             <div className="da-price-card__name">Daemon8</div>
-            <div className="da-price-card__trial-badge">Free 7-day trial</div>
             <div className="da-price-card__amount">
               <span className="da-price-card__dollar">$</span>
-              <span className="da-price-card__value">50</span>
-              <span className="da-price-card__period">/device/year</span>
+              <span className="da-price-card__value">100</span>
+              <span className="da-price-card__period">/year</span>
             </div>
             <div className="da-price-card__note">
-              Free 7-day trial. No credit card required. $50 per device per
-              year after trial. License key activated locally. No cloud. No
-              usage limits.
+              Unlimited devices. No credit card required to start. License key
+              activated locally. No cloud. No usage limits.
             </div>
             <ul className="da-price-card__features">
               {FEATURES.map((f) => (

@@ -43,7 +43,7 @@ function StartPage() {
             Your account is ready. Upgrade to Pro to unlock browser and device observation.
           </div>
           <a href="/dashboard" className="da-upgrade-banner__cta">
-            Upgrade to Pro — $50/year
+            Upgrade to Pro — $100/year
           </a>
         </div>
       )}
@@ -67,7 +67,7 @@ function StartPage() {
           <p className="da-hex-card__body">
             Want browser CDP and device observation?{' '}
             <a href="/login" className="da-link">
-              Upgrade to Pro — $50/device/year
+              Upgrade to Pro — $100/year
             </a>
           </p>
         </div>
