@@ -156,7 +156,7 @@ const VIDEO_TABS = [
     src: '/vids/daemon8-audio-intro',
     poster: '/poster.svg',
     title: 'Daemon8 introduction',
-    description: 'A narrated walkthrough of what Daemon8 does and how it fits into your agent workflow.',
+    description: 'A narrated introduction to what Daemon8 is and what it does.',
     muted: false,
   },
   {
