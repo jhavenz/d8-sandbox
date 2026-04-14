@@ -109,28 +109,29 @@ export const DOCS_PAGES: DocsPage[] = [
     body: (
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Most tools were built for a workflow where the human had to be the bridge.
-          The app log lived in one place. The browser console lived somewhere else.
-          Device output was separate again. Agent conversations were off in another
-          interface. If anything needed to connect, a person copied, summarized, and
-          relayed it by hand.
+          Most developer tools were built around a simple assumption: the human would
+          always be the bridge. The app log lived in one place. The browser console
+          lived somewhere else. Device output was separate again. Agent conversations
+          were off in another interface. If any of it needed to connect, a person had
+          to go gather it and carry it across.
         </p>
         <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
-          That relay work used to feel normal. In agentic workflows it starts to feel
-          expensive. Agents can read code quickly, but they still stall when the traces
-          that matter are scattered across terminals, tabs, files, and chat windows.
+          For a long time that relay work just felt like part of the job. In agentic
+          workflows it starts to look wasteful. Agents can read code quickly, but they
+          still stall when the traces that matter are scattered across terminals, tabs,
+          files, and chat windows.
         </p>
 
         <SectionTitle>The Core Point</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Daemon8 is not trying to give you “more logs.” It is trying to replace a bad
-          primitive. The useful primitive is one readable stream that applications,
+          Daemon8 is not trying to give you more logs. It is trying to replace a bad
+          primitive. The better primitive is one readable stream that applications,
           browsers, devices, humans, and agents can all work from together.
         </p>
         <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
-          The deeper reason is simple: time is the asset people never get back. If AI is
-          supposed to give people more time, it needs access to the same working traces
-          humans have always had to gather by hand.
+          The reason underneath that is simple: time is the asset people never get back.
+          If AI is supposed to give people more time, it has to reach the traces humans
+          have always had to gather by hand.
         </p>
 
         <SectionTitle>What Changes</SectionTitle>
@@ -144,9 +145,9 @@ export const DOCS_PAGES: DocsPage[] = [
         />
 
         <Callout>
-          Daemon8 is actively being built. That matters for the docs too. The right tone
-          is confident, but grounded: useful today, larger in ambition, and still honest
-          about where the product is headed.
+          Daemon8 is actively being built. The docs should carry that with the right
+          tone: confident, grounded, useful today, and honest about where the product is
+          headed.
         </Callout>
       </>
     ),
@@ -161,7 +162,7 @@ export const DOCS_PAGES: DocsPage[] = [
     body: (
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Developers are used to thinking in separate boxes:
+          Most developers are used to thinking in separate boxes:
         </p>
         <ul className="list-disc pl-5 mt-4 space-y-1 text-[15px] text-d8-text-muted leading-relaxed">
           <li>application logs</li>
@@ -172,21 +173,22 @@ export const DOCS_PAGES: DocsPage[] = [
           <li>handoff notes</li>
         </ul>
         <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
-          Daemon8 asks you to think differently. All of those are traces. All of those
-          belong in one shared stream.
+          Daemon8 asks you to stop treating those as separate categories. They are all
+          traces. They all belong in one shared stream.
         </p>
 
         <SectionTitle>Why This Matters</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
           Conventional logging is usually local, tool-specific, and awkward for agents to
-          use. Agent conversations are usually treated like a separate category entirely.
-          That split is artificial. If a finding changes what the next agent should do,
-          that finding is part of the working trace.
+          use. Agent conversations are usually treated like something separate from the
+          system they are working on. That split is artificial. If a finding changes what
+          the next agent should do, it is part of the working trace.
         </p>
         <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
           Once everything important can land in one stream, the workflow gets simpler.
-          The stream is easier to inspect, easier to search, easier to coordinate around,
-          and easier to respond to.
+          The stream is easier to inspect, easier to search, easier to coordinate
+          around, and easier to respond to without constant human translation in the
+          middle.
         </p>
 
         <SectionTitle>What To Hold In Your Head</SectionTitle>
@@ -200,9 +202,9 @@ export const DOCS_PAGES: DocsPage[] = [
         />
 
         <Callout>
-          There is a bigger idea underneath this product, but the docs should keep it
-          restrained. The reader should leave with a cleaner mental model, not with the
-          feeling that they just read a manifesto.
+          There is a bigger idea underneath this product, but the docs should keep that
+          idea restrained. The reader should leave with a cleaner mental model, not with
+          the feeling that they just read a manifesto.
         </Callout>
       </>
     ),
@@ -217,13 +219,13 @@ export const DOCS_PAGES: DocsPage[] = [
     body: (
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Keep the model simple:
+          The pricing story should be simple on first read:
         </p>
         <p className="text-[18px] text-d8-text mt-4" style={{ fontWeight: 500 }}>
           Free or $100/year. Unlimited devices.
         </p>
         <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
-          Then keep the capability split just as simple:
+          The capability split should be just as simple:
         </p>
         <p className="text-[16px] text-d8-text leading-relaxed mt-2">
           Free lets agents observe the stream. Paid lets agents act through it.
@@ -231,9 +233,9 @@ export const DOCS_PAGES: DocsPage[] = [
 
         <SectionTitle>Free</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Free should feel immediately useful. It gives you the shared-stream model
-          itself: install the daemon, connect your AI tool, send observations, query the
-          stream, and coordinate through it.
+          Free should feel complete enough to matter. It gives you the shared-stream
+          model itself: install the daemon, connect your AI tool, send observations,
+          query the stream, and coordinate through it.
         </p>
         <ul className="list-disc pl-5 mt-4 space-y-1 text-[15px] text-d8-text-muted leading-relaxed">
           <li>observe what is flowing through the daemon</li>
@@ -245,7 +247,7 @@ export const DOCS_PAGES: DocsPage[] = [
         <SectionTitle>Paid</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
           Paid is the command surface. It unlocks acting back through connected systems
-          and supports richer interactive workflows.
+          and enables the richer interactive workflows that sit on top of observation.
         </p>
         <ul className="list-disc pl-5 mt-4 space-y-1 text-[15px] text-d8-text-muted leading-relaxed">
           <li>`debug_act` for browser and device actions</li>
@@ -254,9 +256,9 @@ export const DOCS_PAGES: DocsPage[] = [
         </ul>
 
         <Callout>
-          Public docs should avoid falling back to device-license jargon. Talk in terms
-          of Free, paid, account, plan, and entitlement unless a later technical
-          reference page truly needs lower-level implementation detail.
+          Public docs should avoid dropping into device-license jargon. Talk in terms of
+          Free, paid, account, plan, and entitlement unless a later technical reference
+          page truly needs lower-level implementation detail.
         </Callout>
       </>
     ),
@@ -381,7 +383,8 @@ export const DOCS_PAGES: DocsPage[] = [
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
           This page needs to be exact. Daemon8 currently has two telemetry layers, and
-          the docs should never blur them together.
+          the docs should never blur them together or soften the distinction between
+          them.
         </p>
 
         <SectionTitle>Baseline Telemetry</SectionTitle>
@@ -402,6 +405,7 @@ export const DOCS_PAGES: DocsPage[] = [
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
           This baseline layer is not optional when the verify flow is running. It is part
           of how the product understands health, support context, and operational usage.
+          The docs should say that plainly.
         </p>
 
         <SectionTitle>Extended Telemetry</SectionTitle>
@@ -411,21 +415,21 @@ export const DOCS_PAGES: DocsPage[] = [
           approximate location derived from IP.
         </p>
         <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
-          The important distinction is straightforward: baseline verify attributes are
-          part of the product’s verify behavior; extended telemetry is a clear choice
-          presented to the user.
+          The distinction is straightforward: baseline verify attributes are part of the
+          product’s verify behavior. Extended telemetry is a clear choice presented to
+          the user during setup.
         </p>
 
         <SectionTitle>What Daemon8 Is Not Doing</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          The docs should also say what matters to users: this is not a request to ship
-          your observation content off to some opaque analytics system. The public
-          explanation should stay direct, specific, and calm.
+          The docs should also say what matters to users: this is not a hand-wave toward
+          some opaque analytics system. The public explanation should stay direct,
+          specific, and calm. Precision is what makes the page trustworthy.
         </p>
 
         <Callout>
           Daemon8 is actively being built, and support, feedback, and sharing genuinely
-          help. That context belongs here, but as a supporting note, not as an excuse for
+          help. That context belongs here as a supporting note, not as an excuse for
           vague telemetry language.
         </Callout>
       </>

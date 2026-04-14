@@ -25,13 +25,16 @@ function DocsLanding() {
         Documentation for the shared-stream model
       </h1>
       <p className="text-[16px] text-d8-text-muted leading-relaxed mb-6">
-        Daemon8 is built around a simple idea: application logs, browser output,
-        device traces, and agent conversations should not live in separate worlds.
+        Daemon8 starts from a simple idea: application logs, browser output,
+        device traces, and agent conversations should not live in separate
+        worlds.
       </p>
       <p className="text-[15px] text-d8-text-muted leading-relaxed mb-8">
-        Start Here creates the mindset shift. The User Guide makes the product
-        practical. Reference keeps the exact details crisp. Keep the product model
-        simple too: Free or $100/year, with unlimited devices.
+        Traditional tooling keeps splitting the job into pieces. These docs
+        start by undoing that split. Start Here is where the mindset shift
+        happens. The User Guide makes the product practical. Reference keeps
+        the exact details crisp. The model should feel simple from the
+        beginning too: Free or $100/year, with unlimited devices.
       </p>
 
       <div className="space-y-8">
