@@ -55,8 +55,8 @@ function SimpleTable({
             {headers.map((header) => (
               <th
                 key={header}
-                className="text-left py-2 pr-4 text-d8-text-muted"
-                style={{ fontWeight: 500 }}
+                className="text-left py-2.5 pr-4 text-[11px] uppercase tracking-[0.1em] text-d8-text"
+                style={{ fontWeight: 600 }}
               >
                 {header}
               </th>
@@ -69,7 +69,7 @@ function SimpleTable({
               {row.map((cell, index) => (
                 <td
                   key={`${row[0]}-${index}`}
-                  className={`py-2 ${index < row.length - 1 ? 'pr-4' : ''} text-d8-text-muted leading-relaxed`}
+                  className={`py-3 ${index < row.length - 1 ? 'pr-4' : ''} text-d8-text-muted leading-relaxed`}
                 >
                   {cell}
                 </td>
@@ -89,49 +89,57 @@ export const DOCS_PAGES: DocsPage[] = [
     navLabel: 'Why Daemon8 Exists',
     group: 'start-here',
     description:
-      'The problem Daemon8 is solving and the change in workflow it is designed around.',
+      'Start with the problem: logs, output, and context are scattered across too many places.',
     body: (
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Most developer tools were built around a simple assumption: the human would
-          always be the bridge. The app log lived in one place. The browser console
-          lived somewhere else. Device output was separate again. Agent conversations
-          were off in another interface. If any of it needed to connect, a person had
-          to go gather it and carry it across.
+          Most developers already know the feeling: logs are everywhere. One service
+          writes to stdout, another writes to a file you forgot existed, the browser has
+          its own console, the mobile emulator is showing something different, and the
+          agent helping you is working from only the fragments you happened to paste in.
         </p>
         <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
-          For a long time that relay work just felt like part of the job. In agentic
-          workflows it starts to look wasteful. Agents can read code quickly, but they
-          still stall when the traces that matter are scattered across terminals, tabs,
-          files, and chat windows.
+          For years that mess was treated as normal. You were expected to know where the
+          useful output lived, hunt it down, and carry it from place to place. The human
+          became the relay layer between systems that could not share context on their
+          own.
         </p>
 
-        <SectionTitle>The Core Point</SectionTitle>
+        <SectionTitle>The Real Problem</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Daemon8 is not trying to give you more logs. It is trying to replace a bad
-          primitive. The better primitive is one readable stream that applications,
-          browsers, devices, humans, and agents can all work from together.
+          This is no longer just a logging problem. Modern work produces context in many
+          forms: app output, service activity, browser state, mobile emulator or Android
+          output, agent findings, and conversation history. Most of it is isolated. Much
+          of it disappears as soon as the session ends.
         </p>
         <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
-          The reason underneath that is simple: time is the asset people never get back.
-          If AI is supposed to give people more time, it has to reach the traces humans
-          have always had to gather by hand.
+          That isolation slows everything down. An agent can read code quickly, but it
+          still needs the human to bridge the runtime facts. Another agent might have
+          already found the answer, but that answer lives in a separate conversation no
+          one else can query.
         </p>
 
-        <SectionTitle>What Changes</SectionTitle>
+        <SectionTitle>Why Revisit This Now</SectionTitle>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed">
+          Daemon8 starts from a first-principles question: what if the output of
+          programs, apps, services, and conversations was treated as one category of
+          useful system context instead of a pile of separate logs? If that context had a
+          conventional place to live, it could become durable, transparent, and
+          queryable instead of trapped in side channels.
+        </p>
+
         <SimpleTable
-          headers={['Old Workflow', 'Daemon8 Workflow']}
+          headers={['What Usually Happens', 'What It Costs']}
           rows={[
-            ['A human gathers traces from separate tools', 'Systems and agents read from one shared stream'],
-            ['Agent help depends on what the human pastes in', 'Agent help starts from what is already in the stream'],
-            ['Handoffs happen in side channels', 'Handoffs can happen inside the same working trace'],
+            ['You hunt through terminals, files, tabs, and chat threads', 'Time disappears into relay work'],
+            ['Agents only know what you manually paste to them', 'Their help starts late and loses context'],
+            ['Useful findings die with the session that produced them', 'The next person or agent starts over'],
           ]}
         />
 
         <Callout>
-          Daemon8 is actively being built. The docs should carry that with the right
-          tone: confident, grounded, useful today, and honest about where the product is
-          headed.
+          Daemon8 is actively being built by a small independent team. The product is
+          ambitious, but the docs stay grounded in what you can do with it today.
         </Callout>
       </>
     ),
@@ -142,54 +150,52 @@ export const DOCS_PAGES: DocsPage[] = [
     navLabel: 'From Logs To A Shared Stream',
     group: 'start-here',
     description:
-      'The key mental-model shift behind Daemon8: many disconnected traces become one shared stream.',
+      'Move from the familiar idea of logs toward a broader model: one shared stream of observations.',
     body: (
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Most developers are used to thinking in separate boxes:
+          Start with the familiar word: logs. That is how most people first feel the
+          pain. Logs are split across tools, services, machines, and sessions. Some are
+          obvious. Some are hidden. Some are not even called logs, even though they are
+          telling you something important about what just happened.
         </p>
-        <ul className="list-disc pl-5 mt-4 space-y-1 text-[15px] text-d8-text-muted leading-relaxed">
-          <li>application logs</li>
-          <li>browser console output</li>
-          <li>network requests</li>
-          <li>device logs</li>
-          <li>agent chat</li>
-          <li>handoff notes</li>
-        </ul>
         <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
-          Daemon8 asks you to stop treating those as separate categories. They are all
-          traces. They all belong in one shared stream.
+          Daemon8 does not stop at centralizing logs. It widens the category. Browser
+          output, network state, mobile emulator or Android output, agent findings,
+          human notes, and service activity are all forms of observation. They are all
+          part of the same debugging and coordination story.
         </p>
 
-        <SectionTitle>Why This Matters</SectionTitle>
+        <SectionTitle>The Shift</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Conventional logging is usually local, tool-specific, and awkward for agents to
-          use. Agent conversations are usually treated like something separate from the
-          system they are working on. That split is artificial. If a finding changes what
-          the next agent should do, it is part of the working trace.
+          Once you stop treating those things as separate worlds, the right primitive
+          changes. You do not really want ten better log viewers. You want one shared
+          stream where useful observations can be written, stored, searched, filtered,
+          and revisited later.
         </p>
         <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
-          Once everything important can land in one stream, the workflow gets simpler.
-          The stream is easier to inspect, easier to search, easier to coordinate
-          around, and easier to respond to without constant human translation in the
-          middle.
+          That is also why agent conversations matter here. Agents are already producing
+          work in isolation: findings, plans, failures, handoffs, and partial answers.
+          When that context is trapped inside separate sessions, the rest of the system
+          cannot benefit from it. Daemon8 treats that as the same underlying problem.
         </p>
 
-        <SectionTitle>What To Hold In Your Head</SectionTitle>
         <SimpleTable
-          headers={['Instead Of Thinking', 'Think']}
+          headers={['Old Model', 'Shared-Stream Model']}
           rows={[
-            ['Many logs in many places', 'One shared stream with many sources'],
-            ['Agent chat is separate from system output', 'Agent chat can be part of the same trace'],
-            ['Humans relay context between systems', 'The stream becomes the shared context layer'],
+            ['Logs live in separate tools', 'Observations from many sources land in one stream'],
+            ['Conversation is separate from system output', 'Useful findings can live alongside runtime facts'],
+            ['Humans move context from place to place', 'Systems and agents can query the same durable context'],
           ]}
         />
 
-        <Callout>
-          There is a bigger idea underneath this product, but the docs should keep that
-          idea restrained. The reader should leave with a cleaner mental model, not with
-          the feeling that they just read a manifesto.
-        </Callout>
+        <SectionTitle>What The Stream Changes</SectionTitle>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed">
+          A shared stream is more than a convenience. It turns scattered output into a
+          durable context layer. That makes it possible to query what happened, leave
+          something behind for later, and let more than one agent or human work from the
+          same trail without starting over.
+        </p>
       </>
     ),
   },
@@ -199,50 +205,52 @@ export const DOCS_PAGES: DocsPage[] = [
     navLabel: 'Free Vs Paid',
     group: 'start-here',
     description:
-      'A simple explanation of what Free and paid mean in Daemon8 today.',
+      'The product model in one sentence: Free lets you query the stream, paid lets you command through it.',
     body: (
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          The pricing story should be simple on first read:
+          Keep the model simple:
         </p>
         <p className="text-[18px] text-d8-text mt-4" style={{ fontWeight: 500 }}>
           Free or $100/year. Unlimited devices.
         </p>
         <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
-          The capability split should be just as simple:
+          Keep the capability split just as simple:
         </p>
         <p className="text-[16px] text-d8-text leading-relaxed mt-2">
-          Free lets agents observe the stream. Paid lets agents act through it.
+          Free lets you query and observe the stream. Paid lets you command and act
+          through it.
         </p>
 
-        <SectionTitle>Free</SectionTitle>
+        <SectionTitle>What Free Gives You</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Free should feel complete enough to matter. It gives you the shared-stream
-          model itself: install the daemon, connect your AI tool, send observations,
-          query the stream, and coordinate through it.
+          Free is enough to make the shared-stream model real. You can install the
+          daemon, connect your AI tool, send output into the stream, query what is
+          already there, and let multiple agents work from the same context.
         </p>
         <ul className="list-disc pl-5 mt-4 space-y-1 text-[15px] text-d8-text-muted leading-relaxed">
-          <li>observe what is flowing through the daemon</li>
-          <li>use the core MCP read and query tools</li>
-          <li>leave notes or findings in the stream with `debug_ingest`</li>
-          <li>let multiple agents work from the same context layer</li>
+          <li>inspect what the daemon can currently see</li>
+          <li>query observations with the core MCP tools</li>
+          <li>write notes, findings, and events into the stream</li>
+          <li>use the stream as shared context across sessions and agents</li>
         </ul>
 
-        <SectionTitle>Paid</SectionTitle>
+        <SectionTitle>What Paid Adds</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Paid is the command surface. It unlocks acting back through connected systems
-          and enables the richer interactive workflows that sit on top of observation.
+          Paid adds the command surface. That is where the stream stops being read-only
+          and starts becoming interactive. An agent can not only inspect what happened,
+          but act through connected systems in response.
         </p>
         <ul className="list-disc pl-5 mt-4 space-y-1 text-[15px] text-d8-text-muted leading-relaxed">
-          <li>`debug_act` for browser and device actions</li>
-          <li>`debug_connect` for browser target override</li>
-          <li>browser control, screenshots, DOM inspection, storage actions, and more</li>
+          <li>browser actions and inspection through `debug_act`</li>
+          <li>browser target override through `debug_connect`</li>
+          <li>screenshots, DOM inspection, storage actions, viewport changes, and related control flows</li>
         </ul>
 
         <Callout>
-          Public docs should avoid dropping into device-license jargon. Talk in terms of
-          Free, paid, account, plan, and entitlement unless a later technical reference
-          page truly needs lower-level implementation detail.
+          If you only need to prove the model, start on Free. The quickest way to feel
+          the product is to write one observation, query it back, and then decide whether
+          you need the command surface.
         </Callout>
       </>
     ),
@@ -252,32 +260,28 @@ export const DOCS_PAGES: DocsPage[] = [
     title: 'Quickstart',
     navLabel: 'Quickstart',
     group: 'start-here',
-    description: 'The shortest path from zero to a working Daemon8 setup.',
+    description:
+      'Install Daemon8, connect one tool, send one observation, and confirm the loop works.',
     body: (
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Quickstart is where the opening ideas turn into something concrete. This is
-          the shortest useful loop: install Daemon8, connect one AI tool, send one
-          observation, and ask your agent to read it back.
-        </p>
-        <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
-          If the earlier pages explained why the shared stream matters, this page is the
-          first proof that it works in practice.
+          This page is the first proof. The goal is not to understand everything. The
+          goal is to watch one piece of output enter the stream and then see your tool
+          read it back.
         </p>
 
         <SectionTitle>1. Install Daemon8</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Use the install command from your dashboard. The exact command is tied to your
-          account-backed install flow.
+          Copy the install command from your dashboard. It is tied to your account-backed
+          setup flow.
         </p>
         <CodeBlock code={`curl -fsSL https://daemon8.ai/install/YOUR_KEY | sh`} lang="bash" />
 
         <SectionTitle>2. Connect Your AI Tool</SectionTitle>
-        <CodeBlock code={`daemon8 setup`} lang="bash" />
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          This writes MCP configuration for supported tools such as Claude Code and
-          Cursor.
+          Run setup so your tool knows how to talk to the daemon.
         </p>
+        <CodeBlock code={`daemon8 setup`} lang="bash" />
 
         <SectionTitle>3. Send One Observation</SectionTitle>
         <CodeBlock
@@ -295,25 +299,33 @@ export const DOCS_PAGES: DocsPage[] = [
         />
 
         <SectionTitle>4. Ask Your Agent To Read It</SectionTitle>
-        <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          A simple prompt is enough:
-        </p>
         <CodeBlock
           code={`Use debug_summary first, then call debug_observe and tell me whether you can see the quickstart observation.`}
           lang="text"
         />
 
-        <SectionTitle>What Just Happened?</SectionTitle>
+        <SectionTitle>What Just Happened</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Your app sent data to the daemon. The daemon normalized and stored it. Your
-          agent then queried that stored stream through MCP. That is the basic loop the
-          rest of the docs build on.
+          You wrote one piece of output into the local daemon. The daemon stored it as a
+          durable observation in the shared stream. Your tool then queried that stream
+          through MCP. That is the basic loop: something writes, something reads, and the
+          context no longer depends on copy-paste.
         </p>
 
         <Callout>
-          The point of Quickstart is not just to get a daemon running. It is to let you
-          feel the loop once: something writes to the stream, and your agent can work
-          from it immediately.
+          If this worked, continue to{' '}
+          <Link to="/docs/$slug" params={{ slug: 'connect-your-ai-tool' }} className="text-d8-primary hover:opacity-80 transition-opacity">
+            Connect Your AI Tool
+          </Link>
+          {' '}or{' '}
+          <Link to="/docs/$slug" params={{ slug: 'send-application-telemetry' }} className="text-d8-primary hover:opacity-80 transition-opacity">
+            Send Application Telemetry
+          </Link>
+          . If it did not, go straight to{' '}
+          <Link to="/docs/$slug" params={{ slug: 'troubleshooting' }} className="text-d8-primary hover:opacity-80 transition-opacity">
+            Troubleshooting
+          </Link>
+          .
         </Callout>
       </>
     ),
@@ -324,60 +336,33 @@ export const DOCS_PAGES: DocsPage[] = [
     navLabel: 'User Guide',
     group: 'user-guide',
     description:
-      'Task-based guides for installing, using, and understanding Daemon8 in real workflows.',
+      'Use these guides when you want to put the shared-stream model to work in a real setup.',
     body: (
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          The User Guide is where the docs become practical. Start Here explains the
-          shift. The User Guide is where that shift turns into repeatable day-to-day
-          work.
-        </p>
-        <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
-          Once you understand the shared-stream model, the next question is usually not
-          theoretical. It is something more direct: how do I wire this into the tool I
-          already use, the app I already run, or the agent workflow I already have?
+          Start Here explains the model. The User Guide is where you put it to work.
+          These pages focus on the practical loop: connect a tool, send useful output,
+          share context across sessions, and recover quickly when the setup is not
+          behaving the way you expect.
         </p>
 
-        <SectionTitle>What Belongs Here</SectionTitle>
-        <ul className="list-disc pl-5 space-y-1 text-[15px] text-d8-text-muted leading-relaxed">
-          <li>install and first run</li>
-          <li>connect your AI tool</li>
-          <li>send application telemetry</li>
-          <li>work with browser and device observations</li>
-          <li>coordinate across multiple agents</li>
-          <li>understand telemetry and privacy</li>
-          <li>manage your account, plan, and dashboard</li>
-          <li>troubleshoot common problems</li>
-        </ul>
-
-        <SectionTitle>How These Pages Should Feel</SectionTitle>
-        <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Practical pages should start from the user’s job, not from internal
-          architecture. Show the smallest useful example first. Explain what happened
-          second. Put reference detail lower on the page instead of front-loading it.
-        </p>
-
-        <SectionTitle>Start With These Pages</SectionTitle>
         <SimpleTable
-          headers={['If You Need To...', 'Start Here']}
+          headers={['If You Need To...', 'Read This']}
           rows={[
             ['Connect Daemon8 to your coding tool', 'Connect Your AI Tool'],
-            ['Send one observation from your app', 'Send Application Telemetry'],
-            ['Let more than one agent work from the same trace', 'Multi-Agent Coordination'],
-            ['Understand trust and data collection', 'Telemetry And Privacy'],
+            ['Write output from your app into the stream', 'Send Application Telemetry'],
+            ['Share context between more than one agent', 'Multi-Agent Coordination'],
+            ['Understand what telemetry is collected', 'Telemetry And Privacy'],
+            ['Recover from a broken first-run setup', 'Troubleshooting'],
           ]}
         />
 
         <Callout>
-          Start with{' '}
+          If you just finished Quickstart, the next best page is{' '}
           <Link to="/docs/$slug" params={{ slug: 'connect-your-ai-tool' }} className="text-d8-primary hover:opacity-80 transition-opacity">
             Connect Your AI Tool
           </Link>
-          {' '}if you want the quickest next step after Quickstart. Use{' '}
-          <Link to="/docs/$slug" params={{ slug: 'telemetry-and-privacy' }} className="text-d8-primary hover:opacity-80 transition-opacity">
-            Telemetry And Privacy
-          </Link>
-          {' '}when you want the trust model explained precisely.
+          .
         </Callout>
       </>
     ),
@@ -388,37 +373,44 @@ export const DOCS_PAGES: DocsPage[] = [
     navLabel: 'Connect Your AI Tool',
     group: 'user-guide',
     description:
-      'Use the setup command to write MCP configuration so your coding tool can see the daemon.',
+      'Run setup so your coding tool can discover Daemon8 through MCP.',
     body: (
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Once Daemon8 is installed, the next practical step is simple: make your tool
-          aware of it. In most cases that means running one setup command so the daemon
-          can write the MCP configuration your editor or coding tool expects.
+          Once Daemon8 is installed, your next job is to let your coding tool see it.
+          In practice that means one setup step: write the MCP configuration your tool
+          expects so it can discover the daemon and its tools.
         </p>
 
-        <SectionTitle>The Smallest Useful Step</SectionTitle>
+        <SectionTitle>The Command</SectionTitle>
         <CodeBlock code={`daemon8 setup`} lang="bash" />
+
+        <SectionTitle>What MCP Means Here</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          In the current app copy and quickstart flow, this is the setup path used for
-          tools such as Claude Code, Cursor, and Windsurf.
+          MCP is the bridge between your coding tool and Daemon8. You do not need to
+          memorize the protocol. The important part is simple: setup gives your tool the
+          configuration it needs so the daemon can appear as a usable tool surface inside
+          that environment.
         </p>
 
         <SectionTitle>What Setup Does</SectionTitle>
         <SimpleTable
-          headers={['Step', 'What Happens']}
+          headers={['Step', 'Result']}
           rows={[
-            ['Find the right config location', 'The daemon uses the correct platform path instead of making you edit it by hand'],
-            ['Write MCP config', 'Your tool gets the daemon endpoint and tool registration it needs'],
-            ['Preserve the account-backed install flow', 'Setup continues from the install token already tied to your account'],
+            ['Find the right config location', 'Daemon8 writes to the place your tool already expects'],
+            ['Register the daemon tool surface', 'Your tool can discover the MCP server and its tools'],
+            ['Preserve the install flow tied to your account', 'Setup continues from the install token you already used'],
           ]}
         />
 
-        <SectionTitle>What To Expect Afterward</SectionTitle>
+        <SectionTitle>What To Check Next</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          After setup, your agent should be able to see the daemon tool surface. The
-          fastest check is to ask it to call <code className="font-mono text-d8-text text-[13px]">debug_summary</code>{' '}
-          first, then <code className="font-mono text-d8-text text-[13px]">debug_observe</code>.
+          After setup, ask your tool to call{' '}
+          <code className="font-mono text-d8-text text-[13px]">debug_summary</code>{' '}
+          first, then{' '}
+          <code className="font-mono text-d8-text text-[13px]">debug_observe</code>.
+          That tells you whether the tool can see the daemon and whether the stream is
+          readable.
         </p>
         <CodeBlock
           code={`Use debug_summary first, then call debug_observe and tell me what the daemon can currently see.`}
@@ -426,13 +418,13 @@ export const DOCS_PAGES: DocsPage[] = [
         />
 
         <Callout>
-          If your tool still cannot see the daemon after setup, jump to{' '}
-          <Link to="/docs/$slug" params={{ slug: 'troubleshooting' }} className="text-d8-primary hover:opacity-80 transition-opacity">
-            Troubleshooting
-          </Link>
-          . If setup works, the next useful step is usually{' '}
+          If setup works, the next useful step is usually{' '}
           <Link to="/docs/$slug" params={{ slug: 'send-application-telemetry' }} className="text-d8-primary hover:opacity-80 transition-opacity">
             Send Application Telemetry
+          </Link>
+          . If it does not, use{' '}
+          <Link to="/docs/$slug" params={{ slug: 'troubleshooting' }} className="text-d8-primary hover:opacity-80 transition-opacity">
+            Troubleshooting
           </Link>
           .
         </Callout>
@@ -445,16 +437,16 @@ export const DOCS_PAGES: DocsPage[] = [
     navLabel: 'Send Application Telemetry',
     group: 'user-guide',
     description:
-      'Send one observation into the daemon over HTTP, then confirm that your agent can read it.',
+      'Write one event into the stream over HTTP and confirm that your tool can query it back.',
     body: (
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Start small. You do not need an SDK rollout to prove the loop works. One HTTP
-          call is enough to put a trace into the stream and confirm that your agent can
-          work from it.
+          Start with one event. You do not need an SDK migration or a major rollout to
+          prove the model. One small write is enough to show how application output turns
+          into shared context.
         </p>
 
-        <SectionTitle>The Smallest Useful Example</SectionTitle>
+        <SectionTitle>Write One Observation</SectionTitle>
         <CodeBlock
           code={`curl -X POST http://localhost:9077/ingest \\
   -H "Content-Type: application/json" \\
@@ -469,42 +461,35 @@ export const DOCS_PAGES: DocsPage[] = [
           lang="bash"
         />
 
-        <SectionTitle>What Fields Matter Most</SectionTitle>
+        <SectionTitle>What Matters In The Payload</SectionTitle>
         <SimpleTable
-          headers={['Field', 'Why It Matters']}
+          headers={['Field', 'Why It Helps']}
           rows={[
-            ['kind', 'Tells the daemon what sort of observation this is'],
+            ['kind', 'Tells Daemon8 what sort of observation this is'],
             ['app', 'Gives you a stable source name to filter on later'],
-            ['severity', 'Helps agents and humans prioritize what they are looking at'],
+            ['severity', 'Helps both humans and agents prioritize what they are looking at'],
             ['data', 'Carries the actual message or structured detail'],
           ]}
         />
 
-        <SectionTitle>Read It Back</SectionTitle>
-        <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          After writing the observation, ask your agent to inspect the stream instead of
-          pasting the result around manually.
-        </p>
+        <SectionTitle>Query It Back</SectionTitle>
         <CodeBlock
           code={`Use debug_observe and tell me whether you can see the "payment attempt started" observation from app "checkout".`}
           lang="text"
         />
 
-        <SectionTitle>What Just Happened?</SectionTitle>
+        <SectionTitle>Why This Matters</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Your app wrote one event to the local daemon on port 9077. The daemon stored
-          it as part of the shared stream. Your agent then read that stream through MCP.
-          That is the practical unit the rest of the product builds on.
+          This is where `logs` starts to widen into `observations`. The moment your app
+          writes into the stream, that output stops being trapped inside one local
+          surface. It becomes durable context that your tool, your agent, and later
+          sessions can query.
         </p>
 
         <Callout>
-          If you want the exact request shape and endpoint details, continue to{' '}
+          If you want the exact endpoint and payload shape, continue to{' '}
           <Link to="/docs/$slug" params={{ slug: 'http-ingest' }} className="text-d8-primary hover:opacity-80 transition-opacity">
             HTTP Ingest
-          </Link>
-          . If you want to use the stream for more than one agent, continue to{' '}
-          <Link to="/docs/$slug" params={{ slug: 'multi-agent-coordination' }} className="text-d8-primary hover:opacity-80 transition-opacity">
-            Multi-Agent Coordination
           </Link>
           .
         </Callout>
@@ -517,14 +502,14 @@ export const DOCS_PAGES: DocsPage[] = [
     navLabel: 'Multi-Agent Coordination',
     group: 'user-guide',
     description:
-      'Use the stream as shared context so one agent can leave traces another agent can pick up later.',
+      'Use the stream as shared context so one agent can leave work behind for another to pick up.',
     body: (
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Multi-agent coordination only feels magical when the context is hidden. Once
-          the stream is visible, the pattern is straightforward: one agent leaves a
-          trace, another agent reads it, and a human does not have to relay the same
-          finding twice.
+          Agents already work in isolation by default. One session finds something
+          useful, another session starts later with no access to that trail, and the
+          human ends up restating the same context again. Daemon8 is meant to reduce that
+          repetition by giving those findings a shared place to live.
         </p>
 
         <SectionTitle>A Small Coordination Loop</SectionTitle>
@@ -540,38 +525,27 @@ export const DOCS_PAGES: DocsPage[] = [
           lang="text"
         />
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Then have another agent call <code className="font-mono text-d8-text text-[13px]">debug_observe</code>{' '}
-          with the same app name or message fragment.
+          Then have another agent call{' '}
+          <code className="font-mono text-d8-text text-[13px]">debug_observe</code>{' '}
+          with that source name or message fragment.
         </p>
 
-        <SectionTitle>Why This Works</SectionTitle>
+        <SectionTitle>What Changed</SectionTitle>
         <SimpleTable
-          headers={['Old Handoff', 'Shared-Stream Handoff']}
+          headers={['Without A Shared Stream', 'With Daemon8']}
           rows={[
-            ['Copy a finding into chat or a note', 'Write the finding directly into the stream'],
-            ['Hope the next agent sees the right paste', 'Query the same shared trace later'],
-            ['Human stays in the middle', 'Human only steps in when judgment is actually needed'],
+            ['A finding lives inside one isolated session', 'A finding becomes queryable context'],
+            ['Humans relay the same handoff repeatedly', 'The next agent can query the stream directly'],
+            ['Useful context disappears with the conversation', 'Useful context can stay durable and visible'],
           ]}
         />
 
-        <SectionTitle>Keep It Grounded</SectionTitle>
+        <SectionTitle>Keep The Goal Simple</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          The point is not to dramatize multi-agent work. The point is to remove relay
-          work. If the stream already contains the observation, the next agent should be
-          able to continue from there.
+          The point is not to make multi-agent work sound exotic. The point is to remove
+          unnecessary relay work. If the system can keep the context available, the human
+          can spend more time on judgment and less time on repetition.
         </p>
-
-        <Callout>
-          If you want the exact tools behind this pattern, go to{' '}
-          <Link to="/docs/$slug" params={{ slug: 'mcp-tools' }} className="text-d8-primary hover:opacity-80 transition-opacity">
-            MCP Tools
-          </Link>
-          . If the observation never shows up, go to{' '}
-          <Link to="/docs/$slug" params={{ slug: 'troubleshooting' }} className="text-d8-primary hover:opacity-80 transition-opacity">
-            Troubleshooting
-          </Link>
-          .
-        </Callout>
       </>
     ),
   },
@@ -581,23 +555,22 @@ export const DOCS_PAGES: DocsPage[] = [
     navLabel: 'Telemetry And Privacy',
     group: 'user-guide',
     description:
-      'What Daemon8 collects, what is optional, and how the product explains those choices to users.',
+      'A direct explanation of what Daemon8 collects, what is optional, and what is not.',
     body: (
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          This page needs to be exact. Daemon8 currently has two telemetry layers, and
-          the docs should never blur them together or soften the distinction between
-          them.
+          Daemon8 currently has two telemetry layers. They are different, and it is
+          important to keep them separate.
         </p>
 
         <SectionTitle>Baseline Telemetry</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
           During the periodic verify flow, Daemon8 sends a baseline set of operational
-          attributes. In the current implementation, setup explains this as anonymous
-          analytics collected on every 8-hour verify ping.
+          attributes. Setup describes this as anonymous analytics collected on the 8-hour
+          verify ping.
         </p>
         <SimpleTable
-          headers={['Baseline Field', 'Why It Exists']}
+          headers={['Baseline Field', 'Purpose']}
           rows={[
             ['OS', 'Basic product and support context'],
             ['Environment', 'Understand where Daemon8 is running'],
@@ -606,34 +579,29 @@ export const DOCS_PAGES: DocsPage[] = [
           ]}
         />
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          This baseline layer is not optional when the verify flow is running. It is part
-          of how the product understands health, support context, and operational usage.
-          The docs should say that plainly.
+          This baseline layer is part of the verify behavior and is not optional when the
+          verify flow is running.
         </p>
 
         <SectionTitle>Extended Telemetry</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Extended telemetry is opt-in during setup. The current setup prompt describes
-          this as richer usage data such as tool call counts, active sources, and
-          approximate location derived from IP.
-        </p>
-        <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
-          The distinction is straightforward: baseline verify attributes are part of the
-          product’s verify behavior. Extended telemetry is a clear choice presented to
-          the user during setup.
+          Extended telemetry is opt-in during setup. The current setup flow describes it
+          as richer usage data such as tool call counts, active sources, and approximate
+          location derived from IP.
         </p>
 
-        <SectionTitle>What Daemon8 Is Not Doing</SectionTitle>
+        <SectionTitle>How To Read This</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          The docs should also say what matters to users: this is not a hand-wave toward
-          some opaque analytics system. The public explanation should stay direct,
-          specific, and calm. Precision is what makes the page trustworthy.
+          The distinction is straightforward: baseline verify attributes are part of how
+          Daemon8 validates and understands the running install. Extended telemetry is a
+          separate choice presented during setup. If you want to evaluate the trust model,
+          read those two layers separately.
         </p>
 
         <Callout>
-          Daemon8 is actively being built, and support, feedback, and sharing genuinely
-          help. That context belongs here as a supporting note, not as an excuse for
-          vague telemetry language.
+          Daemon8 is actively being built, and support, feedback, and sharing do help.
+          That does not change the need for precise telemetry language. This page is meant
+          to stay direct.
         </Callout>
       </>
     ),
@@ -644,48 +612,43 @@ export const DOCS_PAGES: DocsPage[] = [
     navLabel: 'Troubleshooting',
     group: 'user-guide',
     description:
-      'Common first-run problems and the shortest path to confirming where the loop is broken.',
+      'Check the basic loop first: daemon running, tool connected, observation written, observation readable.',
     body: (
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Most first-run failures come from one of a few simple breaks in the loop:
-          the daemon is not running, the tool was not connected cleanly, or the
-          observation never made it into the stream.
+          Most first-run problems come from one simple break in the loop: the daemon is
+          not running, the tool never connected to it, or the observation never made it
+          into the stream.
         </p>
 
-        <SectionTitle>Start With The Simplest Check</SectionTitle>
+        <SectionTitle>Start With The Smallest Check</SectionTitle>
         <CodeBlock
-          code={`Ask your agent to call debug_summary first. If that fails, the tool is not seeing the daemon yet.`}
+          code={`Ask your tool to call debug_summary first. If that fails, your tool is not seeing the daemon yet.`}
           lang="text"
         />
 
         <SectionTitle>Common Problems</SectionTitle>
         <SimpleTable
-          headers={['Problem', 'What To Check First']}
+          headers={['Problem', 'Check This First']}
           rows={[
-            ['The agent cannot see any daemon tools', 'Run daemon8 setup again, then restart or reload the tool that reads MCP config'],
+            ['Your tool cannot see any daemon tools', 'Run daemon8 setup again, then restart or reload the tool that reads MCP config'],
             ['An observation never appears', 'Confirm you sent it to http://localhost:9077/ingest and then query with debug_observe'],
-            ['Install flow feels wrong or incomplete', 'Copy the install command from your dashboard again so you are using the account-backed token'],
-            ['You are unsure whether the daemon is alive', 'Use debug_summary before trying more specific tool calls'],
+            ['The install flow feels wrong or incomplete', 'Copy the install command from your dashboard again so you are using the account-backed token'],
+            ['You are not sure the daemon is alive', 'Use debug_summary before trying more specific calls'],
           ]}
         />
 
-        <SectionTitle>Where To Go Next</SectionTitle>
-        <p className="text-[15px] text-d8-text-muted leading-relaxed">
+        <Callout>
           Use{' '}
           <Link to="/docs/$slug" params={{ slug: 'connect-your-ai-tool' }} className="text-d8-primary hover:opacity-80 transition-opacity">
             Connect Your AI Tool
           </Link>
-          {' '}if the MCP tool surface is missing. Use{' '}
+          {' '}if the MCP surface is missing, or{' '}
           <Link to="/docs/$slug" params={{ slug: 'send-application-telemetry' }} className="text-d8-primary hover:opacity-80 transition-opacity">
             Send Application Telemetry
           </Link>
-          {' '}if the stream itself is the problem. Use{' '}
-          <Link to="/docs/$slug" params={{ slug: 'telemetry-and-privacy' }} className="text-d8-primary hover:opacity-80 transition-opacity">
-            Telemetry And Privacy
-          </Link>
-          {' '}if the question is about trust or product behavior rather than setup.
-        </p>
+          {' '}if the write path into the stream is the issue.
+        </Callout>
       </>
     ),
   },
@@ -695,58 +658,32 @@ export const DOCS_PAGES: DocsPage[] = [
     navLabel: 'Reference',
     group: 'reference',
     description:
-      'Exact technical reference for the Daemon8 tool surface, HTTP endpoints, schemas, and config.',
+      'Use the reference section for exact tool and endpoint details after the model already makes sense.',
     body: (
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Reference pages should stay low-drama. This is where the docs become factual,
-          structured, and precise.
-        </p>
-        <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
-          The right time to be here is after the model already makes sense. Reference is
-          where you confirm the exact shape of the surface, not where you first try to
-          discover the story.
+          Reference is where the docs become exact. Use it when you already know what you
+          are trying to do and need the precise surface.
         </p>
 
-        <SectionTitle>Reference Areas</SectionTitle>
-        <ul className="list-disc pl-5 space-y-1 text-[15px] text-d8-text-muted leading-relaxed">
-          <li>MCP tools</li>
-          <li>HTTP endpoints</li>
-          <li>observation fields and schemas</li>
-          <li>configuration</li>
-          <li>browser action surface</li>
-          <li>SDK overview</li>
-          <li>plan, entitlement, and runtime status behavior</li>
-        </ul>
-
-        <SectionTitle>Current Surface At A Glance</SectionTitle>
         <SimpleTable
-          headers={['Area', 'Current Purpose']}
+          headers={['Page', 'Use It When...']}
           rows={[
-            ['Core MCP tools', 'Observe, summarize, checkpoint, ingest, subscribe, and inspect connections'],
-            ['HTTP ingest', 'Send structured observations into the daemon on localhost:9077'],
-            ['Command surface', 'Paid actions such as browser control and inspection'],
+            ['MCP Tools', 'You want to know which daemon tool to reach for next'],
+            ['HTTP Ingest', 'You want the exact local write path from your app into the stream'],
           ]}
         />
 
-        <SectionTitle>How To Read Reference Pages</SectionTitle>
-        <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Lead with the exact shape. Use tables when they clarify. Keep terminology aligned
-          with the implementation. If a detail is uncertain or still in motion, that is a
-          cue to tighten the implementation or defer the claim, not to hand-wave it in the
-          docs.
-        </p>
-
         <Callout>
-          Start with{' '}
+          If you are still learning the product model, go back to{' '}
+          <Link to="/docs/$slug" params={{ slug: 'from-logs-to-a-shared-stream' }} className="text-d8-primary hover:opacity-80 transition-opacity">
+            From Logs To A Shared Stream
+          </Link>
+          . If you are wiring up real usage, start with{' '}
           <Link to="/docs/$slug" params={{ slug: 'mcp-tools' }} className="text-d8-primary hover:opacity-80 transition-opacity">
             MCP Tools
           </Link>
-          {' '}for the read/query surface, then{' '}
-          <Link to="/docs/$slug" params={{ slug: 'http-ingest' }} className="text-d8-primary hover:opacity-80 transition-opacity">
-            HTTP Ingest
-          </Link>
-          {' '}for the write path from your app into the daemon.
+          .
         </Callout>
       </>
     ),
@@ -757,38 +694,37 @@ export const DOCS_PAGES: DocsPage[] = [
     navLabel: 'MCP Tools',
     group: 'reference',
     description:
-      'The core daemon tool surface, organized by when you reach for each tool.',
+      'The core daemon tool surface, organized by the job you are trying to do.',
     body: (
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Start reference with intent, not alphabet soup. The quickest way to learn the
-          MCP surface is to ask what job you are trying to do.
+          The fastest way to learn the tool surface is to think in jobs, not in a long
+          alphabetical list.
         </p>
 
-        <SectionTitle>Core Read And Query Tools</SectionTitle>
         <SimpleTable
-          headers={['Tool', 'When To Use It']}
+          headers={['Tool', 'Use It When...']}
           rows={[
             ['debug_summary', 'You want to know whether the daemon is alive and what it can currently see'],
             ['debug_observe', 'You want to inspect what happened in the stream'],
-            ['debug_checkpoint', 'You are about to do something and want to compare before/after'],
+            ['debug_checkpoint', 'You are about to do something and want to compare before and after'],
             ['debug_ingest', 'You want to write a note, finding, or event into the stream'],
             ['debug_subscribe', 'You want the current session to be alerted when certain observations arrive'],
-            ['debug_connections', 'You want to see which apps, browsers, or devices are feeding the stream'],
+            ['debug_connections', 'You want to see which apps, browsers, mobile emulators, or other sources are feeding the stream'],
           ]}
         />
 
-        <SectionTitle>Command Surface</SectionTitle>
+        <SectionTitle>Paid Command Surface</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Paid adds the action side of the tool surface. In the current model, that is
-          where tools such as{' '}
+          Paid adds the action side. That is where tools such as{' '}
           <code className="font-mono text-d8-text text-[13px]">debug_act</code> and{' '}
-          <code className="font-mono text-d8-text text-[13px]">debug_connect</code> live.
+          <code className="font-mono text-d8-text text-[13px]">debug_connect</code>{' '}
+          live.
         </p>
         <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
-          Those tools matter when an agent needs to navigate a page, inspect the DOM,
-          take screenshots, change viewport or storage state, or override which browser
-          target the daemon talks to.
+          Use that surface when an agent needs to navigate a page, inspect the DOM, take
+          screenshots, change viewport or storage state, or override which browser target
+          the daemon is attached to.
         </p>
 
         <SectionTitle>Recommended First Calls</SectionTitle>
@@ -808,12 +744,12 @@ export const DOCS_PAGES: DocsPage[] = [
     navLabel: 'HTTP Ingest',
     group: 'reference',
     description:
-      'The local HTTP write path for sending structured observations into the daemon.',
+      'The local HTTP write path for sending structured observations into Daemon8.',
     body: (
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Use HTTP ingest when you want your app to write directly into the shared
-          stream over localhost.
+          Use HTTP ingest when you want your app, service, or script to write directly
+          into the local stream over localhost.
         </p>
 
         <SectionTitle>Endpoint</SectionTitle>
@@ -845,8 +781,9 @@ export const DOCS_PAGES: DocsPage[] = [
 
         <SectionTitle>What Happens Next</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Once the daemon accepts the payload, the observation becomes available to
-          `debug_observe` and the rest of the shared-stream workflow.
+          Once the daemon accepts the payload, the observation becomes available to{' '}
+          <code className="font-mono text-d8-text text-[13px]">debug_observe</code> and
+          the rest of the shared-stream workflow.
         </p>
       </>
     ),

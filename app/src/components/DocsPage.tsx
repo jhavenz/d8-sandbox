@@ -30,19 +30,18 @@ function DocsLanding() {
   return (
     <>
       <h1 className="text-[28px] md:text-[36px] text-d8-text tracking-[-0.02em] mb-3">
-        Documentation for the shared-stream model
+        Logs are everywhere. Daemon8 gives them one stream.
       </h1>
       <p className="text-[16px] text-d8-text-muted leading-relaxed mb-6">
-        Daemon8 starts from a simple idea: application logs, browser output,
-        device traces, and agent conversations should not live in separate
-        worlds.
+        Start with the familiar problem: scattered logs, scattered output, and too many
+        places to check. Then widen the frame. Daemon8 is building one durable,
+        queryable stream for logs and other observations across apps, services,
+        browsers, mobile tooling, and agent work.
       </p>
       <p className="text-[15px] text-d8-text-muted leading-relaxed mb-8">
-        Traditional tooling keeps splitting the job into pieces. These docs
-        start by undoing that split. Start Here is where the mindset shift
-        happens. The User Guide makes the product practical. Reference keeps
-        the exact details crisp. The model should feel simple from the
-        beginning too: Free or $100/year, with unlimited devices.
+        Read Start Here in order if you want the full story. Then use the User Guide to
+        get a real setup working. Use Reference when you need the exact tool and
+        endpoint surface.
       </p>
 
       <section className="border border-d8-border rounded-[10px] bg-d8-surface-1 px-5 py-5 mb-10">
@@ -123,8 +122,8 @@ function DocsNotFound() {
         Docs page not found
       </h1>
       <p className="text-[15px] text-d8-text-muted leading-relaxed">
-        That docs page does not exist yet. Use the sidebar to pick one of the
-        current pages.
+        The page you requested could not be found. Use the sidebar to jump to one of the
+        current docs pages.
       </p>
     </div>
   )
