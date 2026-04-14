@@ -1,255 +1,117 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useParams } from '@tanstack/react-router'
+import { ChevronLeft, ChevronRight, Menu, X } from 'lucide-react'
 import { Wordmark } from './Wordmark'
-import { CopyButton } from './CopyButton'
-import { Menu, X, ChevronLeft, ChevronRight } from 'lucide-react'
+import {
+  DOCS_GROUPS,
+  DOCS_PAGES,
+  DOCS_PAGE_BY_SLUG,
+  type DocsGroup,
+  type DocsPage,
+} from '#/content/docs'
 
-const sections = [
-  { id: 'getting-started', label: 'Getting Started' },
-  { id: 'mcp-tools', label: 'MCP Tools Reference' },
-  { id: 'telemetry', label: 'Application Telemetry' },
-  { id: 'browser', label: 'Pro: Browser' },
-  { id: 'devices', label: 'Pro: Devices' },
-  { id: 'multi-agent', label: 'Multi-Agent Coordination' },
-  { id: 'troubleshooting', label: 'Troubleshooting' },
-]
+type DocsParams = {
+  slug?: string
+}
 
-function CodeBlock({ code, lang }: { code: string; lang?: string }) {
+function groupPages(group: DocsGroup): DocsPage[] {
+  return DOCS_PAGES.filter((page) => page.group === group.id)
+}
+
+function DocsLanding() {
   return (
-    <div className="border border-d8-border-bright rounded-[8px] bg-d8-surface-2 overflow-hidden my-4">
-      <div className="flex items-center justify-between px-3 py-1.5 border-b border-d8-border">
-        {lang && (
-          <span className="text-[11px] text-d8-text-muted tracking-[0.05em]" style={{ fontWeight: 500 }}>
-            {lang}
-          </span>
-        )}
-        <CopyButton text={code} />
+    <>
+      <h1 className="text-[28px] md:text-[36px] text-d8-text tracking-[-0.02em] mb-3">
+        Documentation for the shared-stream model
+      </h1>
+      <p className="text-[16px] text-d8-text-muted leading-relaxed mb-6">
+        Daemon8 is built around a simple idea: application logs, browser output,
+        device traces, and agent conversations should not live in separate worlds.
+      </p>
+      <p className="text-[15px] text-d8-text-muted leading-relaxed mb-8">
+        Start Here creates the mindset shift. The User Guide makes the product
+        practical. Reference keeps the exact details crisp. Keep the product model
+        simple too: Free or $100/year, with unlimited devices.
+      </p>
+
+      <div className="space-y-8">
+        {DOCS_GROUPS.map((group) => {
+          const pages = groupPages(group)
+          return (
+            <section key={group.id}>
+              <p
+                className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-3"
+                style={{ fontWeight: 500 }}
+              >
+                {group.label}
+              </p>
+              <div className="space-y-3">
+                {pages.map((page) => (
+                  <Link
+                    key={page.slug}
+                    to="/docs/$slug"
+                    params={{ slug: page.slug }}
+                    className="block border border-d8-border rounded-[8px] bg-d8-surface-1 px-4 py-4 hover:border-d8-border-bright transition-colors duration-200"
+                  >
+                    <p className="text-[16px] text-d8-text mb-1" style={{ fontWeight: 500 }}>
+                      {page.title}
+                    </p>
+                    <p className="text-[14px] text-d8-text-muted leading-relaxed">
+                      {page.description}
+                    </p>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )
+        })}
       </div>
-      <pre className="p-4 font-mono text-[13px] text-d8-text overflow-x-auto whitespace-pre">
-        {code}
-      </pre>
+    </>
+  )
+}
+
+function DocsNotFound() {
+  return (
+    <div className="py-16">
+      <h1 className="text-[28px] text-d8-text tracking-[-0.02em] mb-3">
+        Docs page not found
+      </h1>
+      <p className="text-[15px] text-d8-text-muted leading-relaxed">
+        That docs page does not exist yet. Use the sidebar to pick one of the
+        current pages.
+      </p>
     </div>
   )
-}
-
-function Callout({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="border-l-2 border-d8-primary bg-d8-surface-1 px-4 py-3 my-4 rounded-r-[4px]">
-      <p className="text-[14px] text-d8-text-muted">{children}</p>
-    </div>
-  )
-}
-
-function GettingStartedContent() {
-  return (
-    <>
-      <h1 className="text-[28px] md:text-[36px] text-d8-text tracking-[-0.02em] mb-2">Getting Started</h1>
-      <p className="text-[16px] text-d8-text-muted mb-8">
-        Daemon8 gives your AI coding agents structured access to your running applications, browsers, and devices.
-      </p>
-      <h3 className="text-d8-text mb-2">Sign Up</h3>
-      <p className="text-[15px] text-d8-text-muted mb-6">
-        Create a free account at{' '}
-        <Link to="/start" className="text-d8-primary hover:opacity-80 transition-opacity">daemon8.ai/start</Link>.
-        Sign up with Google or email. After verifying your email, visit your{' '}
-        <Link to="/dashboard" className="text-d8-primary hover:opacity-80 transition-opacity">dashboard</Link>{' '}
-        to get your install command.
-      </p>
-      <h3 className="text-d8-text mb-2">Install</h3>
-      <p className="text-[15px] text-d8-text-muted mb-2">
-        After verifying your email, visit your dashboard to copy your unique install command:
-      </p>
-      <CodeBlock code="curl -fsSL https://daemon8.ai/install/01JQVKR8... | sh" lang="bash" />
-      <p className="text-[15px] text-d8-text-muted mb-6">
-        The ULID in the URL ties the install to your verified account. The installer detects your platform, downloads the binary, and registers it as a system service.
-      </p>
-      <h3 className="text-d8-text mb-2">Connect Your AI Tools</h3>
-      <CodeBlock code="daemon8 setup" lang="bash" />
-      <p className="text-[15px] text-d8-text-muted mb-6">
-        Writes MCP configuration for Claude Code, Cursor, and Windsurf.
-      </p>
-      <h3 className="text-d8-text mb-2">Verify It's Working</h3>
-      <p className="text-[15px] text-d8-text-muted mb-4">
-        Ask your AI agent: &ldquo;Use debug_summary to check the daemon status.&rdquo;
-      </p>
-      <Callout>Your install command is available anytime in your dashboard at daemon8.ai/dashboard.</Callout>
-    </>
-  )
-}
-
-function MCPToolsContent() {
-  return (
-    <>
-      <h1 className="text-[28px] md:text-[36px] text-d8-text tracking-[-0.02em] mb-2">MCP Tools</h1>
-      <p className="text-[16px] text-d8-text-muted mb-8">Complete reference for all MCP tools available to your AI agents.</p>
-      <h3 className="text-d8-text mb-3">Free Tools</h3>
-      <div className="overflow-x-auto mb-8">
-        <table className="w-full text-[14px]">
-          <thead>
-            <tr className="border-b border-d8-border">
-              <th className="text-left py-2 pr-4 text-d8-text-muted" style={{ fontWeight: 500 }}>Tool</th>
-              <th className="text-left py-2 text-d8-text-muted" style={{ fontWeight: 500 }}>Purpose</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[
-              ['debug_summary', 'Daemon status, connections, observation count'],
-              ['debug_observe', 'Query observations (filters, checkpoints)'],
-              ['debug_ingest', 'Post observation to stream'],
-              ['debug_checkpoint', 'Create named checkpoint'],
-              ['debug_subscribe', 'Watch for patterns'],
-              ['debug_connections', 'List active connections'],
-            ].map(([tool, desc]) => (
-              <tr key={tool} className="border-b border-d8-border/50">
-                <td className="py-2 pr-4 font-mono text-d8-primary/70 text-[13px]">{tool}</td>
-                <td className="py-2 text-d8-text-muted">{desc}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <h3 className="text-d8-text mb-3">Pro Tools</h3>
-      <div className="overflow-x-auto">
-        <table className="w-full text-[14px]">
-          <thead>
-            <tr className="border-b border-d8-border">
-              <th className="text-left py-2 pr-4 text-d8-text-muted" style={{ fontWeight: 500 }}>Tool</th>
-              <th className="text-left py-2 text-d8-text-muted" style={{ fontWeight: 500 }}>Purpose</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[
-              ['debug_act', 'eval_js, screenshot, inject_css, inspect_dom'],
-              ['debug_connect', 'Connect to browser or device'],
-            ].map(([tool, desc]) => (
-              <tr key={tool} className="border-b border-d8-border/50">
-                <td className="py-2 pr-4 font-mono text-d8-primary/70 text-[13px]">{tool}</td>
-                <td className="py-2 text-d8-text-muted">{desc}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <Callout>Pro tools return auth error without valid license.</Callout>
-    </>
-  )
-}
-
-function TelemetryContent() {
-  return (
-    <>
-      <h1 className="text-[28px] md:text-[36px] text-d8-text tracking-[-0.02em] mb-2">Application Telemetry</h1>
-      <p className="text-[16px] text-d8-text-muted mb-8">Send observations via HTTP POST. Any language, any framework.</p>
-      <h3 className="text-d8-text mb-2">Endpoint</h3>
-      <p className="font-mono text-[14px] text-d8-primary mb-6">POST http://localhost:9077/ingest</p>
-      <h3 className="text-d8-text mb-2">Payload</h3>
-      <CodeBlock
-        lang="json"
-        code={`{
-  "type": "error",
-  "origin": "app:checkout",
-  "severity": "error",
-  "message": "Payment processing failed",
-  "metadata": {
-    "endpoint": "/api/cart",
-    "status": 500
-  }
-}`}
-      />
-      <h3 className="text-d8-text mb-3">Fields</h3>
-      <div className="overflow-x-auto mb-6">
-        <table className="w-full text-[14px]">
-          <thead>
-            <tr className="border-b border-d8-border">
-              <th className="text-left py-2 pr-4 text-d8-text-muted" style={{ fontWeight: 500 }}>Field</th>
-              <th className="text-left py-2 pr-4 text-d8-text-muted" style={{ fontWeight: 500 }}>Required</th>
-              <th className="text-left py-2 text-d8-text-muted" style={{ fontWeight: 500 }}>Description</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[
-              ['type', 'Yes', 'log, metric, error, custom'],
-              ['origin', 'Yes', 'Source ID (e.g., app:checkout)'],
-              ['severity', 'No', 'info, warn, error'],
-              ['message', 'Yes', 'Human-readable description'],
-              ['metadata', 'No', 'Arbitrary JSON'],
-            ].map(([f, r, d]) => (
-              <tr key={f} className="border-b border-d8-border/50">
-                <td className="py-2 pr-4 font-mono text-d8-text text-[13px]">{f}</td>
-                <td className="py-2 pr-4 text-d8-text-muted">{r}</td>
-                <td className="py-2 text-d8-text-muted">{d}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <h3 className="text-d8-text mb-2">Example (curl)</h3>
-      <CodeBlock
-        lang="bash"
-        code={`curl -X POST http://localhost:9077/ingest \\
-  -H "Content-Type: application/json" \\
-  -d '{"type":"error","origin":"app:checkout","message":"Cart failed"}'`}
-      />
-    </>
-  )
-}
-
-function MultiAgentContent() {
-  return (
-    <>
-      <h1 className="text-[28px] md:text-[36px] text-d8-text tracking-[-0.02em] mb-2">Multi-Agent Coordination</h1>
-      <p className="text-[16px] text-d8-text-muted mb-8">
-        Multiple agents share a single observation stream. Any agent reads what another posted.
-      </p>
-      <h3 className="text-d8-text mb-3">How It Works</h3>
-      <ol className="list-decimal list-inside space-y-2 text-[15px] text-d8-text-muted mb-6">
-        <li>Agent A posts a finding via debug_ingest</li>
-        <li>Agent B calls debug_observe and sees it</li>
-        <li>Agent B acts without human intervention</li>
-      </ol>
-      <h3 className="text-d8-text mb-3">Best Practices</h3>
-      <ul className="list-disc list-inside space-y-1 text-[15px] text-d8-text-muted">
-        <li>Descriptive origins: agent:claude, agent:cursor</li>
-        <li>Post findings, not just status</li>
-        <li>Use checkpoints to see only new entries</li>
-      </ul>
-    </>
-  )
-}
-
-function DefaultContent() {
-  return (
-    <div className="text-center py-16">
-      <p className="text-d8-text-muted">Select a topic from the sidebar.</p>
-    </div>
-  )
-}
-
-const contentMap: Record<string, () => React.JSX.Element> = {
-  'getting-started': GettingStartedContent,
-  'mcp-tools': MCPToolsContent,
-  'telemetry': TelemetryContent,
-  'multi-agent': MultiAgentContent,
 }
 
 export function DocsPage() {
-  const params = useParams({ strict: false })
-  const slug = (params as { slug?: string }).slug
+  const params = useParams({ strict: false }) as DocsParams
+  const slug = params.slug
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const activeSlug = slug || 'getting-started'
-  const activeIdx = sections.findIndex((s) => s.id === activeSlug)
-  const Content = contentMap[activeSlug] || DefaultContent
-  const prev = activeIdx > 0 ? sections[activeIdx - 1] : null
-  const next = activeIdx < sections.length - 1 ? sections[activeIdx + 1] : null
+
+  const page = slug ? DOCS_PAGE_BY_SLUG[slug] : undefined
+  const activeIndex = page ? DOCS_PAGES.findIndex((entry) => entry.slug === page.slug) : -1
+  const prev = activeIndex > 0 ? DOCS_PAGES[activeIndex - 1] : null
+  const next = activeIndex >= 0 && activeIndex < DOCS_PAGES.length - 1 ? DOCS_PAGES[activeIndex + 1] : null
+
+  const groupedPages = useMemo(
+    () =>
+      DOCS_GROUPS.map((group) => ({
+        group,
+        pages: DOCS_PAGES.filter((entry) => entry.group === group.id),
+      })),
+    [],
+  )
 
   return (
     <div className="min-h-screen">
       <header className="border-b border-d8-border h-16 flex items-center px-4 sticky top-0 bg-d8-bg/95 backdrop-blur-[4px] z-40">
-        <div className="mx-auto max-w-[960px] w-full flex items-center justify-between">
+        <div className="mx-auto max-w-[1040px] w-full flex items-center justify-between">
           <div className="flex items-center gap-4">
             <button
-              onClick={() => setSidebarOpen(!sidebarOpen)}
+              onClick={() => setSidebarOpen((open) => !open)}
               className="md:hidden text-d8-text-muted"
+              aria-label="Toggle docs navigation"
             >
               {sidebarOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
@@ -257,32 +119,61 @@ export function DocsPage() {
               <Wordmark size="sm" />
             </Link>
           </div>
-          <Link to="/" className="text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200">
+          <Link
+            to="/"
+            className="text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+          >
             &larr; Back
           </Link>
         </div>
       </header>
 
-      <div className="mx-auto max-w-[960px] flex">
+      <div className="mx-auto max-w-[1040px] flex">
         <aside
-          className={`${sidebarOpen ? 'block' : 'hidden'} md:block w-[220px] shrink-0 border-r border-d8-border p-4 sticky top-16 h-[calc(100vh-64px)] overflow-y-auto`}
+          className={`${sidebarOpen ? 'block' : 'hidden'} md:block w-[250px] shrink-0 border-r border-d8-border p-4 sticky top-16 h-[calc(100vh-64px)] overflow-y-auto`}
         >
-          <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-3" style={{ fontWeight: 500 }}>
+          <p
+            className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-3"
+            style={{ fontWeight: 500 }}
+          >
             DOCUMENTATION
           </p>
-          <nav className="space-y-1">
-            {sections.map((s) => (
-              <Link
-                key={s.id}
-                to="/docs/$slug"
-                params={{ slug: s.id }}
-                onClick={() => setSidebarOpen(false)}
-                className={`block px-3 py-1.5 rounded-[4px] text-[13px] transition-colors duration-200 ${
-                  activeSlug === s.id ? 'bg-d8-surface-2 text-d8-primary' : 'text-d8-text-muted hover:text-d8-text'
-                }`}
-              >
-                {s.label}
-              </Link>
+          <nav className="space-y-5">
+            <Link
+              to="/docs"
+              onClick={() => setSidebarOpen(false)}
+              className={`block px-3 py-1.5 rounded-[4px] text-[13px] transition-colors duration-200 ${
+                !slug ? 'bg-d8-surface-2 text-d8-primary' : 'text-d8-text-muted hover:text-d8-text'
+              }`}
+            >
+              Docs Home
+            </Link>
+            {groupedPages.map(({ group, pages }) => (
+              <div key={group.id}>
+                <p
+                  className="px-3 mb-2 text-[10px] uppercase text-d8-text-muted/70 tracking-[0.12em]"
+                  style={{ fontWeight: 500 }}
+                >
+                  {group.label}
+                </p>
+                <div className="space-y-1 border-l border-d8-border/70 ml-3 pl-3">
+                  {pages.map((entry) => (
+                    <Link
+                      key={entry.slug}
+                      to="/docs/$slug"
+                      params={{ slug: entry.slug }}
+                      onClick={() => setSidebarOpen(false)}
+                      className={`block px-3 py-2 rounded-[6px] text-[13px] leading-relaxed transition-colors duration-200 ${
+                        slug === entry.slug
+                          ? 'bg-d8-surface-2 text-d8-primary'
+                          : 'text-d8-text hover:bg-d8-surface-1 hover:text-d8-primary'
+                      }`}
+                    >
+                      {entry.navLabel}
+                    </Link>
+                  ))}
+                </div>
+              </div>
             ))}
           </nav>
         </aside>
@@ -292,36 +183,58 @@ export function DocsPage() {
             <Link to="/docs" className="hover:text-d8-text transition-colors duration-200">
               Docs
             </Link>
-            <span className="mx-1.5">/</span>
-            <span>{sections.find((s) => s.id === activeSlug)?.label}</span>
+            {page ? (
+              <>
+                <span className="mx-1.5">/</span>
+                <span>{DOCS_GROUPS.find((group) => group.id === page.group)?.label}</span>
+                <span className="mx-1.5">/</span>
+                <span>{page.title}</span>
+              </>
+            ) : null}
           </p>
 
-          <Content />
+          {!slug ? (
+            <DocsLanding />
+          ) : page ? (
+            <>
+              <h1 className="text-[28px] md:text-[36px] text-d8-text tracking-[-0.02em] mb-2">
+                {page.title}
+              </h1>
+              <p className="text-[16px] text-d8-text-muted leading-relaxed mb-8">
+                {page.description}
+              </p>
+              <div className="space-y-4">{page.body}</div>
+            </>
+          ) : (
+            <DocsNotFound />
+          )}
 
-          <div className="flex items-center justify-between mt-12 pt-6 border-t border-d8-border">
-            {prev ? (
-              <Link
-                to="/docs/$slug"
-                params={{ slug: prev.id }}
-                className="flex items-center gap-1 text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
-              >
-                <ChevronLeft size={14} /> {prev.label}
-              </Link>
-            ) : (
-              <span />
-            )}
-            {next ? (
-              <Link
-                to="/docs/$slug"
-                params={{ slug: next.id }}
-                className="flex items-center gap-1 text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
-              >
-                {next.label} <ChevronRight size={14} />
-              </Link>
-            ) : (
-              <span />
-            )}
-          </div>
+          {page ? (
+            <div className="flex items-center justify-between mt-12 pt-6 border-t border-d8-border">
+              {prev ? (
+                <Link
+                  to="/docs/$slug"
+                  params={{ slug: prev.slug }}
+                  className="flex items-center gap-1 text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+                >
+                  <ChevronLeft size={14} /> {prev.navLabel}
+                </Link>
+              ) : (
+                <span />
+              )}
+              {next ? (
+                <Link
+                  to="/docs/$slug"
+                  params={{ slug: next.slug }}
+                  className="flex items-center gap-1 text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+                >
+                  {next.navLabel} <ChevronRight size={14} />
+                </Link>
+              ) : (
+                <span />
+              )}
+            </div>
+          ) : null}
         </main>
       </div>
     </div>
