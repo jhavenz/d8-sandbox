@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <defs>
+    <mask id="eight-holes">
+      <rect width="32" height="32" fill="white"/>
+      <circle cx="16" cy="12" r="2" fill="black"/>
+      <circle cx="16" cy="20" r="2" fill="black"/>
+    </mask>
+  </defs>
+  <circle cx="16" cy="16" r="13" fill="none" stroke="#58A6FF" stroke-width="2.75"/>
+  <g mask="url(#eight-holes)">
+    <circle cx="16" cy="12" r="4.8" fill="#58A6FF"/>
+    <circle cx="16" cy="20" r="4.8" fill="#58A6FF"/>
+  </g>
+</svg>

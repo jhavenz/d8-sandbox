@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /verify-email
+Disallow: /waitlist/confirmed
+Disallow: /install/
+
+Sitemap: https://daemon8.ai/sitemap.xml

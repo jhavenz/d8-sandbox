@@ -40,7 +40,7 @@ class StripeController extends Controller
 
     public function portal(Request $request, StripeService $stripe): JsonResponse
     {
-        $licenseId = $request->input('licenseId');
+        $licenseId = $request->input('license_id');
         $license = $request->user()->licenses()->findOrFail($licenseId);
 
         if (! $license->stripe_customer_id) {

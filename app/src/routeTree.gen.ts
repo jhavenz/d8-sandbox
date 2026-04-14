@@ -19,6 +19,7 @@ import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as BrandingRouteImport } from './routes/branding'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as InstallKeyRouteImport } from './routes/install.$key'
+import { Route as InstallWinKeyRouteImport } from './routes/install-win.$key'
 import { Route as DocsSlugRouteImport } from './routes/docs.$slug'
 
 const VerifyEmailRoute = VerifyEmailRouteImport.update({
@@ -71,6 +72,11 @@ const InstallKeyRoute = InstallKeyRouteImport.update({
   path: '/install/$key',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InstallWinKeyRoute = InstallWinKeyRouteImport.update({
+  id: '/install-win/$key',
+  path: '/install-win/$key',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DocsSlugRoute = DocsSlugRouteImport.update({
   id: '/$slug',
   path: '/$slug',
@@ -88,6 +94,7 @@ export interface FileRoutesByFullPath {
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
   '/docs/$slug': typeof DocsSlugRoute
+  '/install-win/$key': typeof InstallWinKeyRoute
   '/install/$key': typeof InstallKeyRoute
 }
 export interface FileRoutesByTo {
@@ -101,6 +108,7 @@ export interface FileRoutesByTo {
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
   '/docs/$slug': typeof DocsSlugRoute
+  '/install-win/$key': typeof InstallWinKeyRoute
   '/install/$key': typeof InstallKeyRoute
 }
 export interface FileRoutesById {
@@ -115,6 +123,7 @@ export interface FileRoutesById {
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
   '/docs/$slug': typeof DocsSlugRoute
+  '/install-win/$key': typeof InstallWinKeyRoute
   '/install/$key': typeof InstallKeyRoute
 }
 export interface FileRouteTypes {
@@ -130,6 +139,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/verify-email'
     | '/docs/$slug'
+    | '/install-win/$key'
     | '/install/$key'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -143,6 +153,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/verify-email'
     | '/docs/$slug'
+    | '/install-win/$key'
     | '/install/$key'
   id:
     | '__root__'
@@ -156,6 +167,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/verify-email'
     | '/docs/$slug'
+    | '/install-win/$key'
     | '/install/$key'
   fileRoutesById: FileRoutesById
 }
@@ -169,6 +181,7 @@ export interface RootRouteChildren {
   StartRoute: typeof StartRoute
   TermsRoute: typeof TermsRoute
   VerifyEmailRoute: typeof VerifyEmailRoute
+  InstallWinKeyRoute: typeof InstallWinKeyRoute
   InstallKeyRoute: typeof InstallKeyRoute
 }
 
@@ -244,6 +257,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InstallKeyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/install-win/$key': {
+      id: '/install-win/$key'
+      path: '/install-win/$key'
+      fullPath: '/install-win/$key'
+      preLoaderRoute: typeof InstallWinKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/docs/$slug': {
       id: '/docs/$slug'
       path: '/$slug'
@@ -274,6 +294,7 @@ const rootRouteChildren: RootRouteChildren = {
   StartRoute: StartRoute,
   TermsRoute: TermsRoute,
   VerifyEmailRoute: VerifyEmailRoute,
+  InstallWinKeyRoute: InstallWinKeyRoute,
   InstallKeyRoute: InstallKeyRoute,
 }
 export const routeTree = rootRouteImport

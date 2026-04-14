@@ -13,9 +13,8 @@ use Tests\TestCase;
 /**
  * Coverage for POST /api/licenses/{license}/remove.
  *
- * All tests partial-mock StripeService so the thin wrappers
- * (decrementSubscriptionQuantity / scheduleSubscriptionCancelAtPeriodEnd)
- * are intercepted and no real Stripe API call is made.
+ * All tests partial-mock StripeService so scheduleSubscriptionCancelAtPeriodEnd
+ * is intercepted and no real Stripe API call is made.
  */
 class LicenseRemoveTest extends TestCase
 {
@@ -53,51 +52,45 @@ class LicenseRemoveTest extends TestCase
         ]);
     }
 
-    public function test_remove_license_marks_cancelled_at_and_decrements_stripe_quantity(): void
+    public function test_remove_license_marks_cancelled_at_and_schedules_subscription_cancel(): void
     {
         $user = $this->makeUser();
-        $target = $this->makePaidLicense($user, 'sub_test');
-        $other = $this->makePaidLicense($user, 'sub_test');
-
-        $this->partialMock(StripeService::class, function ($mock) {
-            $mock->shouldReceive('decrementSubscriptionQuantity')
-                ->once()
-                ->with('sub_test', 1);
-            $mock->shouldNotReceive('scheduleSubscriptionCancelAtPeriodEnd');
-        });
-
-        $response = $this->fromTrustedOrigin()->actingAs($user)
-            ->postJson("/api/licenses/{$target->id}/remove");
-
-        $response->assertOk();
-        $response->assertJson(['ok' => true]);
-        $this->assertNotNull($response->json('cancelled_at'));
-        $this->assertNotNull($response->json('expires_at'));
-
-        $target->refresh();
-        $other->refresh();
-        $this->assertNotNull($target->cancelled_at);
-        $this->assertNull($other->cancelled_at);
-    }
-
-    public function test_remove_last_license_triggers_full_subscription_cancel(): void
-    {
-        $user = $this->makeUser();
-        $license = $this->makePaidLicense($user, 'sub_solo');
+        $license = $this->makePaidLicense($user, 'sub_test');
 
         $this->partialMock(StripeService::class, function ($mock) {
             $mock->shouldReceive('scheduleSubscriptionCancelAtPeriodEnd')
                 ->once()
-                ->with('sub_solo');
-            $mock->shouldNotReceive('decrementSubscriptionQuantity');
+                ->with('sub_test');
         });
 
         $response = $this->fromTrustedOrigin()->actingAs($user)
             ->postJson("/api/licenses/{$license->id}/remove");
 
         $response->assertOk();
+        $response->assertJson(['ok' => true]);
+        $this->assertNotNull($response->json('cancelled_at'));
+        $this->assertNotNull($response->json('expires_at'));
+
         $license->refresh();
         $this->assertNotNull($license->cancelled_at);
+    }
+
+    public function test_remove_license_response_includes_expires_at(): void
+    {
+        $user = $this->makeUser();
+        $expiresAt = now()->addYear();
+        $license = $this->makePaidLicense($user, 'sub_exp', ['expires_at' => $expiresAt]);
+
+        $this->partialMock(StripeService::class, function ($mock) {
+            $mock->shouldReceive('scheduleSubscriptionCancelAtPeriodEnd')->once();
+        });
+
+        $response = $this->fromTrustedOrigin()->actingAs($user)
+            ->postJson("/api/licenses/{$license->id}/remove");
+
+        $response->assertOk();
+        $this->assertNotNull($response->json('expires_at'));
+        $this->assertNotNull($response->json('cancelled_at'));
     }
 
     public function test_remove_is_idempotent(): void
@@ -109,7 +102,6 @@ class LicenseRemoveTest extends TestCase
         ]);
 
         $this->partialMock(StripeService::class, function ($mock) {
-            $mock->shouldNotReceive('decrementSubscriptionQuantity');
             $mock->shouldNotReceive('scheduleSubscriptionCancelAtPeriodEnd');
         });
 
@@ -132,7 +124,6 @@ class LicenseRemoveTest extends TestCase
         $license = $this->makePaidLicense($userA, 'sub_other');
 
         $this->partialMock(StripeService::class, function ($mock) {
-            $mock->shouldNotReceive('decrementSubscriptionQuantity');
             $mock->shouldNotReceive('scheduleSubscriptionCancelAtPeriodEnd');
         });
 
@@ -176,7 +167,6 @@ class LicenseRemoveTest extends TestCase
         $freeLicense = $this->makeFreeLicense($user);
 
         $this->partialMock(StripeService::class, function ($mock) {
-            $mock->shouldNotReceive('decrementSubscriptionQuantity');
             $mock->shouldNotReceive('scheduleSubscriptionCancelAtPeriodEnd');
         });
 
@@ -192,12 +182,10 @@ class LicenseRemoveTest extends TestCase
     public function test_remove_handles_stripe_failure_with_502(): void
     {
         $user = $this->makeUser();
-        // Two licenses so the decrement path is exercised (not the cancel-at-period-end path).
         $license = $this->makePaidLicense($user, 'sub_fail');
-        $this->makePaidLicense($user, 'sub_fail');
 
         $this->partialMock(StripeService::class, function ($mock) {
-            $mock->shouldReceive('decrementSubscriptionQuantity')
+            $mock->shouldReceive('scheduleSubscriptionCancelAtPeriodEnd')
                 ->once()
                 ->andThrow(new ApiConnectionException('stripe unavailable'));
         });

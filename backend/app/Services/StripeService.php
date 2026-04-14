@@ -71,19 +71,6 @@ class StripeService
         return Session::retrieve($sessionId);
     }
 
-    public function decrementSubscriptionQuantity(string $subscriptionId, int $newQuantity): void
-    {
-        $subscription = Subscription::retrieve($subscriptionId);
-        $itemId = $subscription->items->data[0]->id;
-        Subscription::update($subscriptionId, [
-            'items' => [[
-                'id' => $itemId,
-                'quantity' => $newQuantity,
-            ]],
-            'proration_behavior' => 'none',
-        ]);
-    }
-
     public function scheduleSubscriptionCancelAtPeriodEnd(string $subscriptionId): void
     {
         Subscription::update($subscriptionId, [

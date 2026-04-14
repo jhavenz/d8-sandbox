@@ -4,5 +4,8 @@ node_modules/
 dist/
 .output/
 .vinxi/
+# Videos — too large for git; deploy via scp
+public/vids/
+
 !.gitignore
 !.env.example

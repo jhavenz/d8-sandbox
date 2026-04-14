@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-router'
 import appCss from '#/styles/app.css?url'
 import { StickyHeader } from '#/components/StickyHeader'
+import { jsonLd, organizationSchema, webSiteSchema, webApplicationSchema } from '#/lib/structured-data'
 
 export const Route = createRootRoute({
   head: () => ({
@@ -14,11 +15,17 @@ export const Route = createRootRoute({
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { name: 'theme-color', content: '#0B1120' },
+      jsonLd(organizationSchema()),
+      jsonLd(webSiteSchema()),
+      jsonLd(webApplicationSchema()),
       { title: 'Daemon8 — Runtime Observation for AI Agents' },
     ],
     links: [
       { rel: 'stylesheet', href: appCss },
-      { rel: 'icon', href: '/favicon.ico' },
+      { rel: 'icon', href: '/favicon.ico', sizes: '32x32' },
+      { rel: 'icon', href: '/icon.svg', type: 'image/svg+xml' },
+      { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+      { rel: 'manifest', href: '/manifest.json' },
     ],
   }),
   shellComponent: RootShell,

@@ -114,10 +114,8 @@ class LicenseService
     }
 
     /**
-     * Schedule a single license for cancellation. If this is the last
-     * uncancelled license on the subscription, schedule the entire subscription
-     * to cancel at period end. Otherwise decrement the Stripe quantity now
-     * with no proration so the next renewal invoice fires for the reduced count.
+     * Schedule the license's subscription for cancellation at period end.
+     * One license per account — always cancels the whole subscription.
      * Idempotent: a second call on the same license is a no-op.
      */
     public function scheduleCancellation(License $license, StripeService $stripe): License
@@ -133,20 +131,7 @@ class LicenseService
                 throw new \RuntimeException('cannot cancel a free license');
             }
 
-            $subId = $fresh->stripe_subscription_id;
-
-            $remaining = License::where('stripe_subscription_id', $subId)
-                ->where('id', '!=', $fresh->id)
-                ->whereNull('cancelled_at')
-                ->lockForUpdate()
-                ->count();
-
-            if ($remaining === 0) {
-                $stripe->scheduleSubscriptionCancelAtPeriodEnd($subId);
-            } else {
-                $stripe->decrementSubscriptionQuantity($subId, $remaining);
-            }
-
+            $stripe->scheduleSubscriptionCancelAtPeriodEnd($fresh->stripe_subscription_id);
             $fresh->update(['cancelled_at' => now()]);
 
             return $fresh->refresh();
