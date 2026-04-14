@@ -50,14 +50,14 @@ Multi-provider: a user can link both Google and GitHub to the same account. The 
 
 ### License System
 
-Each license key is a string PK: `k_` prefix + 24 random alphanumeric chars. One license = one machine. Users purchase one license per device.
+Each license key is a string PK: `k_` prefix + 24 random alphanumeric chars. One license = unlimited devices. Users purchase one license per account.
 
 - **Trial**: 7-day, auto-created on first OAuth login. No Stripe, no email sent.
-- **Paid**: $50/yr per device. Stripe subscription. `expires_at` extended by 1 year on each `invoice.paid` webhook.
-- **Machine binding**: first `POST /api/validate` call binds the license to a machine hash. Subsequent calls from a different machine get 403.
-- **Deactivation**: user can unbind a license from the dashboard (nullifies `machine_id`), then bind to a new machine.
+- **Paid**: $100/yr, unlimited devices. Stripe subscription. `expires_at` extended by 1 year on each `invoice.paid` webhook.
+- **Machine tracking**: `machine` (hardware SHA256 hash) and `machine_id` (UUID v4 from setup) are recorded for analytics only -- neither blocks entitlement across devices.
+- **Deactivation**: reserved for future use (e.g. lost/stolen device removal).
 
-A user can have multiple licenses (one per device they own).
+A user has one license covering all their devices.
 
 ### License Validation (Daemon Binary)
 
@@ -143,7 +143,7 @@ Two categories of routes:
 
 - macOS-only at launch. The backend does not enforce this; it is a marketing/distribution constraint.
 - 7-day free trial, no credit card required, no email sent to trial users.
-- $50/yr per device. One license key per machine. Users buy additional licenses for additional devices.
+- $100/yr, unlimited devices. One license key per account covers all of a user's machines.
 - Trial license auto-created on first OAuth login. Only one trial created per user (keyed by email).
 - Stripe webhook is the source of truth for subscription state. Never trust client-side claims about payment status.
 - Email/password login is supplemental. Users must first sign in via OAuth, then optionally set a password.
