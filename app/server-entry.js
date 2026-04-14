@@ -11,12 +11,16 @@ createServer(async (req, res) => {
 
   // Install script routes — must be intercepted before TanStack Start because
   // server.handlers in createFileRoute is not compiled by this build pipeline.
-  if (req.method === "GET") {
+  if (req.method === "GET" || req.method === "HEAD") {
     const installResponse = tryHandleInstall(url.pathname);
     if (installResponse) {
       res.writeHead(installResponse.status, Object.fromEntries(installResponse.headers.entries()));
-      const text = await installResponse.text();
-      res.end(text);
+      if (req.method === "GET") {
+        const text = await installResponse.text();
+        res.end(text);
+      } else {
+        res.end();
+      }
       return;
     }
   }
