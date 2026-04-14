@@ -8,6 +8,7 @@ import themeCss from '../styles/theme.css?url'
 import daemon8Css from '../styles/daemon8.css?url'
 
 export const Route = createRootRoute({
+  notFoundComponent: NotFound,
   head: () => ({
     meta: [
       { charSet: 'utf-8' },
@@ -28,6 +29,18 @@ export const Route = createRootRoute({
   }),
   shellComponent: RootShell,
 })
+
+function NotFound() {
+  return (
+    <main style={{ textAlign: 'center', padding: '8rem 2rem' }}>
+      <h1 style={{ fontSize: '4rem', fontWeight: 700, marginBottom: '1rem' }}>404</h1>
+      <p style={{ color: 'var(--color-text-muted)', marginBottom: '2rem' }}>
+        This page doesn't exist.
+      </p>
+      <a href="/" style={{ color: 'var(--color-accent)' }}>Go home</a>
+    </main>
+  )
+}
 
 function RootShell({ children }: { children: React.ReactNode }) {
   return (

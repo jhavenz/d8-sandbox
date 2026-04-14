@@ -356,4 +356,43 @@ class ValidateTest extends TestCase
         $this->postJson('/api/licenses/by-key/k_anything/activate', ['machine' => self::VALID_MACHINE])->assertStatus(404);
         $this->postJson('/api/licenses/by-key/k_anything/verify')->assertStatus(404);
     }
+
+    // ---- tier field coverage ----
+
+    // Free license: tier=free in token
+    public function test_validate_token_carries_tier_free_for_free_license(): void
+    {
+        $license = $this->makeLicense(['tier' => 'free']);
+        RateLimiter::clear('validate-key:'.$license->id);
+
+        $response = $this->postJson('/api/validate', [
+            'key' => $license->id,
+            'machine' => self::VALID_MACHINE,
+        ]);
+
+        $response->assertOk();
+        $payload = $this->decodeTokenPayload($response->getContent());
+        $this->assertSame('free', $payload['tier']);
+    }
+
+    // Pro license: tier=pro in token
+    public function test_validate_token_carries_tier_pro_for_pro_license(): void
+    {
+        $license = $this->makeLicense([
+            'tier' => 'pro',
+            'stripe_subscription_id' => 'sub_tier_test',
+            'stripe_customer_id' => 'cus_tier_test',
+            'expires_at' => now()->addYear(),
+        ]);
+        RateLimiter::clear('validate-key:'.$license->id);
+
+        $response = $this->postJson('/api/validate', [
+            'key' => $license->id,
+            'machine' => self::VALID_MACHINE,
+        ]);
+
+        $response->assertOk();
+        $payload = $this->decodeTokenPayload($response->getContent());
+        $this->assertSame('pro', $payload['tier']);
+    }
 }
