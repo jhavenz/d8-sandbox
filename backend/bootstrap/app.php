@@ -10,6 +10,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Auth\AuthenticationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -41,9 +42,11 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        // All /api/* requests get JSON responses — prevents the auth middleware
-        // from trying to redirect to route('login') which does not exist.
-        $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*'));
+        // All API routes are stateless from the browser's perspective. Never
+        // redirect to route('login') — return 401 JSON instead.
+        $exceptions->render(function (AuthenticationException $e, Request $request) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        });
 
         $exceptions->render(function (HttpException $e, $request) {
             if ($request->expectsJson()) {
