@@ -1588,7 +1588,7 @@ mod integration_tests {
     use axum::{Router, extract::State as AxumState, http::StatusCode, routing::post};
     use ed25519_dalek::{Signer, SigningKey};
     use std::collections::VecDeque;
-    use std::sync::Mutex;
+    use std::sync::Mutex as StdMutex;
     use tokio::net::TcpListener;
     use tokio::task::JoinSet;
     use tokio_util::sync::CancellationToken;
@@ -1636,7 +1636,8 @@ mod integration_tests {
     struct MockState {
         signing_key: SigningKey,
         verifying_key: ed25519_dalek::VerifyingKey,
-        responses: Arc<Mutex<VecDeque<MockResponse>>>,
+        responses: Arc<StdMutex<VecDeque<MockResponse>>>,
+        captured_body: Arc<StdMutex<Option<serde_json::Value>>>,
     }
 
     fn sign_token(signing_key: &SigningKey, payload: &serde_json::Value) -> String {
@@ -1654,6 +1655,12 @@ mod integration_tests {
         AxumState(state): AxumState<MockState>,
         body: axum::extract::Json<serde_json::Value>,
     ) -> (StatusCode, String) {
+        // Capture the request body for test assertions (t19+).
+        {
+            let mut captured = state.captured_body.lock().unwrap();
+            *captured = Some(body.0.clone());
+        }
+
         let resp = {
             let mut queue = state.responses.lock().unwrap();
             queue.pop_front()
@@ -1724,7 +1731,8 @@ mod integration_tests {
         let state = MockState {
             signing_key,
             verifying_key,
-            responses: Arc::new(Mutex::new(VecDeque::from(responses))),
+            responses: Arc::new(StdMutex::new(VecDeque::from(responses))),
+            captured_body: Arc::new(StdMutex::new(None)),
         };
 
         let app = Router::new()
@@ -2475,5 +2483,222 @@ mod integration_tests {
             Some("no license"),
             "LicenseInfo.message should be 'no license' for the no-key path"
         );
+    }
+
+    // ------------------------------------------------------------------
+    // T8.9: Telemetry fields in periodic verify ping
+    // ------------------------------------------------------------------
+
+    #[tokio::test]
+    async fn t19_periodic_check_sends_telemetry_fields() {
+        let (url, state) = start_license_server(vec![
+            MockResponse::ValidToken {
+                valid_until: "2099-12-31T23:59:59Z".into(),
+                expires: "2099-12-31".into(),
+                status: Some(LicenseStatus::Active),
+            },
+            MockResponse::ValidToken {
+                valid_until: "2099-12-31T23:59:59Z".into(),
+                expires: "2099-12-31".into(),
+                status: Some(LicenseStatus::Active),
+            },
+        ])
+        .await;
+
+        let tmp = tempfile::tempdir().unwrap();
+
+        let mut cfg = test_config(
+            tmp.path(),
+            "k_testkey123456789012345",
+            &url,
+            &state.verifying_key,
+        );
+        cfg.telemetry.extended = true;
+        cfg.machine_id = "test-machine-id-0001".to_string();
+
+        let guard = LicenseGuard::initialize(&cfg, test_counters())
+            .await
+            .expect("init should succeed");
+
+        let cancel = CancellationToken::new();
+        let mut tasks = JoinSet::new();
+        guard.start_periodic_check(&mut tasks, cancel.clone(), true);
+
+        // Wait for the periodic check to fire (interval is 1s).
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+
+        let captured = state.captured_body.lock().unwrap().clone();
+        let body = captured.expect("mock server should have captured the request body");
+
+        assert!(
+            body.get("uptime_hours").is_some(),
+            "periodic verify body must contain uptime_hours: {body}"
+        );
+        assert!(
+            body["uptime_hours"].as_f64().is_some(),
+            "uptime_hours must be an f64: {body}"
+        );
+        assert!(
+            body.get("machine_id")
+                .and_then(|v| v.as_str())
+                .map(|s| !s.is_empty())
+                .unwrap_or(false),
+            "periodic verify body must contain a non-empty machine_id: {body}"
+        );
+        assert!(
+            body.get("daemon_version")
+                .and_then(|v| v.as_str())
+                .map(|s| !s.is_empty())
+                .unwrap_or(false),
+            "periodic verify body must contain a non-empty daemon_version: {body}"
+        );
+        assert_eq!(
+            body.get("telemetry_extended"),
+            Some(&serde_json::Value::Bool(true)),
+            "periodic verify body must have telemetry_extended=true when config enables it: {body}"
+        );
+
+        cancel.cancel();
+        while tasks.join_next().await.is_some() {}
+    }
+
+    // ------------------------------------------------------------------
+    // Q1A-6: Expired → Active state transition
+    // ------------------------------------------------------------------
+
+    #[tokio::test]
+    async fn t20_expired_then_active_transition() {
+        let (url, state) = start_license_server(vec![
+            MockResponse::ValidToken {
+                valid_until: "2099-12-31T23:59:59Z".into(),
+                expires: "2099-12-31".into(),
+                status: Some(LicenseStatus::Expired),
+            },
+            MockResponse::ValidToken {
+                valid_until: "2099-12-31T23:59:59Z".into(),
+                expires: "2099-12-31".into(),
+                status: Some(LicenseStatus::Active),
+            },
+        ])
+        .await;
+
+        let tmp = tempfile::tempdir().unwrap();
+
+        let guard = LicenseGuard::initialize(
+            &test_config(tmp.path(), "k_testkey123456789012345", &url, &state.verifying_key),
+            test_counters(),
+        )
+        .await
+        .expect("init should succeed even with Expired status");
+
+        let initial = guard.state_rx().borrow().clone();
+        assert_eq!(
+            initial.status,
+            LicenseStatus::Expired,
+            "initial status must be Expired"
+        );
+        assert!(
+            !initial.valid,
+            "Expired status should report valid=false"
+        );
+
+        let mut rx = guard.state_rx();
+        let cancel = CancellationToken::new();
+        let mut tasks = JoinSet::new();
+        guard.start_periodic_check(&mut tasks, cancel.clone(), false);
+
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+
+        let updated = rx.borrow_and_update().clone();
+        assert_eq!(
+            updated.status,
+            LicenseStatus::Active,
+            "status must transition from Expired to Active after periodic check"
+        );
+        assert!(
+            updated.valid,
+            "Active status must report valid=true"
+        );
+        assert!(
+            !guard.restart_requested(),
+            "restart must NOT be requested for Expired→Active transition"
+        );
+
+        cancel.cancel();
+        while tasks.join_next().await.is_some() {}
+    }
+
+    // ------------------------------------------------------------------
+    // Q1A-6: request_reverify wakes the loop early
+    // ------------------------------------------------------------------
+
+    #[tokio::test]
+    async fn t21_request_reverify_wakes_periodic_check_early() {
+        let (url, state) = start_license_server(vec![
+            MockResponse::ValidToken {
+                valid_until: "2099-12-31T23:59:59Z".into(),
+                expires: "2099-12-31".into(),
+                status: Some(LicenseStatus::Active),
+            },
+            MockResponse::ValidToken {
+                valid_until: "2099-12-31T23:59:59Z".into(),
+                expires: "2099-12-31".into(),
+                status: Some(LicenseStatus::Expiring),
+            },
+        ])
+        .await;
+
+        let tmp = tempfile::tempdir().unwrap();
+
+        // Use a 5s check interval so that the early wake is observable.
+        let base_cfg = test_config(
+            tmp.path(),
+            "k_testkey123456789012345",
+            &url,
+            &state.verifying_key,
+        );
+        let cfg = Config {
+            licensing: crate::config::LicensingConfig {
+                check_interval_secs: 5,
+                ..base_cfg.licensing
+            },
+            ..base_cfg
+        };
+
+        let guard = LicenseGuard::initialize(&cfg, test_counters())
+            .await
+            .expect("init should succeed");
+
+        assert_eq!(
+            guard.state_rx().borrow().status,
+            LicenseStatus::Active,
+            "initial status must be Active"
+        );
+
+        let mut rx = guard.state_rx();
+        let cancel = CancellationToken::new();
+        let mut tasks = JoinSet::new();
+        guard.start_periodic_check(&mut tasks, cancel.clone(), false);
+
+        // Wait 500ms then poke the reverify signal.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        guard.notifier().request_reverify();
+
+        // The check should fire well before the 5s interval.
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+
+        let updated = rx.borrow_and_update().clone();
+        assert_eq!(
+            updated.status,
+            LicenseStatus::Expiring,
+            "status must transition to Expiring after early reverify wake"
+        );
+        assert!(
+            !guard.restart_requested(),
+            "restart must NOT be requested for Active→Expiring transition"
+        );
+
+        cancel.cancel();
+        while tasks.join_next().await.is_some() {}
     }
 }

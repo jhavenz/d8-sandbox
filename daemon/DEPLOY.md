@@ -2,7 +2,7 @@
 
 ## NEVER PUBLISH TO CRATES.IO
 
-This is a paid commercial product ($50/yr). All workspace crates have `publish = false`.
+This is a paid commercial product ($100/yr, unlimited devices). All workspace crates have `publish = false`.
 Do NOT remove that flag. Do NOT run `cargo publish` on any workspace crate. The daemon
 is distributed as a compiled binary, not source.
 

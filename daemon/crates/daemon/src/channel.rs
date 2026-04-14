@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::model::{Implementation, ServerCapabilities, ServerInfo};
 use rmcp::{ServerHandler, tool_handler, tool_router};
@@ -68,19 +68,15 @@ pub async fn cmd_channel() -> Result<()> {
     }
 
     if !connected {
-        eprintln!("daemon8 is not running, channel disabled");
-        return Ok(());
+        anyhow::bail!("daemon8 is not running — start the daemon with 'daemon8 serve' first");
     }
 
     // Start MCP stdio server
     use rmcp::ServiceExt;
-    let service = match ChannelMcp::new().serve(rmcp::transport::stdio()).await {
-        Ok(s) => s,
-        Err(e) => {
-            tracing::debug!("channel MCP stdio failed: {e}");
-            return Ok(());
-        }
-    };
+    let service = ChannelMcp::new()
+        .serve(rmcp::transport::stdio())
+        .await
+        .context("channel MCP stdio transport failed")?;
 
     let peer: rmcp::service::Peer<rmcp::RoleServer> = (*service).clone();
 

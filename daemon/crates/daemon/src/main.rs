@@ -348,6 +348,10 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
     let device_screenshot_fn: Option<daemon8_mcp::DeviceScreenshotFn> =
         if cfg.adb.enabled {
             let addr: std::net::SocketAddrV4 = cfg.adb.server_addr.parse().unwrap_or_else(|_| {
+                tracing::warn!(
+                    addr = %cfg.adb.server_addr,
+                    "invalid adb.server_addr in config, falling back to 127.0.0.1:5037"
+                );
                 std::net::SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, 5037)
             });
             let scan_interval = cfg.adb.scan_interval_secs;

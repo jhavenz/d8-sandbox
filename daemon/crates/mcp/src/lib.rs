@@ -1177,3 +1177,105 @@ impl ServerHandler for DaemonMcp {
         self.tool_router.get(name).cloned()
     }
 }
+
+#[cfg(test)]
+mod notice_injection_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    struct FixedNotifier(Option<String>);
+    impl LicenseStatusNotifier for FixedNotifier {
+        fn pending_notification(&self) -> Option<String> {
+            self.0.clone()
+        }
+        fn mark_notified(&self) {}
+        fn request_reverify(&self) {}
+    }
+
+    struct CountingNotifier {
+        msg: Option<String>,
+        mark_count: Arc<AtomicU32>,
+    }
+    impl LicenseStatusNotifier for CountingNotifier {
+        fn pending_notification(&self) -> Option<String> {
+            self.msg.clone()
+        }
+        fn mark_notified(&self) {
+            self.mark_count.fetch_add(1, Ordering::SeqCst);
+        }
+        fn request_reverify(&self) {}
+    }
+
+    fn make_test_mcp(notifier: Arc<dyn LicenseStatusNotifier>) -> DaemonMcp {
+        let store: Arc<dyn StateModel> = Arc::new(daemon8_store::MemoryStore::new());
+        let (obs_tx, _) = tokio::sync::mpsc::unbounded_channel();
+        let (chrome_tx, _) = tokio::sync::mpsc::unbounded_channel();
+        let (_, chrome_state_rx) =
+            tokio::sync::watch::channel(daemon8_chrome::ConnectionState::Disconnected);
+        // Seed with Active so the reactivation branch (was_inactive && now_active)
+        // never fires -- keeps these tests focused on notice injection.
+        let (_license_tx, license_rx) = tokio::sync::watch::channel(LicenseInfo::valid());
+        let (sub_tx, _) = tokio::sync::watch::channel(None);
+        let sub_tx = Arc::new(sub_tx);
+        let capability = Arc::new(Capability {
+            tier: CapabilityTier::Pro,
+            reasons: vec![],
+        });
+        DaemonMcp::new(
+            store,
+            obs_tx,
+            chrome_tx,
+            chrome_state_rx,
+            None,
+            None,
+            std::env::temp_dir().join("daemon8-test-screenshots"),
+            license_rx,
+            sub_tx,
+            capability,
+            notifier,
+            Arc::new(ToolCallCounters::new()),
+        )
+    }
+
+    #[test]
+    fn injects_notice_into_json_response() {
+        let mcp = make_test_mcp(Arc::new(FixedNotifier(Some(
+            "subscription expiring".into(),
+        ))));
+        let result =
+            mcp.inject_notice_and_check_reactivation(r#"{"result":"ok"}"#.to_string());
+        let v: serde_json::Value = serde_json::from_str(&result).unwrap();
+        assert!(
+            v.get("_daemon8_notice").is_some(),
+            "notice must be injected into JSON object response"
+        );
+        assert_eq!(
+            v["_daemon8_notice"].as_str().unwrap(),
+            "subscription expiring"
+        );
+    }
+
+    #[test]
+    fn no_injection_when_notifier_returns_none() {
+        let mcp = make_test_mcp(Arc::new(FixedNotifier(None)));
+        let input = r#"{"result":"ok"}"#.to_string();
+        let result = mcp.inject_notice_and_check_reactivation(input.clone());
+        assert_eq!(result, input, "response must be unchanged when no notice is pending");
+    }
+
+    #[test]
+    fn mark_notified_called_exactly_once_after_injection() {
+        let count = Arc::new(AtomicU32::new(0));
+        let notifier = Arc::new(CountingNotifier {
+            msg: Some("notice".into()),
+            mark_count: Arc::clone(&count),
+        });
+        let mcp = make_test_mcp(notifier);
+        mcp.inject_notice_and_check_reactivation(r#"{"result":"ok"}"#.to_string());
+        assert_eq!(
+            count.load(Ordering::SeqCst),
+            1,
+            "mark_notified must be called exactly once after injection"
+        );
+    }
+}

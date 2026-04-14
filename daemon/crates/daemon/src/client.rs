@@ -199,7 +199,10 @@ pub async fn cmd_status(args: ClientArgs) -> Result<()> {
 
     // Daemon process check
     let port = args.port;
-    let addr: std::net::SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
+    let addr = std::net::SocketAddr::new(
+        std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+        port,
+    );
     let running =
         std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_secs(1)).is_ok();
     let process_label = if running {

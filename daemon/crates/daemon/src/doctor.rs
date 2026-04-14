@@ -53,13 +53,19 @@ pub fn cmd_doctor(fix: bool) -> Result<()> {
     ];
 
     let has_failure = checks.iter().any(|c| c.is_failure());
+    let has_warning = checks.iter().any(|c| matches!(c.result, CheckResult::Warn(_)));
 
     for check in &checks {
         println!("{check}");
     }
 
     if has_failure {
+        eprintln!("\ndoctor: errors found — run 'daemon8 doctor --fix' to repair");
         std::process::exit(1);
+    } else if has_warning {
+        eprintln!("\ndoctor: warnings found — run 'daemon8 doctor --fix' to resolve");
+    } else {
+        eprintln!("\ndoctor: all checks passed");
     }
 
     Ok(())

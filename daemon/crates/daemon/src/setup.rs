@@ -71,23 +71,26 @@ pub async fn cmd_setup(license_key: Option<String>) -> Result<()> {
     if let Some(ref k) = key
         && let Some(summary) = fetch_account_summary(k).await
     {
-        if summary.is_trial
-            && let Some(days) = summary.trial_days_remaining
-        {
-            eprintln!("  Trial:         {days} days remaining");
-        }
-        if summary.license_count > 1 {
+        // Show tier/plan info
+        let plan_label = if summary.tier == "pro" { "Pro" } else { "Free" };
+        eprintln!("  Plan:          {plan_label}");
+
+        // Only show multi-license context for Pro users with > 1 license
+        if summary.tier == "pro" && summary.license_count > 1 {
             eprintln!(
                 "  License:       {} of {} total",
                 summary.license_index, summary.license_count
             );
         }
-        eprintln!(
-            "  Reassignments: {} remaining this month",
-            summary.reassignments_remaining
-        );
+
+        // Reassignment info is only relevant for Pro licenses
+        if summary.tier == "pro" {
+            eprintln!(
+                "  Reassignments: {} remaining this month",
+                summary.reassignments_remaining
+            );
+        }
         eprintln!("  Dashboard:     https://daemon8.ai/dashboard");
-        eprintln!();
     }
 
     cliclack::outro("Daemon8 is successfully installed! The time to build is now!!")?;
@@ -284,6 +287,7 @@ async fn validate_key(key: &str) -> Result<String> {
             let cache_path = cfg.config_dir.join("token.cache");
             if let Err(e) = std::fs::write(&cache_path, &token) {
                 tracing::warn!("failed to cache license token: {e}");
+                eprintln!("Warning: could not cache license token ({e}). The daemon will re-verify on next start.");
             }
             Ok("License valid".to_string())
         }
@@ -292,18 +296,17 @@ async fn validate_key(key: &str) -> Result<String> {
         ),
         402 => anyhow::bail!("subscription expired -- renew at https://daemon8.ai/dashboard"),
         403 => {
-            anyhow::bail!("license bound to another machine -- deactivate it from your dashboard")
+            anyhow::bail!("license validation failed -- contact support at daemon8.ai/dashboard")
         }
         status => anyhow::bail!("server returned HTTP {status}"),
     }
 }
 
 struct AccountSummary {
-    trial_days_remaining: Option<i64>,
+    tier: String,
     license_count: u32,
     license_index: u32,
     reassignments_remaining: u32,
-    is_trial: bool,
 }
 
 async fn fetch_account_summary(key: &str) -> Option<AccountSummary> {
@@ -327,11 +330,10 @@ async fn fetch_account_summary(key: &str) -> Option<AccountSummary> {
 
     let v: serde_json::Value = resp.json().await.ok()?;
     Some(AccountSummary {
-        trial_days_remaining: v["trial_days_remaining"].as_i64(),
+        tier: v["tier"].as_str().unwrap_or("free").to_string(),
         license_count: v["license_count"].as_u64().unwrap_or(1) as u32,
         license_index: v["license_index"].as_u64().unwrap_or(1) as u32,
         reassignments_remaining: v["reassignments_remaining"].as_u64().unwrap_or(0) as u32,
-        is_trial: v["is_trial"].as_bool().unwrap_or(false),
     })
 }
 
