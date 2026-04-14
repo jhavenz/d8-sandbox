@@ -41,6 +41,10 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // All /api/* requests get JSON responses — prevents the auth middleware
+        // from trying to redirect to route('login') which does not exist.
+        $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*'));
+
         $exceptions->render(function (HttpException $e, $request) {
             if ($request->expectsJson()) {
                 return response()->json(
