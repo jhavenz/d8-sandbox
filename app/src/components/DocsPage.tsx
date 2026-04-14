@@ -14,11 +14,19 @@ type DocsParams = {
   slug?: string
 }
 
+const GROUP_GUIDANCE: Record<DocsGroup['id'], string> = {
+  'start-here': 'Read first',
+  'user-guide': 'Put it to work',
+  reference: 'Look up exact details',
+}
+
 function groupPages(group: DocsGroup): DocsPage[] {
   return DOCS_PAGES.filter((page) => page.group === group.id)
 }
 
 function DocsLanding() {
+  const startHerePages = groupPages(DOCS_GROUPS[0])
+
   return (
     <>
       <h1 className="text-[28px] md:text-[36px] text-d8-text tracking-[-0.02em] mb-3">
@@ -37,17 +45,52 @@ function DocsLanding() {
         beginning too: Free or $100/year, with unlimited devices.
       </p>
 
+      <section className="border border-d8-border rounded-[10px] bg-d8-surface-1 px-5 py-5 mb-10">
+        <p className="text-[11px] uppercase tracking-[0.12em] text-d8-primary mb-2" style={{ fontWeight: 500 }}>
+          Recommended Path
+        </p>
+        <p className="text-[15px] text-d8-text leading-relaxed mb-4">
+          If this is your first time here, read the opening sequence in order,
+          then use the User Guide when you want a concrete job done.
+        </p>
+        <div className="grid gap-3 md:grid-cols-2">
+          {startHerePages.map((page, index) => (
+            <Link
+              key={page.slug}
+              to="/docs/$slug"
+              params={{ slug: page.slug }}
+              className="block rounded-[8px] border border-d8-border bg-d8-bg px-4 py-4 hover:border-d8-border-bright transition-colors duration-200"
+            >
+              <p className="text-[11px] uppercase tracking-[0.12em] text-d8-text-muted mb-1">
+                Step {index + 1}
+              </p>
+              <p className="text-[15px] text-d8-text mb-1" style={{ fontWeight: 500 }}>
+                {page.title}
+              </p>
+              <p className="text-[13px] text-d8-text-muted leading-relaxed">
+                {page.description}
+              </p>
+            </Link>
+          ))}
+        </div>
+      </section>
+
       <div className="space-y-8">
         {DOCS_GROUPS.map((group) => {
           const pages = groupPages(group)
           return (
             <section key={group.id}>
-              <p
-                className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-3"
-                style={{ fontWeight: 500 }}
-              >
-                {group.label}
-              </p>
+              <div className="mb-3">
+                <p
+                  className="text-[12px] text-d8-text-muted tracking-[0.05em]"
+                  style={{ fontWeight: 500 }}
+                >
+                  {group.label}
+                </p>
+                <p className="text-[13px] text-d8-text-muted/80 mt-1">
+                  {GROUP_GUIDANCE[group.id]}
+                </p>
+              </div>
               <div className="space-y-3">
                 {pages.map((page) => (
                   <Link
@@ -159,6 +202,9 @@ export function DocsPage() {
                 >
                   {group.label}
                 </p>
+                <p className="px-3 mb-2 text-[11px] text-d8-text-muted/70 leading-relaxed">
+                  {GROUP_GUIDANCE[group.id]}
+                </p>
                 <div className="space-y-1 border-l border-d8-border/70 ml-3 pl-3">
                   {pages.map((entry) => (
                     <Link
@@ -213,28 +259,44 @@ export function DocsPage() {
           )}
 
           {page ? (
-            <div className="flex items-center justify-between mt-12 pt-6 border-t border-d8-border">
+            <div className="grid gap-3 md:grid-cols-2 mt-12 pt-6 border-t border-d8-border">
               {prev ? (
                 <Link
                   to="/docs/$slug"
                   params={{ slug: prev.slug }}
-                  className="flex items-center gap-1 text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+                  className="block rounded-[8px] border border-d8-border bg-d8-surface-1 px-4 py-4 hover:border-d8-border-bright transition-colors duration-200"
                 >
-                  <ChevronLeft size={14} /> {prev.navLabel}
+                  <p className="flex items-center gap-1 text-[11px] uppercase tracking-[0.12em] text-d8-text-muted mb-1">
+                    <ChevronLeft size={14} /> Previous
+                  </p>
+                  <p className="text-[15px] text-d8-text" style={{ fontWeight: 500 }}>
+                    {prev.navLabel}
+                  </p>
+                  <p className="text-[13px] text-d8-text-muted leading-relaxed mt-1">
+                    {prev.description}
+                  </p>
                 </Link>
               ) : (
-                <span />
+                <span className="hidden md:block" />
               )}
               {next ? (
                 <Link
                   to="/docs/$slug"
                   params={{ slug: next.slug }}
-                  className="flex items-center gap-1 text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+                  className="block rounded-[8px] border border-d8-border bg-d8-surface-1 px-4 py-4 hover:border-d8-border-bright transition-colors duration-200 text-left"
                 >
-                  {next.navLabel} <ChevronRight size={14} />
+                  <p className="flex items-center justify-end gap-1 text-[11px] uppercase tracking-[0.12em] text-d8-primary mb-1">
+                    Next Up <ChevronRight size={14} />
+                  </p>
+                  <p className="text-[15px] text-d8-text text-right" style={{ fontWeight: 500 }}>
+                    {next.navLabel}
+                  </p>
+                  <p className="text-[13px] text-d8-text-muted leading-relaxed mt-1 text-right">
+                    {next.description}
+                  </p>
                 </Link>
               ) : (
-                <span />
+                <span className="hidden md:block" />
               )}
             </div>
           ) : null}

@@ -272,8 +272,13 @@ export const DOCS_PAGES: DocsPage[] = [
     body: (
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          This is the shortest useful loop: install Daemon8, connect one AI tool, send
-          one observation, and ask your agent to read it back.
+          Quickstart is where the opening ideas turn into something concrete. This is
+          the shortest useful loop: install Daemon8, connect one AI tool, send one
+          observation, and ask your agent to read it back.
+        </p>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
+          If the earlier pages explained why the shared stream matters, this page is the
+          first proof that it works in practice.
         </p>
 
         <SectionTitle>1. Install Daemon8</SectionTitle>
@@ -322,9 +327,9 @@ export const DOCS_PAGES: DocsPage[] = [
         </p>
 
         <Callout>
-          The user-facing difference between Free install and paid activation should feel
-          simple. Free gets you into the observation loop quickly. Paid extends that loop
-          into command and control surfaces.
+          The point of Quickstart is not just to get a daemon running. It is to let you
+          feel the loop once: something writes to the stream, and your agent can work
+          from it immediately.
         </Callout>
       </>
     ),
@@ -340,7 +345,13 @@ export const DOCS_PAGES: DocsPage[] = [
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
           The User Guide is where the docs become practical. Start Here explains the
-          shift. The User Guide helps you use it.
+          shift. The User Guide is where that shift turns into repeatable day-to-day
+          work.
+        </p>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
+          Once you understand the shared-stream model, the next question is usually not
+          theoretical. It is something more direct: how do I wire this into the tool I
+          already use, the app I already run, or the agent workflow I already have?
         </p>
 
         <SectionTitle>What Belongs Here</SectionTitle>
@@ -363,11 +374,12 @@ export const DOCS_PAGES: DocsPage[] = [
         </p>
 
         <Callout>
-          The first detailed guide in this pass is{' '}
+          Start with{' '}
           <Link to="/docs/$slug" params={{ slug: 'telemetry-and-privacy' }} className="text-d8-primary hover:opacity-80 transition-opacity">
             Telemetry and Privacy
           </Link>
-          . The rest of the User Guide can expand from here in later passes.
+          {' '}if you want the trust model explained precisely. The rest of the User
+          Guide can expand from that same practical standard in later passes.
         </Callout>
       </>
     ),
@@ -447,6 +459,11 @@ export const DOCS_PAGES: DocsPage[] = [
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
           Reference pages should stay low-drama. This is where the docs become factual,
           structured, and precise.
+        </p>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
+          The right time to be here is after the model already makes sense. Reference is
+          where you confirm the exact shape of the surface, not where you first try to
+          discover the story.
         </p>
 
         <SectionTitle>Reference Areas</SectionTitle>
