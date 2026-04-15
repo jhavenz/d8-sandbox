@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { LandingPage } from '#/components/LandingPage'
 import { seo } from '#/lib/seo'
 
-export const Route = createFileRoute('/')({
+export const Route = createFileRoute('/_marketing/')({
   head: () => {
     const s = seo({
       title: 'Daemon8',

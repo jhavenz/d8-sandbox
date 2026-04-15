@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { seo } from '#/lib/seo'
 import { Footer } from '#/components/Footer'
 
-export const Route = createFileRoute('/terms')({
+export const Route = createFileRoute('/_marketing/terms')({
   head: () => {
     const s = seo({ title: 'Terms of Service', description: 'Terms of Service for Daemon8.', path: '/terms' })
     return { title: s.title, meta: s.meta, links: s.links }

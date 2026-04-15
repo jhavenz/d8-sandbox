@@ -93,7 +93,7 @@ export const DOCS_PAGES: DocsPage[] = [
     body: (
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Most developers do not need this problem explained to them. They have lived it.
+          Most developers don't need this problem explained to them. They've lived it.
           One service writes to stdout. Another writes to a file you forgot about. The
           browser has its own console. The mobile emulator shows something else. A legacy
           process still timestamps everything in its own strange format. The pain is real
@@ -120,7 +120,7 @@ export const DOCS_PAGES: DocsPage[] = [
         <SectionTitle>What Agents Expose</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
           Agentic development makes the waste impossible to ignore. An agent can read a
-          codebase quickly. It still cannot see what your system is doing unless you paste
+          codebase quickly. It still can't see what your system is doing unless you paste
           the evidence into chat, summarize the browser failure, explain which log file
           mattered, and carry the context over by hand.
         </p>
@@ -168,7 +168,7 @@ export const DOCS_PAGES: DocsPage[] = [
         <SectionTitle>The Shift</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
           That is the shift. Once those things are treated as one class of useful system
-          evidence, the primitive changes. You do not want five better viewers and three
+          evidence, the primitive changes. You don't want five better viewers and three
           better consoles. You want one place where useful observations can be written,
           queried, filtered, and revisited later.
         </p>
@@ -380,7 +380,7 @@ export const DOCS_PAGES: DocsPage[] = [
 
         <SectionTitle>What MCP Means Here</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          MCP is the bridge between your coding tool and Daemon8. You do not need the
+          MCP is the bridge between your coding tool and Daemon8. You don't need the
           protocol details here. The important part is that setup gives your tool the
           configuration it needs so the daemon appears as a usable tool surface.
         </p>
@@ -414,7 +414,7 @@ export const DOCS_PAGES: DocsPage[] = [
           <Link to="/docs/$slug" params={{ slug: 'send-application-telemetry' }} className="text-d8-primary hover:opacity-80 transition-opacity">
             Send Application Telemetry
           </Link>
-          . If it does not, use{' '}
+          . If it doesn't, use{' '}
           <Link to="/docs/$slug" params={{ slug: 'troubleshooting' }} className="text-d8-primary hover:opacity-80 transition-opacity">
             Troubleshooting
           </Link>
@@ -433,7 +433,7 @@ export const DOCS_PAGES: DocsPage[] = [
     body: (
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Start small. You do not need an SDK migration or a large rollout to prove the
+          Start small. You don't need an SDK migration or a large rollout to prove the
           model. One useful write is enough.
         </p>
 
@@ -583,7 +583,7 @@ export const DOCS_PAGES: DocsPage[] = [
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
           The distinction is straightforward. Baseline verify attributes are part of how
           Daemon8 validates and understands the running install. Extended telemetry is a
-          separate choice presented during setup. If you are evaluating the trust model,
+          separate choice presented during setup. If you're evaluating the trust model,
           keep those two layers separate.
         </p>
 
@@ -618,9 +618,9 @@ export const DOCS_PAGES: DocsPage[] = [
         <SimpleTable
           headers={['Problem', 'Check This First']}
           rows={[
-            ['Your tool cannot see any daemon tools', 'Run daemon8 setup again, then restart or reload the tool that reads MCP config'],
+            ["Your tool can't see any daemon tools", 'Run daemon8 setup again, then restart or reload the tool that reads MCP config'],
             ['An observation never appears', 'Confirm you sent it to http://localhost:9077/ingest and then query with debug_observe'],
-            ['The install flow feels wrong or incomplete', 'Copy the install command from your dashboard again so you are using the account-backed token'],
+            ["The install flow feels wrong or incomplete", "Copy the install command from your dashboard again so you're using the account-backed token"],
             ['You are not sure the daemon is alive', 'Use debug_summary before trying anything more specific'],
           ]}
         />
@@ -662,11 +662,11 @@ export const DOCS_PAGES: DocsPage[] = [
         />
 
         <Callout>
-          If you are still learning the product model, go back to{' '}
+          If you're still learning the product model, go back to{' '}
           <Link to="/docs/$slug" params={{ slug: 'from-logs-to-a-shared-stream' }} className="text-d8-primary hover:opacity-80 transition-opacity">
             From Logs To A Shared Stream
           </Link>
-          . If you are wiring up real usage, start with{' '}
+          . If you're wiring up real usage, start with{' '}
           <Link to="/docs/$slug" params={{ slug: 'mcp-tools' }} className="text-d8-primary hover:opacity-80 transition-opacity">
             MCP Tools
           </Link>

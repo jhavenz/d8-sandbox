@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { seo } from '#/lib/seo'
 import { Footer } from '#/components/Footer'
 
-export const Route = createFileRoute('/privacy')({
+export const Route = createFileRoute('/_marketing/privacy')({
   head: () => {
     const s = seo({ title: 'Privacy Policy', description: 'Privacy Policy for Daemon8.', path: '/privacy' })
     return { title: s.title, meta: s.meta, links: s.links }

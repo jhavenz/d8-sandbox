@@ -3,10 +3,8 @@ import {
   HeadContent,
   Outlet,
   Scripts,
-  useMatchRoute,
 } from '@tanstack/react-router'
 import appCss from '#/styles/app.css?url'
-import { StickyHeader } from '#/components/StickyHeader'
 import { jsonLd, organizationSchema, webSiteSchema, webApplicationSchema } from '#/lib/structured-data'
 
 export const Route = createRootRoute({
@@ -53,19 +51,5 @@ function RootShell({ children }: { children: React.ReactNode }) {
 }
 
 function RootLayout() {
-  const matchRoute = useMatchRoute()
-  const isMarketing =
-    matchRoute({ to: '/' }) ||
-    matchRoute({ to: '/docs' }) ||
-    matchRoute({ to: '/docs/$slug' }) ||
-    matchRoute({ to: '/branding' }) ||
-    matchRoute({ to: '/terms' }) ||
-    matchRoute({ to: '/privacy' })
-
-  return (
-    <>
-      {isMarketing && <StickyHeader />}
-      <Outlet />
-    </>
-  )
+  return <Outlet />
 }

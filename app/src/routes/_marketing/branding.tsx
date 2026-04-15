@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { BrandingPage } from '#/components/BrandingPage'
 import { seo } from '#/lib/seo'
 
-export const Route = createFileRoute('/branding')({
+export const Route = createFileRoute('/_marketing/branding')({
   head: () => {
     const s = seo({
       title: 'Branding',

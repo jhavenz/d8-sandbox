@@ -10,36 +10,27 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
-import { Route as TermsRouteImport } from './routes/terms'
 import { Route as StartRouteImport } from './routes/start'
-import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as DashboardRouteImport } from './routes/dashboard'
-import { Route as BrandingRouteImport } from './routes/branding'
-import { Route as IndexRouteImport } from './routes/index'
+import { Route as MarketingRouteImport } from './routes/_marketing'
+import { Route as MarketingIndexRouteImport } from './routes/_marketing/index'
 import { Route as InstallKeyRouteImport } from './routes/install.$key'
 import { Route as InstallWinKeyRouteImport } from './routes/install-win.$key'
 import { Route as DocsSlugRouteImport } from './routes/docs.$slug'
+import { Route as MarketingTermsRouteImport } from './routes/_marketing/terms'
+import { Route as MarketingPrivacyRouteImport } from './routes/_marketing/privacy'
+import { Route as MarketingBrandingRouteImport } from './routes/_marketing/branding'
 
 const VerifyEmailRoute = VerifyEmailRouteImport.update({
   id: '/verify-email',
   path: '/verify-email',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TermsRoute = TermsRouteImport.update({
-  id: '/terms',
-  path: '/terms',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const StartRoute = StartRouteImport.update({
   id: '/start',
   path: '/start',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PrivacyRoute = PrivacyRouteImport.update({
-  id: '/privacy',
-  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -57,15 +48,14 @@ const DashboardRoute = DashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
-const BrandingRoute = BrandingRouteImport.update({
-  id: '/branding',
-  path: '/branding',
+const MarketingRoute = MarketingRouteImport.update({
+  id: '/_marketing',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
+const MarketingIndexRoute = MarketingIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => MarketingRoute,
 } as any)
 const InstallKeyRoute = InstallKeyRouteImport.update({
   id: '/install/$key',
@@ -82,104 +72,118 @@ const DocsSlugRoute = DocsSlugRouteImport.update({
   path: '/$slug',
   getParentRoute: () => DocsRoute,
 } as any)
+const MarketingTermsRoute = MarketingTermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => MarketingRoute,
+} as any)
+const MarketingPrivacyRoute = MarketingPrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => MarketingRoute,
+} as any)
+const MarketingBrandingRoute = MarketingBrandingRouteImport.update({
+  id: '/branding',
+  path: '/branding',
+  getParentRoute: () => MarketingRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/branding': typeof BrandingRoute
+  '/': typeof MarketingIndexRoute
   '/dashboard': typeof DashboardRoute
   '/docs': typeof DocsRouteWithChildren
   '/login': typeof LoginRoute
-  '/privacy': typeof PrivacyRoute
   '/start': typeof StartRoute
-  '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/branding': typeof MarketingBrandingRoute
+  '/privacy': typeof MarketingPrivacyRoute
+  '/terms': typeof MarketingTermsRoute
   '/docs/$slug': typeof DocsSlugRoute
   '/install-win/$key': typeof InstallWinKeyRoute
   '/install/$key': typeof InstallKeyRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/branding': typeof BrandingRoute
   '/dashboard': typeof DashboardRoute
   '/docs': typeof DocsRouteWithChildren
   '/login': typeof LoginRoute
-  '/privacy': typeof PrivacyRoute
   '/start': typeof StartRoute
-  '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/branding': typeof MarketingBrandingRoute
+  '/privacy': typeof MarketingPrivacyRoute
+  '/terms': typeof MarketingTermsRoute
   '/docs/$slug': typeof DocsSlugRoute
   '/install-win/$key': typeof InstallWinKeyRoute
   '/install/$key': typeof InstallKeyRoute
+  '/': typeof MarketingIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/branding': typeof BrandingRoute
+  '/_marketing': typeof MarketingRouteWithChildren
   '/dashboard': typeof DashboardRoute
   '/docs': typeof DocsRouteWithChildren
   '/login': typeof LoginRoute
-  '/privacy': typeof PrivacyRoute
   '/start': typeof StartRoute
-  '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/_marketing/branding': typeof MarketingBrandingRoute
+  '/_marketing/privacy': typeof MarketingPrivacyRoute
+  '/_marketing/terms': typeof MarketingTermsRoute
   '/docs/$slug': typeof DocsSlugRoute
   '/install-win/$key': typeof InstallWinKeyRoute
   '/install/$key': typeof InstallKeyRoute
+  '/_marketing/': typeof MarketingIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/branding'
     | '/dashboard'
     | '/docs'
     | '/login'
-    | '/privacy'
     | '/start'
-    | '/terms'
     | '/verify-email'
+    | '/branding'
+    | '/privacy'
+    | '/terms'
     | '/docs/$slug'
     | '/install-win/$key'
     | '/install/$key'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/'
-    | '/branding'
     | '/dashboard'
     | '/docs'
     | '/login'
-    | '/privacy'
     | '/start'
-    | '/terms'
     | '/verify-email'
+    | '/branding'
+    | '/privacy'
+    | '/terms'
     | '/docs/$slug'
     | '/install-win/$key'
     | '/install/$key'
+    | '/'
   id:
     | '__root__'
-    | '/'
-    | '/branding'
+    | '/_marketing'
     | '/dashboard'
     | '/docs'
     | '/login'
-    | '/privacy'
     | '/start'
-    | '/terms'
     | '/verify-email'
+    | '/_marketing/branding'
+    | '/_marketing/privacy'
+    | '/_marketing/terms'
     | '/docs/$slug'
     | '/install-win/$key'
     | '/install/$key'
+    | '/_marketing/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  BrandingRoute: typeof BrandingRoute
+  MarketingRoute: typeof MarketingRouteWithChildren
   DashboardRoute: typeof DashboardRoute
   DocsRoute: typeof DocsRouteWithChildren
   LoginRoute: typeof LoginRoute
-  PrivacyRoute: typeof PrivacyRoute
   StartRoute: typeof StartRoute
-  TermsRoute: typeof TermsRoute
   VerifyEmailRoute: typeof VerifyEmailRoute
   InstallWinKeyRoute: typeof InstallWinKeyRoute
   InstallKeyRoute: typeof InstallKeyRoute
@@ -194,25 +198,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VerifyEmailRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/terms': {
-      id: '/terms'
-      path: '/terms'
-      fullPath: '/terms'
-      preLoaderRoute: typeof TermsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/start': {
       id: '/start'
       path: '/start'
       fullPath: '/start'
       preLoaderRoute: typeof StartRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/privacy': {
-      id: '/privacy'
-      path: '/privacy'
-      fullPath: '/privacy'
-      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -236,19 +226,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/branding': {
-      id: '/branding'
-      path: '/branding'
-      fullPath: '/branding'
-      preLoaderRoute: typeof BrandingRouteImport
+    '/_marketing': {
+      id: '/_marketing'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof MarketingRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
+    '/_marketing/': {
+      id: '/_marketing/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof MarketingIndexRouteImport
+      parentRoute: typeof MarketingRoute
     }
     '/install/$key': {
       id: '/install/$key'
@@ -271,8 +261,47 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DocsSlugRouteImport
       parentRoute: typeof DocsRoute
     }
+    '/_marketing/terms': {
+      id: '/_marketing/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof MarketingTermsRouteImport
+      parentRoute: typeof MarketingRoute
+    }
+    '/_marketing/privacy': {
+      id: '/_marketing/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof MarketingPrivacyRouteImport
+      parentRoute: typeof MarketingRoute
+    }
+    '/_marketing/branding': {
+      id: '/_marketing/branding'
+      path: '/branding'
+      fullPath: '/branding'
+      preLoaderRoute: typeof MarketingBrandingRouteImport
+      parentRoute: typeof MarketingRoute
+    }
   }
 }
+
+interface MarketingRouteChildren {
+  MarketingBrandingRoute: typeof MarketingBrandingRoute
+  MarketingPrivacyRoute: typeof MarketingPrivacyRoute
+  MarketingTermsRoute: typeof MarketingTermsRoute
+  MarketingIndexRoute: typeof MarketingIndexRoute
+}
+
+const MarketingRouteChildren: MarketingRouteChildren = {
+  MarketingBrandingRoute: MarketingBrandingRoute,
+  MarketingPrivacyRoute: MarketingPrivacyRoute,
+  MarketingTermsRoute: MarketingTermsRoute,
+  MarketingIndexRoute: MarketingIndexRoute,
+}
+
+const MarketingRouteWithChildren = MarketingRoute._addFileChildren(
+  MarketingRouteChildren,
+)
 
 interface DocsRouteChildren {
   DocsSlugRoute: typeof DocsSlugRoute
@@ -285,14 +314,11 @@ const DocsRouteChildren: DocsRouteChildren = {
 const DocsRouteWithChildren = DocsRoute._addFileChildren(DocsRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  BrandingRoute: BrandingRoute,
+  MarketingRoute: MarketingRouteWithChildren,
   DashboardRoute: DashboardRoute,
   DocsRoute: DocsRouteWithChildren,
   LoginRoute: LoginRoute,
-  PrivacyRoute: PrivacyRoute,
   StartRoute: StartRoute,
-  TermsRoute: TermsRoute,
   VerifyEmailRoute: VerifyEmailRoute,
   InstallWinKeyRoute: InstallWinKeyRoute,
   InstallKeyRoute: InstallKeyRoute,

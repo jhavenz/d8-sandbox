@@ -30,10 +30,10 @@ function DocsLanding() {
   return (
     <>
       <h1 className="text-[28px] md:text-[36px] font-sans text-d8-text tracking-[-0.02em] mb-2">
-        Logs are everywhere.
+        Convention treats scattered logs as normal.
       </h1>
       <p className="text-[18px] md:text-[20px] font-sans text-d8-text-muted tracking-[-0.01em] mb-7">
-        Agentic development shows why that no longer works.
+        What if you stopped paying the time to relay them?
       </p>
 
       <p className="text-[15px] text-d8-text-muted leading-relaxed mb-4">
@@ -45,29 +45,34 @@ function DocsLanding() {
         formats with different timestamps and different rules for finding what matters.
       </p>
       <p className="text-[15px] text-d8-text-muted leading-relaxed mb-4">
-        That used to feel normal. It should not anymore. To understand one failure, you
-        need to remember which file to check, which host it lives on, which date format
-        it uses, which rotation scheme buried yesterday's line, which{' '}
+        That used to feel normal. To understand one failure, you need to remember which
+        file to check, which host it lives on, which date format it uses, which rotation
+        scheme buried yesterday's line, which{' '}
         <code className="font-mono text-d8-text text-[13px]">grep</code> incantation
         surfaces the truth, or which separate log product makes you learn its own query
         language just to answer a simple question. This is not edge-case pain. This is
-        the routine tax of working on real systems.
+        the routine tax we've all paid and rarely stopped to question.
       </p>
-      <p className="text-[15px] text-d8-text-muted leading-relaxed mb-4">
-        Agentic development exposes how broken that model really is. An agent can absorb
-        your codebase in seconds. It still cannot see what your system is doing unless
-        you carry the evidence over by hand. So you relay. You copy stack traces. You
-        paste browser output. You summarize what happened in one tool for another tool
-        that should have been able to see it directly. Every fresh session starts poorer
-        than the system it is trying to help with. The human became the bridge because
-        the tooling never caught up.
-      </p>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed mb-4">
+          Agentic development exposes how broken that model really is. An agent can absorb
+          your codebase in seconds. It still can't see what your system is doing unless
+          you carry the evidence over by hand. So you relay. You copy stack traces. You
+          paste browser output. You summarize what happened in one tool for another that
+          could be seeing it directly. The human became the bridge because the tooling
+          never caught up.
+        </p>
       <p className="text-[15px] text-d8-text-muted leading-relaxed mb-10">
-        Daemon8 changes the primitive. Output from apps, browsers, devices, and agent
-        sessions belongs in one local, durable, queryable stream. Not another file.
-        Not another pane. Not another translation step performed by a tired human in the
-        middle. One shared stream, so the context is already there when your tools need
-        it and the old relay work stops masquerading as normal engineering.
+        Daemon8 flips this paradigm. Output from apps, services, browsers, devices, and even agent
+        sessions all belong in one local, durable, queryable stream, exposed through HTTP/MCP so it
+        stays cross-platform, language-agnostic, and framework-agnostic by design. Not another file.
+        Not another pane. Not another translation step that requires a human in the loop.
+        And when you intentionally expose it through a reverse proxy, that same stream can become
+        remotely visible too, turning the network itself into usable context for more advanced workflows.
+        This is one shared stream, so the context is already there when your tools need it.
+        Daemon8 is one shared stream that unlocks the power of patterns like CQRS, local or otherwise.
+      </p>
+      <p className="text-[12px] text-d8-text-muted/70 leading-relaxed mb-10 italic">
+        A small nod to the Philotic Web in the Enderverse; it's a true inspiration.
       </p>
 
       <p className="text-[11px] uppercase tracking-[0.12em] text-d8-primary mb-4" style={{ fontWeight: 500 }}>
