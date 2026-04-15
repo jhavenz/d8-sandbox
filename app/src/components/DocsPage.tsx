@@ -29,87 +29,71 @@ function DocsLanding() {
 
   return (
     <>
-      <h1 className="text-[28px] md:text-[36px] text-d8-text tracking-[-0.02em] mb-3">
-        Logs are everywhere. Daemon8 gives them one stream.
+      <h1 className="text-[28px] md:text-[36px] font-sans text-d8-text tracking-[-0.02em] mb-2">
+        Logs are everywhere.
       </h1>
-      <p className="text-[16px] text-d8-text-muted leading-relaxed mb-6">
-        Start with the familiar problem: scattered logs, scattered output, and too many
-        places to check. Then widen the frame. Daemon8 is building one durable,
-        queryable stream for logs and other observations across apps, services,
-        browsers, mobile tooling, and agent work.
-      </p>
-      <p className="text-[15px] text-d8-text-muted leading-relaxed mb-8">
-        Read Start Here in order if you want the full story. Then use the User Guide to
-        get a real setup working. Use Reference when you need the exact tool and
-        endpoint surface.
+      <p className="text-[18px] md:text-[20px] font-sans text-d8-text-muted tracking-[-0.01em] mb-7">
+        Agentic development shows why that no longer works.
       </p>
 
-      <section className="border border-d8-border rounded-[10px] bg-d8-surface-1 px-5 py-5 mb-10">
-        <p className="text-[11px] uppercase tracking-[0.12em] text-d8-primary mb-2" style={{ fontWeight: 500 }}>
-          Recommended Path
-        </p>
-        <p className="text-[15px] text-d8-text leading-relaxed mb-4">
-          If this is your first time here, read the opening sequence in order,
-          then use the User Guide when you want a concrete job done.
-        </p>
-        <div className="grid gap-3 md:grid-cols-2">
-          {startHerePages.map((page, index) => (
-            <Link
-              key={page.slug}
-              to="/docs/$slug"
-              params={{ slug: page.slug }}
-              className="block rounded-[8px] border border-d8-border bg-d8-bg px-4 py-4 hover:border-d8-border-bright transition-colors duration-200"
-            >
-              <p className="text-[11px] uppercase tracking-[0.12em] text-d8-text-muted mb-1">
-                Step {index + 1}
-              </p>
-              <p className="text-[15px] text-d8-text mb-1" style={{ fontWeight: 500 }}>
+      <p className="text-[15px] text-d8-text-muted leading-relaxed mb-4">
+        Conventional logging made sense in a different world. Humans were the only
+        readers. Disk was cheap. Apps wrote to files, and files were good enough. Then
+        the pattern hardened into convention. Nginx got its own file. The worker got its
+        own file. The cron job, the legacy service, the thing added six months ago, the
+        thing nobody wants to touch, all of it scattered across the machine in different
+        formats with different timestamps and different rules for finding what matters.
+      </p>
+      <p className="text-[15px] text-d8-text-muted leading-relaxed mb-4">
+        That used to feel normal. It should not anymore. To understand one failure, you
+        need to remember which file to check, which host it lives on, which date format
+        it uses, which rotation scheme buried yesterday's line, which{' '}
+        <code className="font-mono text-d8-text text-[13px]">grep</code> incantation
+        surfaces the truth, or which separate log product makes you learn its own query
+        language just to answer a simple question. This is not edge-case pain. This is
+        the routine tax of working on real systems.
+      </p>
+      <p className="text-[15px] text-d8-text-muted leading-relaxed mb-4">
+        Agentic development exposes how broken that model really is. An agent can absorb
+        your codebase in seconds. It still cannot see what your system is doing unless
+        you carry the evidence over by hand. So you relay. You copy stack traces. You
+        paste browser output. You summarize what happened in one tool for another tool
+        that should have been able to see it directly. Every fresh session starts poorer
+        than the system it is trying to help with. The human became the bridge because
+        the tooling never caught up.
+      </p>
+      <p className="text-[15px] text-d8-text-muted leading-relaxed mb-10">
+        Daemon8 changes the primitive. Output from apps, browsers, devices, and agent
+        sessions belongs in one local, durable, queryable stream. Not another file.
+        Not another pane. Not another translation step performed by a tired human in the
+        middle. One shared stream, so the context is already there when your tools need
+        it and the old relay work stops masquerading as normal engineering.
+      </p>
+
+      <p className="text-[11px] uppercase tracking-[0.12em] text-d8-primary mb-4" style={{ fontWeight: 500 }}>
+        Where To Begin
+      </p>
+      <div className="space-y-2">
+        {startHerePages.map((page, index) => (
+          <Link
+            key={page.slug}
+            to="/docs/$slug"
+            params={{ slug: page.slug }}
+            className="flex items-start gap-4 rounded-[8px] border border-d8-border bg-d8-surface-1 px-4 py-4 hover:border-d8-border-bright transition-colors duration-200"
+          >
+            <span className="text-[11px] uppercase tracking-[0.1em] text-d8-text-muted/60 pt-[3px] w-12 shrink-0">
+              {String(index + 1).padStart(2, '0')}
+            </span>
+            <div>
+              <p className="text-[14px] text-d8-text mb-0.5" style={{ fontWeight: 500 }}>
                 {page.title}
               </p>
               <p className="text-[13px] text-d8-text-muted leading-relaxed">
                 {page.description}
               </p>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      <div className="space-y-8">
-        {DOCS_GROUPS.map((group) => {
-          const pages = groupPages(group)
-          return (
-            <section key={group.id}>
-              <div className="mb-3">
-                <p
-                  className="text-[12px] text-d8-text-muted tracking-[0.05em]"
-                  style={{ fontWeight: 500 }}
-                >
-                  {group.label}
-                </p>
-                <p className="text-[13px] text-d8-text-muted/80 mt-1">
-                  {GROUP_GUIDANCE[group.id]}
-                </p>
-              </div>
-              <div className="space-y-3">
-                {pages.map((page) => (
-                  <Link
-                    key={page.slug}
-                    to="/docs/$slug"
-                    params={{ slug: page.slug }}
-                    className="block border border-d8-border rounded-[8px] bg-d8-surface-1 px-4 py-4 hover:border-d8-border-bright transition-colors duration-200"
-                  >
-                    <p className="text-[16px] text-d8-text mb-1" style={{ fontWeight: 500 }}>
-                      {page.title}
-                    </p>
-                    <p className="text-[14px] text-d8-text-muted leading-relaxed">
-                      {page.description}
-                    </p>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )
-        })}
+            </div>
+          </Link>
+        ))}
       </div>
     </>
   )
@@ -118,7 +102,7 @@ function DocsLanding() {
 function DocsNotFound() {
   return (
     <div className="py-16">
-      <h1 className="text-[28px] text-d8-text tracking-[-0.02em] mb-3">
+      <h1 className="text-[28px] font-sans text-d8-text tracking-[-0.02em] mb-3">
         Docs page not found
       </h1>
       <p className="text-[15px] text-d8-text-muted leading-relaxed">
@@ -174,8 +158,20 @@ export function DocsPage() {
       </header>
 
       <div className="mx-auto max-w-[1040px] flex">
+        {sidebarOpen && (
+          <div
+            className="fixed inset-0 top-16 z-40 bg-d8-bg/70 backdrop-blur-[4px] md:hidden"
+            onClick={() => setSidebarOpen(false)}
+          />
+        )}
         <aside
-          className={`${sidebarOpen ? 'block' : 'hidden'} md:block w-[250px] shrink-0 border-r border-d8-border p-4 sticky top-16 h-[calc(100vh-64px)] overflow-y-auto`}
+          className={[
+            'border-r border-d8-border p-4 overflow-y-auto',
+            'md:block md:w-[250px] md:shrink-0 md:sticky md:top-16 md:h-[calc(100vh-64px)]',
+            sidebarOpen
+              ? 'fixed top-16 left-0 z-50 w-[280px] h-[calc(100vh-64px)] bg-d8-bg'
+              : 'hidden',
+          ].join(' ')}
         >
           <p
             className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-3"
@@ -234,8 +230,6 @@ export function DocsPage() {
             {page ? (
               <>
                 <span className="mx-1.5">/</span>
-                <span>{DOCS_GROUPS.find((group) => group.id === page.group)?.label}</span>
-                <span className="mx-1.5">/</span>
                 <span>{page.title}</span>
               </>
             ) : null}
@@ -245,7 +239,7 @@ export function DocsPage() {
             <DocsLanding />
           ) : page ? (
             <>
-              <h1 className="text-[28px] md:text-[36px] text-d8-text tracking-[-0.02em] mb-2">
+              <h1 className="text-[28px] md:text-[36px] font-sans text-d8-text tracking-[-0.02em] mb-2">
                 {page.title}
               </h1>
               <p className="text-[16px] text-d8-text-muted leading-relaxed mb-8">
