@@ -13,7 +13,7 @@ export const Route = createRootRoute({
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { name: 'theme-color', content: '#0B1120' },
-      { name: 'description', content: 'Runtime observation layer for AI coding agents. One log. All agents.' },
+      { name: 'description', content: 'Scattered logs are still the norm. Daemon8 turns them into one local, durable, queryable stream for agents.' },
       { property: 'og:site_name', content: 'Daemon8' },
       { property: 'og:type', content: 'website' },
       { property: 'og:image', content: 'https://daemon8.ai/og-image.png' },

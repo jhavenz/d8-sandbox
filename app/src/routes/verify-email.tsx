@@ -38,7 +38,7 @@ function VerifyEmailPage() {
           </h1>
           <p className="text-[15px] text-d8-text-muted mb-6">
             Your email has been verified. Head to your dashboard to get your
-            install command.
+            setup command.
           </p>
           <a
             href="/dashboard"

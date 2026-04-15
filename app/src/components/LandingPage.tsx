@@ -9,10 +9,10 @@ import {
   ChevronDown,
   ChevronUp,
   Mail,
-  Layers,
-  Zap,
+  Database,
+  Eye,
+  Filter,
   ShieldCheck,
-  ScanSearch,
 } from 'lucide-react'
 import { useState } from 'react'
 import { registerWithEmailFn } from '#/lib/server'
@@ -60,7 +60,7 @@ function HeroSignupForm() {
         <p className="text-[14px] text-d8-text-muted">
           We sent a verification link to{' '}
           <span className="text-d8-text">{email}</span>. Verify
-          your email, then visit your dashboard for your install command.
+          your email, then visit your dashboard for your setup command.
         </p>
       </div>
     )
@@ -97,7 +97,7 @@ function HeroSignupForm() {
 const faqItems = [
   {
     q: 'Do I need an account to use Daemon8?',
-    a: 'Yes. Create and verify your account. Once verified, visit your dashboard to get your install command. Signup is free and takes under a minute.',
+    a: 'Yes. Create and verify your account. Once verified, visit your dashboard to get your setup command. Signup is free and takes under a minute.',
   },
   {
     q: "What's the difference between Free and Pro?",
@@ -214,39 +214,38 @@ export function LandingPage() {
           <div className="text-center">
             <Wordmark size="lg" />
             <h1 className="mt-6 text-[28px] md:text-[48px] tracking-[-0.02em] text-d8-text">
-              One log. All agents.
+              Scattered logs are still the norm.
             </h1>
             <p className="mt-4 text-[15px] md:text-[17px] text-d8-text-muted leading-relaxed max-w-[520px] mx-auto">
-              Daemon8 runs locally and provides a centralized
-              stream of logging output, MCP-accessible and
-              provider agnostic.
+              Logs live across files, terminals, browser consoles, emulators, and agent sessions.
+              You keep stitching the story together by hand.
             </p>
             <p className="mt-3 text-[15px] md:text-[17px] text-d8-text leading-relaxed max-w-[520px] mx-auto">
-              This fundamental shift unlocks powerful paradigms:
+              Daemon8 gives them one local, durable, queryable stream.
             </p>
           </div>
 
           <div className="mt-8 grid md:grid-cols-2 gap-2.5">
             {[
               {
-                icon: <Layers size={16} />,
-                title: 'Centralized convention',
-                desc: 'Programming languages, frameworks, agents, browsers, and mobile emulators share ONE location for debugging and error output. Keep an eye out for our ever-growing list of supported software!',
+                icon: <Database size={16} />,
+                title: 'One stream',
+                desc: 'App logs, browser output, agent context, and mobile emulator noise stop living in separate places.',
               },
               {
-                icon: <Zap size={16} />,
-                title: 'Instant reactions',
-                desc: 'Teams of agents can now converse and act on the rich context coming through the stream. Multi-agent software isn\'t necessary.',
+                icon: <Eye size={16} />,
+                title: 'Direct visibility',
+                desc: 'Your tools stop waiting for you to summarize what just happened. They can see what you see, review it more robustly and holistically, and work through it with orders-of-magnitude more efficiency.',
               },
               {
-                icon: <ScanSearch size={16} />,
-                title: 'Context Lenses',
-                desc: 'Query, filter, checkpoint, limit, and observe the stream so agents are only seeing the precise output they\'re interested in.',
+                icon: <Filter size={16} />,
+                title: 'Usable context',
+                desc: 'Query, filter, checkpoint, and narrow the stream so agents see the exact slice that matters.',
               },
               {
                 icon: <ShieldCheck size={16} />,
-                title: 'Extreme Durability',
-                desc: 'Daemon8 is written in Rust, making it extremely reliable under heavy loads -- give it everything you got!',
+                title: 'Built to stay running',
+                desc: 'Daemon8 is written in Rust, runs locally, stores observations durably, and is designed for the long, messy sessions real work creates.',
               },
             ].map((card) => (
               <div
@@ -294,36 +293,24 @@ export function LandingPage() {
         <div className="mx-auto max-w-[720px] relative z-10">
           <SectionLabel>WHAT AGENTS CAN DO</SectionLabel>
           <h2 className="text-[24px] md:text-[36px] tracking-[-0.02em] text-d8-text mb-4">
-            What your agents can do.
+            Your agents stop waiting on you.
           </h2>
           <p className="text-[16px] text-d8-text-muted leading-relaxed mb-8 max-w-[600px]">
-            Claude Code, Cursor, and Windsurf all connect to the
-            same daemon. An agent working in one tool picks up
-            context posted by an agent in another. No handoff
-            docs, no copy-pasting. The stream is the
-            coordination layer.
+            Claude Code, Cursor, Windsurf, and anything else speaking MCP can connect to the
+            same daemon. An agent working in one tool can pick up context written in another
+            without a handoff doc or a pasted recap.
           </p>
           <ProofTerminal />
           <p className="mt-6 text-[15px] text-d8-text" style={{ fontWeight: 500 }}>
-            No copy-pasting errors.
+            The human stops being the bridge.
             <br />
-            No describing what you see.
+            No copy-pasting evidence around the stack.
             <br />
-            All your agents already see it; orders of magnitude more efficiently at that.
+            The stream becomes the coordination layer.
           </p>
-          <div className="mt-6 p-4 border border-d8-border rounded-[8px] bg-d8-surface-1">
-            <p className="text-[13px] text-d8-text-muted tracking-[0.05em] mb-1" style={{ fontWeight: 500 }}>
-              YOUR APPLICATION
-            </p>
-            <p className="text-[15px] text-d8-text-muted">
-              Any language, any framework.
-              <br />
-              One HTTP POST to{' '}
-              <code className="font-mono text-d8-text text-[14px]">localhost:9077</code>{' '}
-              sends telemetry to every connected agent.
-            </p>
-          </div>
+          {/*
           <VideoTabs />
+          */}
         </div>
       </section>
 
@@ -332,7 +319,7 @@ export function LandingPage() {
         <div className="mx-auto max-w-[720px]">
           <SectionLabel>QUICK START</SectionLabel>
           <h2 className="text-[24px] md:text-[36px] tracking-[-0.02em] text-d8-text mb-2">
-            Three steps. Running in two minutes.
+            Three steps. Then the stream is live.
           </h2>
           <div className="mt-8 space-y-4">
             <div>
@@ -341,10 +328,10 @@ export function LandingPage() {
               </p>
               <div className="border border-d8-border-bright rounded-[8px] bg-d8-surface-2 p-4">
                 <p className="text-[14px] text-d8-text">
-                  Enter your email and verify it. Then visit your dashboard for your install command.
+                  Create your account and verify your email.
                 </p>
                 <p className="text-[13px] text-d8-text-muted mt-2">
-                  Your install URL includes a unique token that ties the daemon to your account.
+                  Your setup command is tied to that account, so setup stays attached to the right context.
                 </p>
               </div>
             </div>
@@ -355,11 +342,11 @@ export function LandingPage() {
               <div className="border border-d8-border-bright rounded-[8px] bg-d8-surface-2 p-4">
                 <div className="flex items-center justify-between gap-2">
                   <code className="text-[14px] text-d8-text font-mono break-all">
-                    curl -fsSL https://daemon8.ai/install/<span className="text-d8-primary">01JQVKR8...</span> | sh
+                    curl -fsSL https://daemon8.ai/install/<span className="text-d8-primary">YOUR_TOKEN</span> | sh
                   </code>
                 </div>
                 <p className="text-[13px] text-d8-text-muted mt-2">
-                  Downloads the daemon, verifies your email token, and starts it as a system service.
+                  The installer downloads Daemon8, verifies your account token, and starts the daemon locally.
                 </p>
               </div>
             </div>
@@ -373,13 +360,13 @@ export function LandingPage() {
                   <CopyButton text="daemon8 setup" />
                 </div>
                 <p className="text-[13px] text-d8-text-muted mt-2">
-                  Writes MCP configs for Claude Code, Cursor, Windsurf, and more. Run this again if you add a new AI tool later.
+                  This writes MCP configs for Claude Code, Cursor, Windsurf, and more. Add a new tool later and run it again.
                 </p>
               </div>
             </div>
           </div>
           <p className="mt-6 text-[15px] text-d8-text-muted">
-            Free forever. No credit card.
+            Free observes. Paid acts.
           </p>
         </div>
       </section>
@@ -399,17 +386,17 @@ export function LandingPage() {
               {
                 accent: 'var(--d8-primary)',
                 title: 'Browser',
-                desc: 'Console logs, network requests, and JavaScript exceptions via Chrome DevTools Protocol. No code changes, no extension.',
+                desc: 'Console logs, network requests, and JavaScript exceptions through Chrome DevTools Protocol. No code changes. No extension.',
               },
               {
                 accent: 'color-mix(in srgb, var(--d8-primary) 60%, white)',
                 title: 'Devices',
-                desc: 'Android, Fire TV, and Vega OS device logs via ADB. Same stream as the browser.',
+                desc: 'Android, Fire TV, and Vega OS output through ADB. The same stream, not a separate workflow.',
               },
               {
                 accent: 'var(--d8-primary)',
                 title: 'Active Control',
-                desc: 'Run JavaScript, capture screenshots, and inject CSS \u2014 from your agent.',
+                desc: 'Run JavaScript, capture screenshots, inspect the DOM, and inject CSS directly from your agent.',
               },
             ].map((f) => (
               <div key={f.title} className="flex gap-4 p-4 border border-d8-border rounded-[8px] bg-d8-surface-1">

@@ -6,7 +6,7 @@ export const Route = createFileRoute('/_marketing/')({
   head: () => {
     const s = seo({
       title: 'Daemon8',
-      description: 'Runtime observation layer for AI coding agents. One log. All agents.',
+      description: 'Scattered logs are still the norm. Daemon8 turns them into one local, durable, queryable stream for agents.',
       path: '/',
     })
     return { title: s.title, meta: s.meta, links: s.links }

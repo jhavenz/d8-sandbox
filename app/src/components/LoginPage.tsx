@@ -42,7 +42,7 @@ export function LoginPage() {
       <div className="w-full max-w-[420px] border border-d8-border rounded-[8px] bg-d8-surface-1 p-6 md:p-8">
         <p className="text-[13px] text-d8-text-muted tracking-[0.05em] mb-1" style={{ fontWeight: 500 }}>ACCOUNT ACCESS</p>
         <h1 className="text-[28px] text-d8-text tracking-[-0.02em] mb-1">Sign In</h1>
-        <p className="text-[15px] text-d8-text-muted mb-6">Sign in to access your install command and manage your account.</p>
+        <p className="text-[15px] text-d8-text-muted mb-6">Sign in to access your setup command and manage your account.</p>
 
         <button
           onClick={handleGoogleAuth}

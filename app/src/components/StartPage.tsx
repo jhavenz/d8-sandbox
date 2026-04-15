@@ -113,7 +113,7 @@ export function StartPage() {
               <h1 className="text-[32px] md:text-[44px] text-d8-text tracking-[-0.02em] mb-4">Get started with Daemon8</h1>
               <p className="text-[16px] text-d8-text-muted leading-relaxed mb-8">
                 Create your account to get started with Daemon8. After verifying your
-                email, you will get the install command tied to your account.
+                email, you will get the setup command tied to your account.
               </p>
 
               <div className="space-y-3 mb-4">
@@ -164,12 +164,12 @@ export function StartPage() {
                 We sent a verification link to <span className="text-d8-text">{email}</span>.
               </p>
               <p className="text-[15px] text-d8-text-muted leading-relaxed mb-8">
-                Click the link in your inbox to verify your email. Once verified, head to your dashboard to get your install command.
+                Click the link in your inbox to verify your email. Once verified, head to your dashboard to get your setup command.
               </p>
 
               <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">
                 <p className="text-[13px] text-d8-text-muted tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>WHY VERIFY?</p>
-                <p className="text-[14px] text-d8-text-muted">Your install URL includes a token tied to your verified account. That keeps the setup flow attached to the right account context without making you manage the details by hand.</p>
+                <p className="text-[14px] text-d8-text-muted">Your setup command includes a token tied to your verified account. That keeps the setup flow attached to the right account context without making you manage the details by hand.</p>
               </div>
 
               {error && <p className="text-[13px] text-d8-error mb-4">{error}</p>}
@@ -217,7 +217,7 @@ export function StartPage() {
 
               <h1 className="text-[32px] md:text-[44px] text-d8-text tracking-[-0.02em] mb-4">Install Daemon8</h1>
               <p className="text-[16px] text-d8-text-muted leading-relaxed mb-6">
-                Copy your install command from your dashboard and paste it in your
+                Copy your setup command from your dashboard and paste it in your
                 terminal. The installer detects your platform, verifies your account
                 token, downloads the binary, and hands off to setup.
               </p>
@@ -248,7 +248,7 @@ export function StartPage() {
                 <div>
                   <p className="text-[14px] text-d8-text mb-1" style={{ fontWeight: 500 }}>Manage your account</p>
                   <p className="text-[14px] text-d8-text-muted">
-                    Visit your <Link to="/dashboard" className="text-d8-primary hover:opacity-80 transition-opacity">dashboard</Link> to view your install command anytime, manage your plan, or go paid later.
+                    Visit your <Link to="/dashboard" className="text-d8-primary hover:opacity-80 transition-opacity">dashboard</Link> to view your setup command anytime, manage your plan, or go paid later.
                   </p>
                 </div>
               </div>
