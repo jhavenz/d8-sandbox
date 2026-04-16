@@ -40,6 +40,12 @@ return Application::configure(basePath: dirname(__DIR__))
             'verified' => EnsureEmailIsVerified::class,
             'origin' => VerifyOrigin::class,
         ]);
+
+        // Prevent Authenticate middleware from calling route('login') — this API has
+        // no named 'login' route and RouteNotFoundException would propagate as 500.
+        // With null redirect, AuthenticationException is thrown cleanly and caught
+        // by the withExceptions handler below, returning JSON 401.
+        $middleware->redirectGuestsTo(fn () => null);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // All API routes are stateless from the browser's perspective. Never
