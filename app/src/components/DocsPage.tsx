@@ -193,7 +193,7 @@ export function DocsPage() {
         </div>
       </header>
 
-      <div className="mx-auto max-w-[1040px] flex">
+      <div className="mx-auto max-w-[1040px] md:flex">
         {sidebarOpen && (
           <div
             className="fixed inset-0 top-16 z-40 bg-d8-bg/70 backdrop-blur-[4px] md:hidden"
@@ -260,7 +260,8 @@ export function DocsPage() {
           </nav>
         </aside>
 
-        <main className="flex-1 min-w-0 px-4 md:px-8 py-8">
+        <main className="w-full flex-1 min-w-0 px-4 md:px-8 py-8">
+          <div className="mx-auto max-w-[760px] md:max-w-none">
           <p className="text-[12px] text-d8-text-muted mb-6">
             <Link
               to="/docs"
@@ -340,6 +341,7 @@ export function DocsPage() {
               )}
             </div>
           ) : null}
+          </div>
         </main>
       </div>
     </div>

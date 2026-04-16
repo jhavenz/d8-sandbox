@@ -10,7 +10,7 @@ import { HighlightedCodeBlock } from './HighlightedCodeBlock'
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
     <p
-      className="text-[13px] tracking-[0.05em] text-d8-text-muted mb-4"
+      className="text-[13px] tracking-[0.05em] text-d8-text-muted mb-4 text-center md:text-left"
       style={{ fontWeight: 500 }}
     >
       {children}
@@ -121,23 +121,23 @@ export function HomepagePage() {
     <div>
       <section className="px-4 pt-10 md:pt-16 pb-16 md:pb-20">
         <div className="mx-auto max-w-[960px]">
-          <div className="max-w-[640px]">
+          <div className="mx-auto max-w-[640px] text-center md:mx-0 md:text-left">
             <Wordmark size="lg" />
-            <p className="mt-5 text-[12px] md:text-[13px] tracking-[0.05em] text-d8-text-muted leading-relaxed max-w-[720px]" style={{ fontWeight: 500 }}>
+            <p className="mt-5 text-[12px] md:text-[13px] tracking-[0.05em] text-d8-text-muted leading-relaxed max-w-[720px] mx-auto md:mx-0" style={{ fontWeight: 500 }}>
               RUNTIME OBSERVATION STREAM FOR AN AGENTIC FUTURE
             </p>
             <h1 className="mt-8 text-[clamp(1.7rem,5.8vw,2.75rem)] leading-[0.95] tracking-[-0.03em] text-d8-text">
               Conventional logging feels antiquated.
             </h1>
-            <p className="mt-7 text-[17px] md:text-[20px] text-d8-text leading-relaxed max-w-[620px]">
+            <p className="mt-7 text-[17px] md:text-[20px] text-d8-text leading-relaxed max-w-[620px] mx-auto md:mx-0">
               Most devs know this song and dance all too well: endless log files, scattered
               throughout the system. Now we pay the relay tax every day.
             </p>
-            <p className="mt-6 text-[16px] text-d8-text-muted leading-relaxed max-w-[620px]">
+            <p className="mt-6 text-[16px] text-d8-text-muted leading-relaxed max-w-[620px] mx-auto md:mx-0">
               Daemon8 gives that noise one home, one reference point, and one shared stream where
               agents can instantly find signal, collaborate, and operate with real autonomy.
             </p>
-            <div className="mt-9 flex flex-col sm:flex-row gap-3">
+            <div className="mt-9 flex flex-col sm:flex-row gap-3 justify-center md:justify-start">
               <Link
                 to="/start"
                 className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-d8-primary text-d8-bg rounded-[4px] text-[14px] tracking-[0.02em] hover:opacity-90 transition-opacity duration-200"
@@ -176,7 +176,7 @@ export function HomepagePage() {
                   very foundations of what we long treated as conventional.
                 </p>
                 <p className="text-d8-text">
-                  Daemon8 is built from that first-principles rethink.
+                  Daemon8 flips the paradigm, from 1st principles.
                 </p>
               </div>
             </div>
@@ -191,19 +191,20 @@ export function HomepagePage() {
           <SectionLabel>CONVERGENCE</SectionLabel>
           <div className="grid gap-10 lg:grid-cols-[1.05fr_0.95fr] items-start">
             <div>
-              <h2 className="text-[28px] md:text-[40px] tracking-[-0.03em] text-d8-text max-w-[620px]">
+              <h2 className="text-[28px] md:text-[40px] tracking-[-0.03em] text-d8-text max-w-[620px] mx-auto text-center md:mx-0 md:text-left">
                 One stream. One convention.
               </h2>
-              <div className="mt-6 space-y-4 text-[16px] text-d8-text-muted leading-relaxed max-w-[620px]">
+              <div className="mt-6 space-y-4 text-[16px] text-d8-text-muted leading-relaxed max-w-[620px] mx-auto text-center md:mx-0 md:text-left">
                 <p>
                   Daemon8 starts by treating scattered runtime output as one thing. Browser console
                   and network activity can flow in live. ADB output from Android and Vega OS can do
                   the same. Different sources, one convention.
                 </p>
                 <p>
-                  The larger model is broader than that. Applications, frameworks, services, and
-                  other local systems can feed the same stream over HTTP and MCP, which makes the
-                  system cross-platform, language-agnostic, and framework-agnostic from the start.
+                  The goal is to normalize more of the stack into that same convention.
+                  Applications, frameworks, services, and other local systems can feed the stream
+                  over HTTP and MCP, which makes Daemon8 cross-platform, language-agnostic, and
+                  framework-agnostic from the start.
                 </p>
                 <p>
                   More local sources come next. Longer term, the same convention can extend across
@@ -273,10 +274,10 @@ export function HomepagePage() {
           <SectionLabel>MULTI-AGENT PROGRAMMING</SectionLabel>
           <div className="grid gap-8 lg:grid-cols-[1fr_1.05fr] items-start">
             <div>
-              <h2 className="text-[28px] md:text-[40px] tracking-[-0.03em] text-d8-text max-w-[540px]">
+              <h2 className="text-[28px] md:text-[40px] tracking-[-0.03em] text-d8-text max-w-[540px] mx-auto text-center md:mx-0 md:text-left">
                 Shared context. Simple coordination.
               </h2>
-              <div className="mt-5 space-y-4 text-[16px] text-d8-text-muted leading-relaxed max-w-[540px]">
+              <div className="mt-5 space-y-4 text-[16px] text-d8-text-muted leading-relaxed max-w-[540px] mx-auto text-center md:mx-0 md:text-left">
                 <p>
                   Daemon8 does not sell itself as a multi-agent framework. It does something more
                   basic and, in practice, more useful: it gives multiple agents a durable place to
@@ -312,10 +313,10 @@ export function HomepagePage() {
           <SectionLabel>PRO</SectionLabel>
           <div className="grid gap-6 lg:grid-cols-[1fr_1fr] items-start">
             <div>
-              <h2 className="text-[28px] md:text-[40px] tracking-[-0.03em] text-d8-text max-w-[560px]">
+              <h2 className="text-[28px] md:text-[40px] tracking-[-0.03em] text-d8-text max-w-[560px] mx-auto text-center md:mx-0 md:text-left">
                 Free observes. Pro acts.
               </h2>
-              <div className="mt-5 space-y-4 text-[16px] text-d8-text-muted leading-relaxed max-w-[560px]">
+              <div className="mt-5 space-y-4 text-[16px] text-d8-text-muted leading-relaxed max-w-[560px] mx-auto text-center md:mx-0 md:text-left">
                 <p>
                   Pro adds the Chrome DevTools action surface. That includes DOM reads, DOM-aware
                   inspection, JavaScript evaluation, CSS injection, viewport control, screenshots,
@@ -367,6 +368,14 @@ export function HomepagePage() {
         <div className="absolute inset-0 bg-d8-surface-1/20" />
         <div className="mx-auto max-w-[960px] relative z-10">
           <SectionLabel>FREE AND PRO</SectionLabel>
+          <div className="max-w-[760px] mx-auto mb-8 text-center md:mx-0 md:text-left">
+            <h2 className="text-[28px] md:text-[40px] tracking-[-0.03em] text-d8-text">
+              Free proves the model. Pro makes it interactive.
+            </h2>
+            <p className="mt-5 text-[16px] text-d8-text-muted leading-relaxed">
+              The query layer should be easy to adopt. The command layer is where paid work begins.
+            </p>
+          </div>
           <div className="grid gap-4 md:grid-cols-2">
             <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-6">
               <p className="text-[13px] text-d8-free tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>
@@ -431,7 +440,7 @@ export function HomepagePage() {
             </div>
           </div>
 
-          <div className="mt-6 max-w-[760px] text-[14px] text-d8-text-muted leading-relaxed space-y-3">
+          <div className="mt-6 max-w-[760px] mx-auto md:mx-0 text-[14px] text-d8-text-muted leading-relaxed space-y-3 text-center md:text-left">
             <p>
               The free tier is intentionally generous because we think this model matters and we
               want it to spread. If Daemon8 becomes part of the default toolkit, the software wins.
@@ -454,7 +463,7 @@ export function HomepagePage() {
 
       <section id="contact" className="px-4 py-16 md:py-24 border-t border-d8-border relative">
         <div className="absolute inset-0 bg-d8-surface-1/40" />
-        <div className="mx-auto max-w-[560px] relative z-10">
+        <div className="mx-auto max-w-[560px] relative z-10 text-center md:text-left">
           <SectionLabel>CONTACT</SectionLabel>
           <h2 className="text-[24px] md:text-[36px] tracking-[-0.02em] text-d8-text mb-3">
             Get in touch

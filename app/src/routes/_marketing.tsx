@@ -7,7 +7,7 @@ export const Route = createFileRoute('/_marketing')({
 
 function InPageNav() {
   return (
-    <header className="w-full px-4 border-b border-d8-border/40">
+    <header className="hidden md:block w-full px-4 border-b border-d8-border/40">
       <div className="mx-auto max-w-[960px] h-16 flex items-center justify-between">
         <nav className="hidden md:flex items-center gap-6">
           <a href="#pricing" className="text-[14px] text-d8-text-muted hover:text-d8-text tracking-[0.02em] transition-colors duration-200">Pricing</a>
