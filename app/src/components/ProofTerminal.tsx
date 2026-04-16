@@ -9,7 +9,7 @@ const lines = [
 
 export function ProofTerminal() {
   return (
-    <div className="border border-d8-border-bright rounded-[8px] bg-d8-surface-2 overflow-hidden">
+    <div className="border border-d8-border-bright rounded-[8px] bg-d8-surface-2 overflow-hidden max-w-full">
       <div className="px-4 py-2.5 border-b border-d8-border flex items-center gap-2">
         <div className="flex gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full bg-d8-text-muted/20" />
@@ -18,12 +18,16 @@ export function ProofTerminal() {
         </div>
         <span className="text-[12px] text-d8-text-muted tracking-[0.05em] ml-2" style={{ fontFamily: 'var(--font-mono)' }}>observation stream</span>
       </div>
-      <div className="p-4 space-y-1 overflow-x-auto">
+      <div className="p-4 space-y-2 md:space-y-1 overflow-x-hidden md:overflow-x-auto">
         {lines.map((l, i) => (
-          <div key={i} className="flex gap-0 text-[13px] md:text-[14px] whitespace-nowrap" style={{ fontFamily: 'var(--font-mono)' }}>
+          <div
+            key={i}
+            className="flex flex-wrap md:flex-nowrap gap-x-0 gap-y-1 text-[13px] md:text-[14px] md:whitespace-nowrap"
+            style={{ fontFamily: 'var(--font-mono)' }}
+          >
             <span className="shrink-0" style={{ color: l.color }}>{l.origin}</span>
             <span className="text-d8-text-muted mx-1.5">&rarr;</span>
-            <span className="text-d8-text/80">{l.msg}</span>
+            <span className="min-w-0 break-words text-d8-text/80">{l.msg}</span>
           </div>
         ))}
       </div>
