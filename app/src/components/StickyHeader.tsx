@@ -23,8 +23,8 @@ export function StickyHeader() {
       )}
 
       <header
-        className={`fixed top-0 left-0 right-0 z-50 border-b border-d8-border bg-d8-bg/90 backdrop-blur-[6px] transition-all duration-200 ${
-          visible ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 -translate-y-1 pointer-events-none'
+        className={`fixed top-0 left-0 right-0 z-50 border-b border-d8-border bg-d8-bg/90 backdrop-blur-[6px] md:transition-all md:duration-200 ${
+          visible ? 'md:opacity-100 md:translate-y-0 md:pointer-events-auto' : 'md:opacity-0 md:-translate-y-1 md:pointer-events-none'
         }`}
       >
         <div className="mx-auto max-w-[960px] px-4 h-16 flex items-center justify-between">
