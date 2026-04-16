@@ -96,9 +96,12 @@ class LicenseController extends Controller
             return response()->json(['error' => 'no free license found'], 404);
         }
 
+        ['status' => $status, 'days_remaining' => $daysRemaining] = $license->deriveStatus();
+
         return response()->json([
-            'key' => $license->id,
-            'install_url' => config('daemon8.site_url').'/install/'.$license->id,
+            ...$license->toArray(),
+            'status' => $status,
+            'days_remaining' => $daysRemaining,
         ]);
     }
 

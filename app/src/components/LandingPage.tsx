@@ -1,10 +1,10 @@
 import { Link } from '@tanstack/react-router'
 import { Wordmark } from './Wordmark'
 import { Footer } from './Footer'
-import { CopyButton } from './CopyButton'
 import { ProofTerminal } from './ProofTerminal'
 import { DemoVideo } from './DemoVideo'
 import { ContactForm } from './ContactForm'
+import { HighlightedCodeBlock } from './HighlightedCodeBlock'
 import {
   ChevronDown,
   ChevronUp,
@@ -221,7 +221,7 @@ export function LandingPage() {
               You keep stitching the story together by hand.
             </p>
             <p className="mt-3 text-[15px] md:text-[17px] text-d8-text leading-relaxed max-w-[520px] mx-auto">
-              Daemon8 gives them one local, durable, queryable stream.
+              Daemon8 flips this paradigm; this becomes one local, queryable stream.
             </p>
           </div>
 
@@ -340,11 +340,13 @@ export function LandingPage() {
                 STEP 02 &mdash; INSTALL
               </p>
               <div className="border border-d8-border-bright rounded-[8px] bg-d8-surface-2 p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <code className="text-[14px] text-d8-text font-mono break-all">
-                    curl -fsSL https://daemon8.ai/install/<span className="text-d8-primary">YOUR_TOKEN</span> | sh
-                  </code>
-                </div>
+                <HighlightedCodeBlock
+                  code={`curl -fsSL https://daemon8.ai/install/YOUR_TOKEN | sh`}
+                  lang="bash"
+                  showHeader={false}
+                  showCopyButton={false}
+                  className="my-0"
+                />
                 <p className="text-[13px] text-d8-text-muted mt-2">
                   The installer downloads Daemon8, verifies your account token, and starts the daemon locally.
                 </p>
@@ -355,10 +357,12 @@ export function LandingPage() {
                 STEP 03 &mdash; CONNECT
               </p>
               <div className="border border-d8-border-bright rounded-[8px] bg-d8-surface-2 p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <code className="text-[14px] text-d8-text font-mono break-all">daemon8 setup</code>
-                  <CopyButton text="daemon8 setup" />
-                </div>
+                <HighlightedCodeBlock
+                  code={`daemon8 setup`}
+                  lang="bash"
+                  showHeader={false}
+                  className="my-0"
+                />
                 <p className="text-[13px] text-d8-text-muted mt-2">
                   This writes MCP configs for Claude Code, Cursor, Windsurf, and more. Add a new tool later and run it again.
                 </p>

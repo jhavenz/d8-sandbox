@@ -1,6 +1,6 @@
 const SITE_URL = 'https://daemon8.ai'
 const SITE_NAME = 'Daemon8'
-const DEFAULT_DESCRIPTION = 'Runtime observation layer for AI coding agents. One log. All agents.'
+const DEFAULT_DESCRIPTION = 'Scattered runtime output becomes one local, durable, queryable stream for developers and AI agents.'
 
 export function jsonLd(schema: Record<string, unknown>) {
   return { 'script:ld+json': { '@context': 'https://schema.org', ...schema } }

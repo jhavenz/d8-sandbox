@@ -9,7 +9,7 @@ This is a multi-project monorepo. Each subdirectory is designed to become its ow
 ```
 daemon/      -- Rust workspace (the daemon binary and all crates)
 sdks/        -- Language SDKs (Python, JS, PHP, .NET, Rust) -- independent of workspace
-marketing/   -- daemon8.ai marketing site (TanStack Start + React 19, SSR frontend only)
+app/         -- daemon8.ai frontend (TanStack Start + React 19, SSR)
 backend/     -- Laravel 13 API (auth, licensing, Stripe, database)
 .aimind/     -- Project brain (Obsidian vault symlink, one level above all projects)
 ```
@@ -41,16 +41,16 @@ cd backend && php artisan serve --port=8977    # dev server
 cd backend && php artisan migrate              # run migrations
 ```
 
-### marketing/ (daemon8.ai frontend)
+### app/ (daemon8.ai frontend)
 
 TanStack Start + React 19 SSR app. Semantic CSS (no Tailwind). Pure frontend -- all API calls go to the Laravel backend via `src/lib/api.ts`. No direct database access, no Stripe SDK, no auth logic.
 
 ```bash
-cd marketing && npm run dev     # dev server on :3000
-cd marketing && npm run build   # production build
+cd app && npm run dev     # dev server on :3000
+cd app && npm run build   # production build
 ```
 
-Env vars needed: just `LARAVEL_API_URL` and `SITE_URL`. See `marketing/.env.example`.
+Env vars needed: just `LARAVEL_API_URL` and `SITE_URL`. See `app/.env.example`.
 
 ## Branding
 
@@ -65,6 +65,14 @@ Logo and brand assets: `branding-kit/` -- PNG exports in `mark/` (marks only), `
 - **CDP**: raw WebSocket + serde_json::Value (replaced chromiumoxide) — reattach algorithm: `50-projects/daemonai/reference/chrome-cdp-connection-algorithm.md`
 - **License signing**: Ed25519 keys in 1Password (`Havy` vault > `Daemon8 | License Signing Keys`)
 - **Research**: `.aimind/context/research-2026-03-23.md`
+
+## Message Guardrails
+
+- Lead with the familiar pain: runtime output is scattered across files, consoles, browser tooling, devices, and agent sessions.
+- Daemon8 is the convergence point: one local, durable, queryable stream for debugging and agent work.
+- Public Free / Pro framing stays simple: Free observes and queries; Pro commands and controls.
+- Multi-agent messaging should stay practical: Daemon8 is not the framework, but the shared stream makes coordination trivial.
+- Terminal visuals should show conversation and coordination, not raw log ingestion happening in the terminal.
 
 ## Before Working
 

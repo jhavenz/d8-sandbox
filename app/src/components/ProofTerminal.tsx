@@ -1,11 +1,10 @@
 const lines = [
-  { origin: ':@Lead>', msg: 'A POST /api/cart failure occurred, delegating to :@Page> agent', color: '#E8915A', type: 'error' },
-  { origin: ':@Page>', msg: 'investigating cart failure \u2014 reading server logs...', color: '#6C9EF8', type: 'agent' },
-  { origin: ':@Grant>', msg: '[ACK] Stripe SDK implementation complete', color: 'var(--d8-text-muted)', type: 'log' },
-  { origin: ':@Lead>', msg: ':@Grant finished the Stripe SDK, they\'ll now write the webhook while I review', color: '#E8915A', type: 'agent' },
-  { origin: ':@Grant>', msg: 'Starting the Stripe webhook implementation...', color: '#6EE7A0', type: 'agent' },
-  { origin: ':@Wire>', msg: 'Cart failure caused by missing .env value, checking 1Password...', color: '#C4A6F5', type: 'agent' },
-  { origin: ':@Iris', msg: '[ACK] Contact form design completed. Awaiting next task...', color: 'var(--d8-text-muted)', type: 'log' },
+  { origin: ':@User>', msg: 'Open a second agent and have it review the checkout regression through Daemon8.', color: '#E8915A' },
+  { origin: ':@Lead>', msg: 'Initiating. :@Page> inspect the browser trace. :@Wire> watch the API side.', color: '#6C9EF8' },
+  { origin: ':@Page>', msg: 'I can see the failing request and the console complaint. Narrowing to checkout only.', color: '#6EE7A0' },
+  { origin: ':@Wire>', msg: 'Server-side error matches the same flow. Looking at the payment branch now.', color: '#C4A6F5' },
+  { origin: ':@Page>', msg: 'Found the browser-side assumption. Posting the DOM state and request sequence to the stream.', color: '#6EE7A0' },
+  { origin: ':@Lead>', msg: 'Good. I have both sides now. Assigning the fix and keeping the stream pinned to this path.', color: '#6C9EF8' },
 ]
 
 export function ProofTerminal() {

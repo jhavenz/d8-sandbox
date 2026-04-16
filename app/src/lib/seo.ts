@@ -7,7 +7,7 @@ type SeoOptions = {
 
 const SITE_NAME = 'Daemon8'
 const SITE_URL = 'https://daemon8.ai'
-const DEFAULT_DESCRIPTION = 'Runtime observation layer for AI coding agents. One log. All agents.'
+const DEFAULT_DESCRIPTION = 'Scattered runtime output becomes one local, durable, queryable stream for developers and AI agents.'
 const DEFAULT_IMAGE = '/og-image.png'
 
 export function seo({ title, description, path, image }: SeoOptions) {

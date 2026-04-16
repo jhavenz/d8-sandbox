@@ -1,8 +1,10 @@
+import { useEffect, useRef } from 'react'
 import {
   createRootRoute,
   HeadContent,
   Outlet,
   Scripts,
+  useRouterState,
 } from '@tanstack/react-router'
 import appCss from '#/styles/app.css?url'
 import { jsonLd, organizationSchema, webSiteSchema, webApplicationSchema } from '#/lib/structured-data'
@@ -13,7 +15,7 @@ export const Route = createRootRoute({
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { name: 'theme-color', content: '#0B1120' },
-      { name: 'description', content: 'Scattered logs are still the norm. Daemon8 turns them into one local, durable, queryable stream for agents.' },
+      { name: 'description', content: 'Scattered runtime output becomes one local, durable, queryable stream for developers and AI agents.' },
       { property: 'og:site_name', content: 'Daemon8' },
       { property: 'og:type', content: 'website' },
       { property: 'og:image', content: 'https://daemon8.ai/og-image.png' },
@@ -22,7 +24,7 @@ export const Route = createRootRoute({
       jsonLd(organizationSchema()),
       jsonLd(webSiteSchema()),
       jsonLd(webApplicationSchema()),
-      { title: 'Daemon8 — Runtime Observation for AI Agents' },
+      { title: 'Daemon8 — One Shared Runtime Stream For AI Agents' },
     ],
     links: [
       { rel: 'stylesheet', href: appCss },
@@ -41,6 +43,7 @@ function RootShell({ children }: { children: React.ReactNode }) {
     <html lang="en">
       <head>
         <HeadContent />
+        <script src="https://cdn.usefathom.com/script.js" data-site="SRTWCJTE" data-auto="false" defer />
       </head>
       <body className="bg-d8-bg text-d8-text font-sans antialiased">
         {children}
@@ -51,5 +54,25 @@ function RootShell({ children }: { children: React.ReactNode }) {
 }
 
 function RootLayout() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const isFirstRender = useRef(true)
+
+  useEffect(() => {
+    // On first render: check ?ref= query param, then document.referrer, then nothing.
+    // On SPA route changes: check ?ref= only — document.referrer reflects within-site
+    // navigation at that point and isn't useful.
+    const queryRef = new URLSearchParams(window.location.search).get('ref') || undefined
+    const referrer = queryRef ?? (isFirstRender.current ? document.referrer || undefined : undefined)
+
+    isFirstRender.current = false
+
+    const fathom = (window as { fathom?: { trackPageview: (opts?: { referrer?: string }) => void } }).fathom
+    if (referrer) {
+      fathom?.trackPageview({ referrer })
+    } else {
+      fathom?.trackPageview()
+    }
+  }, [pathname])
+
   return <Outlet />
 }

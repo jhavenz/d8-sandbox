@@ -50,9 +50,13 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
 }
 
 export async function getUser(request: Request): Promise<User | null> {
-  const res = await apiFetch('/api/user', { headers: forwardCookie(request) })
-  if (!res.ok) return null
-  return res.json()
+  try {
+    const res = await apiFetch('/api/user', { headers: forwardCookie(request) })
+    if (!res.ok) return null
+    return res.json()
+  } catch {
+    return null
+  }
 }
 
 export async function getUserLicenses(request: Request): Promise<License[]> {

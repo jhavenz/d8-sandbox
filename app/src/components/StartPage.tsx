@@ -45,11 +45,11 @@ export function StartPage() {
   }
 
   const handleGoogleAuth = () => {
-    if (apiBase) window.location.href = `${apiBase}/api/auth/google`
+    window.location.href = `${apiBase}/api/auth/google`
   }
 
   const handleGithubAuth = () => {
-    if (apiBase) window.location.href = `${apiBase}/api/auth/github`
+    window.location.href = `${apiBase}/api/auth/github`
   }
 
   const handleVerified = async () => {

@@ -4,16 +4,14 @@ import { Wordmark } from './Wordmark'
 import { Menu, X } from 'lucide-react'
 
 export function StickyHeader() {
-  const [visible, setVisible] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [visible, setVisible] = useState(false)
 
   useEffect(() => {
-    const handler = () => setVisible(window.scrollY > 500)
-    window.addEventListener('scroll', handler, { passive: true })
-    return () => window.removeEventListener('scroll', handler)
+    const onScroll = () => setVisible(window.scrollY > 80)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
   }, [])
-
-  if (!visible) return null
 
   return (
     <>
@@ -24,7 +22,11 @@ export function StickyHeader() {
         />
       )}
 
-      <header className="fixed top-0 left-0 right-0 z-50 border-b border-d8-border bg-d8-bg/90 backdrop-blur-[6px] transition-opacity duration-200">
+      <header
+        className={`fixed top-0 left-0 right-0 z-50 border-b border-d8-border bg-d8-bg/90 backdrop-blur-[6px] transition-all duration-200 ${
+          visible ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 -translate-y-1 pointer-events-none'
+        }`}
+      >
         <div className="mx-auto max-w-[960px] px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-8">
             <Link to="/"><Wordmark size="sm" /></Link>

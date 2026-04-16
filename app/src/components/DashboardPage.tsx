@@ -32,11 +32,11 @@ function DashHeader({ email }: { email: string }) {
     <header className="border-b border-d8-border h-16 flex items-center px-4">
       <div className="mx-auto max-w-[720px] w-full flex items-center justify-between">
         <Link to="/"><Wordmark size="sm" /></Link>
-        <div className="flex items-center gap-4 text-[13px]">
-          <span className="text-d8-text-muted">{email}</span>
+        <div className="flex items-center gap-3 text-[13px] min-w-0">
+          <span className="text-d8-text-muted truncate max-w-[160px] sm:max-w-none">{email}</span>
           <button
             onClick={handleSignOut}
-            className="text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+            className="text-d8-text-muted hover:text-d8-text transition-colors duration-200 shrink-0"
           >
             Sign Out
           </button>
