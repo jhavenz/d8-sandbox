@@ -1,0 +1,52 @@
+---
+title: "Quickstart"
+navLabel: "Quickstart"
+group: "start-here"
+description: "Get Daemon8 up and running quickly."
+order: 4
+---
+
+## 1. Install Daemon8
+
+Copy the install command from your dashboard. It's tied to your account.
+
+```bash
+curl -fsSL https://daemon8.ai/install/YOUR_KEY | sh
+```
+
+## 2. Connect Your AI Tool
+
+Run setup so your tool knows how to talk to the daemon. Setup detects Claude Code, Cursor, and Windsurf automatically — see <Link to="/docs/$slug" params={{ slug: "connect-your-ai-tool" }}>Connect Your AI Tool</Link> for the full list and what gets configured.
+
+```bash
+daemon8 setup
+```
+
+## 3. Send One Observation
+
+```bash
+curl -X POST http://localhost:9077/ingest \
+  -H "Content-Type: application/json" \
+  -d '{
+    "kind": "log",
+    "app": "quickstart",
+    "severity": "info",
+    "data": {
+      "message": "daemon8 quickstart reached the stream"
+    }
+  }'
+```
+
+## 4. Ask Your Agent To Read It
+
+```text
+Use debug_summary first, then call debug_observe and tell me whether you can see the quickstart observation.
+```
+
+## What Just Happened
+
+You wrote one piece of output into the local daemon. The daemon stored it as a durable observation. Your tool then queried that observation through MCP. That is the core loop: something writes, something reads, and the context no longer depends on copy-paste.
+
+<Callout>
+  If this worked, continue to <Link to="/docs/$slug" params={{ slug: "connect-your-ai-tool" }}>Connect Your AI Tool</Link> or <Link to="/docs/$slug" params={{ slug: "send-application-telemetry" }}>Send Application Telemetry</Link>. If it did not, go straight to <Link to="/docs/$slug" params={{ slug: "troubleshooting" }}>Troubleshooting</Link>.
+</Callout>

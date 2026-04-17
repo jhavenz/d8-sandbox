@@ -1,0 +1,34 @@
+---
+title: "Why Daemon8 Exists"
+navLabel: "Why Daemon8 Exists"
+group: "start-here"
+description: "The old logging model assumed humans would always do the stitching."
+order: 1
+---
+
+Most developers don't need this problem explained to them. They've lived it. One service writes to stdout. Another writes to some obscure file(s) on the filesystem. The browser has its own console. Mobile emulators write somewhere else. Logging timestamps continue with ad-hoc formatting. The pain is real because the sprawl is real.
+
+For a long time, this has been normal. Humans have been expected to know where the useful output lived, go get it, and carry it from place to place. That was the deal. The machine produced output. The human did the stitching.
+
+## The Old Deal
+
+Conventional logging made sense when humans were the only consumers and the cost of scattered output has mostly been accepted as part of the job. That assumption is what no longer holds. Modern development creates robust output across apps, browsers, devices, terminals, and conversations. Up until now, it's still isolated.
+
+The result is not just messy. It is expensive. Time disappears into hunting, filtering, relaying, and re-explaining facts your system already knows.
+
+## What Agents Expose
+
+Agentic development has exposed this waste as impossible to ignore. An agent can read a codebase in seconds, but it still has no insight into the broader context that's constantly flowing through your system.
+
+That is the real break. Once agents enter the workflow, the old model stops looking merely inconvenient and the entire foundation needs to be revisited from 1st principles.
+
+<SimpleTable
+  headers={["What Usually Happens", "What It Costs You"]}
+  rows={[
+    ["Runtime evidence is scattered across tools and files", "You spend time locating truth before you can use it"],
+    ["Agents only know what you manually relay", "Their help starts late and loses fidelity"],
+    ["Findings live inside one session at a time", "The next person or agent starts over"],
+  ]}
+/>
+
+<Callout>Daemon8 exists to remove the relay tax.</Callout>

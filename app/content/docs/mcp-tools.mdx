@@ -1,0 +1,47 @@
+---
+title: "MCP Tools"
+navLabel: "MCP Tools"
+group: "reference"
+description: "Eight tools total. Six are the free query layer. Two are the Pro command layer."
+order: 14
+---
+
+The MCP tool surface is the cleanest expression of the product split. Six tools make up the free query layer. Two more tools make up the Pro command layer. Tier enforcement happens at daemon startup: Pro tools are never registered in Free mode, so they cannot be called or even listed.
+
+## Free Query Tools (6)
+
+<SimpleTable
+  headers={["Tool", "What It Does"]}
+  colWidths={["200px", "auto"]}
+  rows={[
+    [<code key="ds">debug_summary</code>, "Health snapshot of the daemon. Returns tier, active connections (browser, ADB, apps), and recent observation counts. Start here when you are unsure what the daemon can currently see."],
+    [<code key="do">debug_observe</code>, <>Query the observation stream. Filter by <code key="kind">kind</code> (<code key="log">log</code>, <code key="http">http_exchange</code>, <code key="jse">js_exception</code>, <code key="exc">exception</code>, <code key="q">query</code>, <code key="m">metric</code>, <code key="lc">lifecycle</code>, <code key="ss">state_snapshot</code>, <code key="c">custom</code>), severity, origin (app, browser, device), or text. Pass <code key="sc">since_checkpoint</code> to receive only observations that arrived after a specific checkpoint.</>],
+    [<code key="dc">debug_checkpoint</code>, "Mark the current position in the stream. Returns a checkpoint ID. Pass it to debug_observe via since_checkpoint to see only what happened after a specific point."],
+    [<code key="di">debug_ingest</code>, <>Write an observation into the stream. Use for agent notes, findings, metrics, or messages to other agents. Accepts <code key="app">app</code>, <code key="kind2">kind</code>, <code key="sev">severity</code>, <code key="data">data</code>, <code key="ch">channel</code>, <code key="file">file</code>, and <code key="line">line</code>. See <Link to="/docs/$slug" params={{ slug: "http-ingest" }}>HTTP Ingest</Link> for the full field reference.</>],
+    [<code key="dsu">debug_subscribe</code>, "Register a real-time alert for the current session. Observations matching your filters (kind, severity, origin, text) are pushed directly into the session as they arrive. No polling needed for critical events."],
+    [<code key="dco">debug_connections</code>, "List every active source currently feeding the stream. Shows connected browsers (with tab info), ADB-connected devices and emulators, and application sources that have written observations via HTTP ingest."],
+  ]}
+/>
+
+## Pro Command Tools (2)
+
+Pro tools are the command surface. They are fully absent from the Free tool router, so below Pro they do not fail with a permission error. They are not there.
+
+<SimpleTable
+  headers={["Tool", "What It Does"]}
+  colWidths={["200px", "auto"]}
+  rows={[
+    [<code key="da">debug_act</code>, <>Browser and device control. Actions: <code key="ej">eval_js</code>, <code key="sc">screenshot</code>, <code key="gd">get_dom</code>, <code key="nav">navigate</code>, <code key="ic">inject_css</code>, <code key="rc">revert_css</code>, <code key="sv">set_viewport</code>, <code key="cv">clear_viewport</code>, <code key="gp">get_perf_metrics</code>, <code key="lt">list_tabs</code>, <code key="nc">network_conditions</code>, <code key="si">storage_inspect</code>, <code key="ss2">storage_set</code>, <code key="sc2">storage_clear</code>, <code key="ep">element_at_point</code>. All browser actions target tabs via an optional tab_id. Device screenshots are available via ADB device serial.</>],
+    [<code key="dco2">debug_connect</code>, "Override the Chrome DevTools Protocol (CDP) endpoint. Default is http://localhost:9222. The daemon auto-discovers and reconnects on its own — only use this if Chrome is on a non-standard port. Do not call this for reconnection troubleshooting; the daemon handles that automatically."],
+  ]}
+/>
+
+## Recommended Call Order
+
+```text
+1. debug_summary          — confirm the daemon is alive and what it sees
+2. debug_checkpoint       — mark a before-state before making changes
+3. debug_observe          — read what is in the stream (use since_checkpoint for delta)
+4. debug_ingest           — write findings or notes for this session or another agent
+5. debug_act              — take action in the browser (Pro only)
+```

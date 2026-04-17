@@ -1,0 +1,46 @@
+---
+title: "debug_act (Pro)"
+navLabel: "debug_act (Pro)"
+group: "reference"
+description: "All 15 browser and device actions available through the Pro command layer."
+order: 16
+---
+
+`debug_act` is the Pro command tool. It sends actions through the CDP connection to a browser tab, or through ADB to a connected device.
+
+<Callout>
+  `debug_act` is absent from the Free tool surface — it is not registered, not discoverable, and cannot be called. Pro is required to access it.
+</Callout>
+
+## Actions
+
+<SimpleTable
+  headers={["Action", "Parameters", "What It Does"]}
+  rows={[
+    [<code key="ej">eval_js</code>, <><code key="ti">tab_id</code>, <code key="expr">expression</code></>, "Evaluate a JavaScript expression in the specified tab. Returns the result."],
+    [<code key="ss">screenshot</code>, <><code key="ti2">tab_id</code>, optional <code key="ds">device_serial</code></>, "Capture a PNG of the current tab viewport. Pass device_serial to capture from an ADB-connected device instead. Returns base64-encoded image data."],
+    [<code key="gd">get_dom</code>, <><code key="ti3">tab_id</code>, optional <code key="sel">selector</code></>, "Return the rendered HTML for the full page or a scoped CSS selector."],
+    [<code key="nav">navigate</code>, <><code key="ti4">tab_id</code>, <code key="url">url</code></>, "Navigate the tab to a URL. Call debug_observe with since_checkpoint after to see the resulting network and console output."],
+    [<code key="ic">inject_css</code>, <><code key="ti5">tab_id</code>, <code key="css">css</code></>, "Inject a CSS string into the tab. Persists until revert_css is called or the tab reloads."],
+    [<code key="rc">revert_css</code>, <code key="ti6">tab_id</code>, "Remove all CSS injected by previous inject_css calls. Does not affect the page's own styles."],
+    [<code key="sv">set_viewport</code>, <><code key="ti7">tab_id</code>, <code key="w">width</code>, <code key="h">height</code>, optional <code key="mob">mobile</code></>, "Set tab viewport dimensions. Pass mobile: true to enable mobile device emulation."],
+    [<code key="cv">clear_viewport</code>, <code key="ti8">tab_id</code>, "Restore the tab to its default desktop viewport."],
+    [<code key="gp">get_perf_metrics</code>, <code key="ti9">tab_id</code>, "Return Chrome performance counters for the tab: layout counts, paint counts, JS heap size, and related metrics."],
+    [<code key="lt">list_tabs</code>, "—", "Return all tabs currently connected to the daemon with their IDs and URLs. Use this to find a tab_id before issuing other actions."],
+    [<code key="nc">network_conditions</code>, <><code key="ti10">tab_id</code>, <code key="lat">latency</code>, <code key="dl">download</code>, <code key="ul">upload</code>, optional <code key="off">offline</code></>, "Simulate network conditions in the tab. Pass offline: true to cut network access entirely."],
+    [<code key="si">storage_inspect</code>, <code key="ti11">tab_id</code>, "Return the current state of localStorage and sessionStorage for the tab's origin."],
+    [<code key="sse">storage_set</code>, <><code key="ti12">tab_id</code>, <code key="stor">storage</code> (local | session), <code key="key">key</code>, <code key="val">value</code></>, "Write a key-value pair to the specified storage."],
+    [<code key="sc">storage_clear</code>, <><code key="ti13">tab_id</code>, <code key="stor2">storage</code> (local | session)</>, "Clear all keys from the specified storage."],
+    [<code key="eap">element_at_point</code>, <><code key="ti14">tab_id</code>, <code key="x">x</code>, <code key="y">y</code></>, "Return the element at a given viewport coordinate. Locate interactive targets before eval_js."],
+  ]}
+/>
+
+## Typical Call Sequence
+
+```text
+1. debug_act list_tabs                           — find the tab_id
+2. debug_checkpoint                              — mark the before-state
+3. debug_act navigate {tab_id, url}              — trigger the flow
+4. debug_observe with since_checkpoint           — read the resulting stream delta
+5. debug_act screenshot {tab_id}                 — capture the current state
+```

@@ -1,0 +1,33 @@
+---
+title: "Telemetry And Privacy"
+navLabel: "Telemetry And Privacy"
+group: "user-guide"
+description: "A direct explanation of what Daemon8 collects, what is optional, and what is not."
+order: 10
+---
+
+A direct explanation of what Daemon8 collects to help improve the application.
+
+## Baseline Telemetry
+
+These are anonymous analytics received on an 8-hour interval.
+
+<SimpleTable
+  headers={["Baseline Field", "Purpose"]}
+  rows={[
+    ["OS", "Basic product and support context"],
+    ["Environment", "Understand where Daemon8 is running"],
+    ["Daemon version", "Track product health across versions"],
+    ["Machine ID", "Tie verify activity to a stable install identity"],
+  ]}
+/>
+
+## Extended Telemetry
+
+Opt-in only. Provides us with some additional helpful information:
+
+- that extended telemetry was enabled on that install
+- daemon uptime in hours
+- tool-call usage buckets
+
+Opt in or out during `daemon8 setup`. Change the preference later with `daemon8 config set telemetry.extended true|false` or by running `daemon8 setup` again.

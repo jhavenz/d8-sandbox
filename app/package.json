@@ -9,20 +9,31 @@
   "scripts": {
     "dev": "vite dev --port 3000",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@content-collections/core": "^0.15.0",
+    "@content-collections/mdx": "^0.2.2",
+    "@content-collections/vite": "^0.3.0",
     "@tanstack/react-router": "^1",
     "@tanstack/react-start": "^1",
     "clsx": "^2",
+    "cmdk": "^1.1.1",
+    "hast-util-to-string": "^3.0.1",
     "lucide-react": "^0.487",
+    "minisearch": "^7.2.0",
     "motion": "^12",
     "react": "^19",
     "react-dom": "^19",
     "react-hook-form": "^7",
+    "rehype-autolink-headings": "^7.1.0",
+    "rehype-slug": "^6.0.0",
+    "remark-gfm": "^4.0.1",
     "shiki": "^4.0.2",
     "sonner": "^2",
-    "tailwind-merge": "^3"
+    "tailwind-merge": "^3",
+    "unist-util-visit": "^5.1.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4",
@@ -34,6 +45,7 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "vite": "^7",
-    "vite-tsconfig-paths": "^5"
+    "vite-tsconfig-paths": "^5",
+    "vitest": "^4.1.4"
   }
 }

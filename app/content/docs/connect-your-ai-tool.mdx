@@ -1,0 +1,57 @@
+---
+title: "Connect Your AI Tool"
+navLabel: "Connect Your AI Tool"
+group: "user-guide"
+description: "Run setup so your coding tool can discover Daemon8 through MCP."
+order: 6
+---
+
+Once Daemon8 is installed, the next job is simple: let your coding tool see it. In practice that means writing the MCP configuration your tool already expects.
+
+## The Command
+
+```bash
+daemon8 setup
+```
+
+## What MCP Means Here
+
+[`MCP Tools`](/docs/mcp-tools) are the bridge between your coding tool and Daemon8. You don't need the protocol details here. The important part is that setup gives your tool the configuration it needs so the daemon appears as a usable tool surface.
+
+## Supported Tools
+
+Setup detects which tools are installed and writes the MCP configuration to the location each tool already expects.
+
+<SimpleTable
+  headers={["Tool", "Config File Written"]}
+  rows={[
+    ["Claude Code", <code key="cc">~/.claude.json</code>],
+    ["Cursor", <code key="cur">~/.cursor/mcp.json</code>],
+    ["Windsurf", <code key="ws">~/.codeium/windsurf/mcp_config.json</code>],
+  ]}
+/>
+
+For Claude Code, setup also registers the `daemon8 channel` stdio process so that high-severity observations are pushed directly into your session as they arrive.
+
+## What Setup Does
+
+<SimpleTable
+  headers={["Step", "Result"]}
+  rows={[
+    ["Detect installed tools", "Checks for each supported tool by looking for its config directory"],
+    ["Write the MCP config entry", "Registers the daemon HTTP MCP server at http://localhost:{port}/mcp"],
+    ["Skip already-configured tools", "Does not overwrite an existing Daemon8 entry — run setup again to update"],
+  ]}
+/>
+
+## What To Check Next
+
+After setup, ask your tool to call [`debug_summary`](/docs/mcp-tools) first, then [`debug_observe`](/docs/mcp-tools). That tells you whether the tool can see the daemon and whether the stream is readable.
+
+```text
+Use debug_summary first, then call debug_observe and tell me what the daemon can currently see.
+```
+
+<Callout>
+  If setup works, the next useful step is <Link to="/docs/$slug" params={{ slug: "send-application-telemetry" }}>Send Application Telemetry</Link>. If it doesn't, use <Link to="/docs/$slug" params={{ slug: "troubleshooting" }}>Troubleshooting</Link>.
+</Callout>

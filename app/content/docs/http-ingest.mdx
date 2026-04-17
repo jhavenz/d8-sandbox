@@ -1,0 +1,55 @@
+---
+title: "HTTP Ingest"
+navLabel: "HTTP Ingest"
+group: "reference"
+description: "The local HTTP write path for sending structured observations into Daemon8."
+order: 15
+---
+
+Use HTTP ingest when your app, service, or script needs to write directly into the local stream over localhost. The read side of that loop lives in [`debug_observe`](/docs/mcp-tools).
+
+## Endpoint
+
+```http
+POST http://localhost:9077/ingest
+```
+
+## Minimum Useful Payload
+
+```json
+{
+  "kind": "log",
+  "app": "checkout",
+  "severity": "info",
+  "data": {
+    "message": "payment attempt started"
+  }
+}
+```
+
+## Required Fields
+
+<SimpleTable
+  headers={["Field", "Type", "When To Use"]}
+  rows={[
+    [<code key="kind">kind</code>, "string", <>Observation category. Valid values: <code key="log">log</code>, <code key="q">query</code>, <code key="http">http_exchange</code>, <code key="exc">exception</code>, <code key="ss">state_snapshot</code>, <code key="m">metric</code>, <code key="c">custom</code>. Use <code key="log2">log</code> for general application output, <code key="exc2">exception</code> for caught errors, <code key="q2">query</code> for database calls. The daemon stores the value as-is; filter on it later via <code key="do">debug_observe</code>.</>],
+    [<code key="app">app</code>, "string", "Source name for this observation. Use a stable, lowercase identifier matching your service name (e.g., checkout, worker, api). This becomes the origin filter value in debug_observe."],
+    [<code key="sev">severity</code>, "string", <>Signal level. Valid values: <code key="d">debug</code>, <code key="i">info</code>, <code key="w">warn</code>, <code key="e">error</code>. Use <code key="w2">warn</code> or <code key="e2">error</code> to trigger push notifications to active agent sessions via <code key="dsu">debug_subscribe</code>.</>],
+    [<code key="data">data</code>, "object", "Structured payload. Any valid JSON object. The daemon stores the full structure; agents query it with the text filter in debug_observe."],
+  ]}
+/>
+
+## Optional Fields
+
+<SimpleTable
+  headers={["Field", "Type", "When To Use"]}
+  rows={[
+    [<code key="ch">channel</code>, "string", "Logical channel name for grouping observations across sources. Pass to debug_observe to filter by channel."],
+    [<code key="file">file</code>, "string", "Source file path where the observation originated. Stored for context; not used in filtering."],
+    [<code key="line">line</code>, "number", "Line number in the source file. Stored for context; not used in filtering."],
+  ]}
+/>
+
+## What Happens Next
+
+The daemon accepts the payload and the observation is immediately available to [`debug_observe`](/docs/mcp-tools) and any active [`debug_subscribe`](/docs/mcp-tools) filters.

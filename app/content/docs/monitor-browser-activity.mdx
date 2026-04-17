@@ -1,0 +1,63 @@
+---
+title: "Monitor Browser Activity"
+navLabel: "Monitor Browser Activity"
+group: "user-guide"
+description: "How Daemon8 connects to Chrome, what it captures, and how to verify the connection."
+order: 7
+---
+
+Daemon8 connects to Chrome in the background when it starts — no setup is required for the browser connection. Once connected, console output and network traffic flow into the stream automatically. For the action side of the browser surface, see [`debug_act (Pro)`](/docs/debug-act).
+
+## What The Browser Source Captures
+
+<SimpleTable
+  headers={["Observation Type", "Kind Tag", "What It Carries"]}
+  rows={[
+    ["Console output", <code key="log">log</code>, "All console.log, console.warn, console.error calls at their corresponding severity levels"],
+    ["Network requests", <code key="http">http_exchange</code>, "Method, URL, status code, and duration for every request and response"],
+    ["JavaScript exceptions", <code key="exc">js_exception</code>, "Unhandled exceptions with message, line number, and column"],
+    ["Page lifecycle", <code key="lc">lifecycle</code>, "Navigation events and frame lifecycle changes"],
+  ]}
+/>
+
+All browser observations arrive in the stream under `origin: "browser"`. Filter on this origin in [`debug_observe`](/docs/mcp-tools) to isolate browser output from application and device observations.
+
+## Verifying The Connection
+
+```text
+Use [`debug_connections`](/docs/mcp-tools) to list what browser tabs the daemon currently sees.
+```
+
+[`debug_connections`](/docs/mcp-tools) returns each connected tab with its URL and tab ID. [`debug_summary`](/docs/mcp-tools) shows whether a browser source is active and how many observations it has contributed to the stream. If both show no browser, Chrome is either not running or remote debugging is not enabled.
+
+## How The CDP Connection Works
+
+The daemon implements the Chrome DevTools Protocol from the ground up — not wrapped around a third-party library. It discovers Chrome at `localhost:9222` and connects to each open tab, maintaining a persistent listener for console events, network events, and exceptions. The connection persists across page navigations within a tab.
+
+<Callout>
+  Chrome must be running with remote debugging enabled. Start it with `--remote-debugging-port=9222`. If `debug_connections` shows no browser after starting the daemon, this flag is the first thing to check.
+</Callout>
+
+## Chrome Stability
+
+Chrome accumulates memory and degrades over time in long-running sessions — this is widely documented behavior in the developer community and not specific to Daemon8. The daemon handles reconnection automatically when Chrome restarts. If browser observations stop appearing, call `debug_connections` to confirm the connection state before investigating further.
+
+## Connected Devices (ADB)
+
+When Daemon8 starts and detects an ADB-connected device or emulator, it begins capturing logcat output automatically. If no device is connected, the daemon silently skips ADB — no error, no configuration required. Device observations appear in the stream under `origin: "device"`.
+
+When using an Android emulator, run `adb reverse tcp:9077 tcp:9077` so that [HTTP ingest](/docs/http-ingest) calls from inside the emulator reach the daemon on the host machine. This port forwarding is required any time your app code posts observations to `localhost:9077/ingest` from within the emulator.
+
+## Using Checkpoints With Browser Data
+
+Call [`debug_checkpoint`](/docs/mcp-tools) before opening a page or triggering a user flow. Then call [`debug_observe`](/docs/mcp-tools) with `since_checkpoint` to see only the observations that arrived during that flow — console output, network requests, and exceptions, all in one query.
+
+```text
+1. debug_checkpoint                         — mark the before-state
+2. [trigger the flow in the browser]
+3. debug_observe with since_checkpoint      — see only what happened during the flow
+```
+
+<Callout>
+  For browser commands and device control, see <Link to="/docs/$slug" params={{ slug: "debug-act" }}>debug_act (Pro)</Link>. Commands require a Pro license; the Free tier receives from the browser but cannot issue actions to it.
+</Callout>

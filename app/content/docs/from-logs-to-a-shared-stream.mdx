@@ -1,0 +1,61 @@
+---
+title: "From Logs To A Shared Stream"
+navLabel: "From Logs To A Shared Stream"
+group: "start-here"
+description: "Start with logs. Then widen the frame to everything else developers actually use to reason about a system."
+order: 2
+---
+
+The shared-stream model treats all runtime output as one class of useful evidence: browser console, network traffic, application events, device logcat, and agent findings all land in the same local, durable, queryable store. Any number of agents, or the developer, read from that store directly — no relay required.
+
+## The Shift
+
+Once those things are treated as one class of useful system evidence, the primitive changes. You don't want five better viewers and three better consoles. You want one place where useful observations can be extracted, whether by human or agent.
+
+This is also why agentic output belongs here. Plans, partial answers, agent findings — these are part of the operational context. So long as they're siloed across isolated sessions, the whole workflow keeps paying the relay tax: copying, restating, and re-explaining context that already exists somewhere in the system.
+
+Free gives you the [query layer](/docs/free-vs-pro). Pro adds the [command layer](/docs/free-vs-pro). First the stream becomes visible. Then it becomes interactive.
+
+<SimpleTable
+  headers={["Old Model", "Shared-Stream Model"]}
+  rows={[
+    ["Logs live in separate tools", "Observations from many sources land in one stream"],
+    ["Conversations sit outside runtime evidence", "Findings can live alongside runtime facts"],
+    ["Humans move context by hand", "Humans and agents query the same trail"],
+  ]}
+/>
+
+## What The Stream Changes
+
+A shared stream turns scattered output into durable context. What happened can still be there later. One agent can leave something behind for another. The human stops being the only thing holding the trail together.
+
+## What's Feeding The Stream
+
+<SimpleTable
+  headers={["Source", "How It Connects"]}
+  rows={[
+    ["Browser (Chrome CDP)", "The daemon connects to Chrome in the background when it starts. Console output and network requests flow into the stream automatically. No configuration required."],
+    ["Android (ADB)", "When an ADB-connected device or emulator is detected at startup, the daemon begins capturing logcat output automatically. If no device is connected, ADB is silently ignored."],
+    ["Application ingest", <>Any application, service, or agent writes directly into the stream via <Link to="/docs/$slug" params={{ slug: "http-ingest" }}>HTTP ingest</Link>. Language-agnostic. No SDK required.</>],
+  ]}
+/>
+
+## How The Browser Source Works
+
+Daemon8 connects to Chrome via the Chrome DevTools Protocol (CDP), implemented from the ground up — not wrapped around a third-party library. Once connected, the daemon captures console output at all severity levels and all network requests and responses, writing each as an observation into the stream. The daemon discovers Chrome at `localhost:9222` and reconnects automatically if Chrome restarts.
+
+The Free tier receives from the browser — it does not issue commands to it. For practical steps on verifying the connection and using checkpoints with browser data, see <Link to="/docs/$slug" params={{ slug: "monitor-browser-activity" }}>Monitor Browser Activity</Link>.
+
+<Callout>
+  Chrome accumulates memory over long sessions and can become unstable — this is a known Chrome behavior, not a daemon defect. The daemon reconnects automatically when Chrome restarts.
+</Callout>
+
+## How ADB Works
+
+When Daemon8 starts and detects an ADB-connected device or emulator, it begins capturing logcat output automatically. If no device is connected, ADB is silently ignored — no error, no configuration required. When using an Android emulator, run `adb reverse tcp:9077 tcp:9077` to forward the ingest port so that [HTTP observations](/docs/http-ingest) from inside the emulator reach the daemon on the host machine.
+
+## How Checkpoints Work
+
+A checkpoint marks the current position in the stream. Pass the checkpoint ID to [`debug_observe`](/docs/mcp-tools) via `since_checkpoint` to receive only observations that arrived after that point. Checkpoints work across all sources — browser output, ADB logcat, and [HTTP ingest](/docs/http-ingest) are all in the same stream and filtered the same way. Agents use checkpoints before triggering a change, then observe only the resulting delta.
+
+Coming next: language SDKs and ingest libraries for every major language, plus lightweight framework wrappers so that SQL queries, exceptions, and application logs flow directly into Daemon8 as they happen — no manual relay, no copy-paste.

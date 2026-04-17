@@ -1,0 +1,35 @@
+---
+title: "Troubleshooting"
+navLabel: "Troubleshooting"
+group: "user-guide"
+description: "Check the loop first: daemon running, tool connected, observation written, observation readable."
+order: 11
+---
+
+Most first-run problems come from one break in the loop: the daemon is not running, the tool never connected to it, or the observation never made it into the stream.
+
+## Start With The Smallest Check
+
+```text
+Ask your tool to call debug_summary first. If that fails, your tool is not seeing the daemon yet.
+```
+
+## Common Problems
+
+<SimpleTable
+  headers={["Problem", "Check This First"]}
+  rows={[
+    ["Your tool can't see any daemon tools", "Run daemon8 setup again, then restart or reload the tool that reads MCP config"],
+    ["An observation never appears", <>Confirm you sent it to <code key="url">http://localhost:9077/ingest</code> and then query with <code key="obs">debug_observe</code></>],
+    ["The install flow feels wrong or incomplete", "Copy the install command from your dashboard again so you're using the account-backed token"],
+    ["You are not sure the daemon is alive", <>Call <code key="ds">debug_summary</code> before trying anything more specific</>],
+    ["Browser observations not appearing", <>Call <code key="dc">debug_connections</code> to check the browser connection state. If no browser is listed, Chrome may not be running with remote debugging enabled (<code key="rdp">--remote-debugging-port=9222</code>)</>],
+    ["Browser connection drops or goes silent", "Chrome accumulates memory over long sessions and can become unstable. Restart Chrome — the daemon reconnects automatically."],
+    ["ADB device not showing in debug_connections", <>Confirm ADB sees the device (<code key="adb">adb devices</code>). Restart the daemon after connecting the device — ADB is detected at startup</>],
+    ["Emulator ingest not arriving", <>Run <code key="rev">adb reverse tcp:9077 tcp:9077</code> inside the emulator to forward the ingest port to the host machine</>],
+  ]}
+/>
+
+<Callout>
+  Use <Link to="/docs/$slug" params={{ slug: "connect-your-ai-tool" }}>Connect Your AI Tool</Link> if the MCP surface is missing, or <Link to="/docs/$slug" params={{ slug: "send-application-telemetry" }}>Send Application Telemetry</Link> if the write path into the stream is the issue.
+</Callout>

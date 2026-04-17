@@ -1,31 +1,34 @@
-import { useMemo, useState } from "react";
-import { Link, useParams } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, Menu, X } from "lucide-react";
-import { Wordmark } from "./Wordmark";
-import {
-  DOCS_GROUPS,
-  DOCS_PAGES,
-  DOCS_PAGE_BY_SLUG,
-  type DocsGroup,
-  type DocsPage,
-} from "#/content/docs";
+import { useMemo, useState, useEffect } from 'react'
+import { Link, useParams } from '@tanstack/react-router'
+import { ChevronLeft, ChevronRight, Menu, Search, X } from 'lucide-react'
+import { Wordmark } from './Wordmark'
+import { allDocs } from 'content-collections'
+import { MDXContent } from '@content-collections/mdx/react'
+import { DOCS_GROUPS, type DocsGroup } from '#/content/groups'
+import { mdxComponents } from './MdxComponents'
+import { DocsSearch } from './DocsSearch'
 
 type DocsParams = {
-  slug?: string;
-};
+  slug?: string
+}
 
-const GROUP_GUIDANCE: Record<DocsGroup["id"], string> = {
-  "start-here": "Start here",
-  "user-guide": "User guide",
-  reference: "Reference",
-};
+type Doc = (typeof allDocs)[number]
 
-function groupPages(group: DocsGroup): DocsPage[] {
-  return DOCS_PAGES.filter((page) => page.group === group.id);
+const DOCS_PAGES: Doc[] = [...allDocs].sort((a, b) => a.order - b.order)
+const DOCS_PAGE_BY_SLUG = Object.fromEntries(DOCS_PAGES.map((p) => [p.slug, p]))
+
+const GROUP_GUIDANCE: Record<DocsGroup['id'], string> = {
+  'start-here': 'Start here',
+  'user-guide': 'User guide',
+  reference: 'Reference',
+}
+
+function groupPages(group: DocsGroup): Doc[] {
+  return DOCS_PAGES.filter((page) => page.group === group.id)
 }
 
 function DocsLanding() {
-  const startHerePages = groupPages(DOCS_GROUPS[0]);
+  const startHerePages = groupPages(DOCS_GROUPS[0])
 
   return (
     <>
@@ -88,13 +91,10 @@ function DocsLanding() {
             className="flex items-start gap-4 rounded-[8px] border border-d8-border bg-d8-surface-1 px-4 py-4 hover:border-d8-border-bright transition-colors duration-200"
           >
             <span className="text-[11px] uppercase tracking-[0.1em] text-d8-text-muted/60 pt-[3px] w-12 shrink-0">
-              {String(index + 1).padStart(2, "0")}
+              {String(index + 1).padStart(2, '0')}
             </span>
             <div>
-              <p
-                className="text-[14px] text-d8-text mb-0.5"
-                style={{ fontWeight: 500 }}
-              >
+              <p className="text-[14px] text-d8-text mb-0.5" style={{ fontWeight: 500 }}>
                 {page.title}
               </p>
               <p className="text-[13px] text-d8-text-muted leading-relaxed">
@@ -105,7 +105,7 @@ function DocsLanding() {
         ))}
       </div>
     </>
-  );
+  )
 }
 
 function DocsNotFound() {
@@ -114,27 +114,37 @@ function DocsNotFound() {
       <h1 className="text-[28px] font-sans text-d8-text tracking-[-0.02em] mb-3">
         Docs page not found
       </h1>
-        <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          That page could not be found. Choose another page from the docs.
-        </p>
+      <p className="text-[15px] text-d8-text-muted leading-relaxed">
+        That page could not be found. Choose another page from the docs.
+      </p>
     </div>
-  );
+  )
 }
 
 export function DocsPage() {
-  const params = useParams({ strict: false }) as DocsParams;
-  const slug = params.slug;
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const params = useParams({ strict: false }) as DocsParams
+  const slug = params.slug
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
 
-  const page = slug ? DOCS_PAGE_BY_SLUG[slug] : undefined;
-  const activeIndex = page
-    ? DOCS_PAGES.findIndex((entry) => entry.slug === page.slug)
-    : -1;
-  const prev = activeIndex > 0 ? DOCS_PAGES[activeIndex - 1] : null;
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault()
+        setSearchOpen((open) => !open)
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [])
+
+  const page = slug ? DOCS_PAGE_BY_SLUG[slug] : undefined
+  const activeIndex = page ? DOCS_PAGES.findIndex((entry) => entry.slug === page.slug) : -1
+  const prev = activeIndex > 0 ? DOCS_PAGES[activeIndex - 1] : null
   const next =
     activeIndex >= 0 && activeIndex < DOCS_PAGES.length - 1
       ? DOCS_PAGES[activeIndex + 1]
-      : null;
+      : null
 
   const groupedPages = useMemo(
     () =>
@@ -143,7 +153,7 @@ export function DocsPage() {
         pages: DOCS_PAGES.filter((entry) => entry.group === group.id),
       })),
     [],
-  );
+  )
 
   return (
     <div className="min-h-screen">
@@ -161,12 +171,23 @@ export function DocsPage() {
               <Wordmark size="sm" />
             </Link>
           </div>
-          <Link
-            to="/"
-            className="text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
-          >
-            &larr; Back
-          </Link>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setSearchOpen(true)}
+              className="hidden md:flex items-center gap-2 text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200 border border-d8-border rounded-[6px] px-3 py-1.5"
+              aria-label="Search documentation"
+            >
+              <Search size={13} />
+              <span>Search</span>
+              <kbd className="text-[11px] text-d8-text-muted/60 ml-1">⌘K</kbd>
+            </button>
+            <Link
+              to="/"
+              className="text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+            >
+              &larr; Back
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -179,12 +200,12 @@ export function DocsPage() {
         )}
         <aside
           className={[
-            "border-r border-d8-border p-4 overflow-y-auto",
-            "md:block md:w-[250px] md:shrink-0 md:sticky md:top-16 md:h-[calc(100vh-64px)]",
+            'border-r border-d8-border p-4 overflow-y-auto',
+            'md:block md:w-[250px] md:shrink-0 md:sticky md:top-16 md:h-[calc(100vh-64px)]',
             sidebarOpen
-              ? "fixed top-16 left-0 z-50 w-[280px] h-[calc(100vh-64px)] bg-d8-bg"
-              : "hidden",
-          ].join(" ")}
+              ? 'fixed top-16 left-0 z-50 w-[280px] h-[calc(100vh-64px)] bg-d8-bg'
+              : 'hidden',
+          ].join(' ')}
         >
           <p
             className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-3"
@@ -198,8 +219,8 @@ export function DocsPage() {
               onClick={() => setSidebarOpen(false)}
               className={`block px-3 py-1.5 rounded-[4px] text-[13px] transition-colors duration-200 ${
                 !slug
-                  ? "bg-d8-surface-2 text-d8-primary"
-                  : "text-d8-text-muted hover:text-d8-text"
+                  ? 'bg-d8-surface-2 text-d8-primary'
+                  : 'text-d8-text-muted hover:text-d8-text'
               }`}
             >
               Docs Home
@@ -224,8 +245,8 @@ export function DocsPage() {
                       onClick={() => setSidebarOpen(false)}
                       className={`block px-3 py-2 rounded-[6px] text-[13px] leading-relaxed transition-colors duration-200 ${
                         slug === entry.slug
-                          ? "bg-d8-surface-2 text-d8-primary"
-                          : "text-d8-text hover:bg-d8-surface-1 hover:text-d8-primary"
+                          ? 'bg-d8-surface-2 text-d8-primary'
+                          : 'text-d8-text hover:bg-d8-surface-1 hover:text-d8-primary'
                       }`}
                     >
                       {entry.navLabel}
@@ -239,88 +260,87 @@ export function DocsPage() {
 
         <main className="w-full flex-1 min-w-0 px-4 md:px-8 py-8">
           <div className="mx-auto max-w-[760px] md:max-w-none">
-          <p className="text-[12px] text-d8-text-muted mb-6">
-            <Link
-              to="/docs"
-              className="hover:text-d8-text transition-colors duration-200"
-            >
-              Docs
-            </Link>
-            {page ? (
+            <p className="text-[12px] text-d8-text-muted mb-6">
+              <Link
+                to="/docs"
+                className="hover:text-d8-text transition-colors duration-200"
+              >
+                Docs
+              </Link>
+              {page ? (
+                <>
+                  <span className="mx-1.5">/</span>
+                  <span>{page.title}</span>
+                </>
+              ) : null}
+            </p>
+
+            {!slug ? (
+              <DocsLanding />
+            ) : page ? (
               <>
-                <span className="mx-1.5">/</span>
-                <span>{page.title}</span>
+                <h1 className="text-[28px] md:text-[36px] font-sans text-d8-text tracking-[-0.02em] mb-2">
+                  {page.title}
+                </h1>
+                <p className="text-[16px] text-d8-text-muted leading-relaxed mb-8">
+                  {page.description}
+                </p>
+                <MDXContent code={page.body} components={mdxComponents} />
               </>
+            ) : (
+              <DocsNotFound />
+            )}
+
+            {page ? (
+              <div className="grid gap-3 md:grid-cols-2 mt-12 pt-6 border-t border-d8-border">
+                {prev ? (
+                  <Link
+                    to="/docs/$slug"
+                    params={{ slug: prev.slug }}
+                    className="block rounded-[8px] border border-d8-border bg-d8-surface-1 px-4 py-4 hover:border-d8-border-bright transition-colors duration-200"
+                  >
+                    <p className="flex items-center gap-1 text-[11px] uppercase tracking-[0.12em] text-d8-text-muted mb-1">
+                      <ChevronLeft size={14} /> Previous
+                    </p>
+                    <p className="text-[15px] text-d8-text" style={{ fontWeight: 500 }}>
+                      {prev.navLabel}
+                    </p>
+                    <p className="text-[13px] text-d8-text-muted leading-relaxed mt-1">
+                      {prev.description}
+                    </p>
+                  </Link>
+                ) : (
+                  <span className="hidden md:block" />
+                )}
+                {next ? (
+                  <Link
+                    to="/docs/$slug"
+                    params={{ slug: next.slug }}
+                    className="block rounded-[8px] border border-d8-border bg-d8-surface-1 px-4 py-4 hover:border-d8-border-bright transition-colors duration-200 text-left"
+                  >
+                    <p className="flex items-center justify-end gap-1 text-[11px] uppercase tracking-[0.12em] text-d8-primary mb-1">
+                      Next Up <ChevronRight size={14} />
+                    </p>
+                    <p
+                      className="text-[15px] text-d8-text text-right"
+                      style={{ fontWeight: 500 }}
+                    >
+                      {next.navLabel}
+                    </p>
+                    <p className="text-[13px] text-d8-text-muted leading-relaxed mt-1 text-right">
+                      {next.description}
+                    </p>
+                  </Link>
+                ) : (
+                  <span className="hidden md:block" />
+                )}
+              </div>
             ) : null}
-          </p>
-
-          {!slug ? (
-            <DocsLanding />
-          ) : page ? (
-            <>
-              <h1 className="text-[28px] md:text-[36px] font-sans text-d8-text tracking-[-0.02em] mb-2">
-                {page.title}
-              </h1>
-              <p className="text-[16px] text-d8-text-muted leading-relaxed mb-8">
-                {page.description}
-              </p>
-              <div className="space-y-4">{page.body}</div>
-            </>
-          ) : (
-            <DocsNotFound />
-          )}
-
-          {page ? (
-            <div className="grid gap-3 md:grid-cols-2 mt-12 pt-6 border-t border-d8-border">
-              {prev ? (
-                <Link
-                  to="/docs/$slug"
-                  params={{ slug: prev.slug }}
-                  className="block rounded-[8px] border border-d8-border bg-d8-surface-1 px-4 py-4 hover:border-d8-border-bright transition-colors duration-200"
-                >
-                  <p className="flex items-center gap-1 text-[11px] uppercase tracking-[0.12em] text-d8-text-muted mb-1">
-                    <ChevronLeft size={14} /> Previous
-                  </p>
-                  <p
-                    className="text-[15px] text-d8-text"
-                    style={{ fontWeight: 500 }}
-                  >
-                    {prev.navLabel}
-                  </p>
-                  <p className="text-[13px] text-d8-text-muted leading-relaxed mt-1">
-                    {prev.description}
-                  </p>
-                </Link>
-              ) : (
-                <span className="hidden md:block" />
-              )}
-              {next ? (
-                <Link
-                  to="/docs/$slug"
-                  params={{ slug: next.slug }}
-                  className="block rounded-[8px] border border-d8-border bg-d8-surface-1 px-4 py-4 hover:border-d8-border-bright transition-colors duration-200 text-left"
-                >
-                  <p className="flex items-center justify-end gap-1 text-[11px] uppercase tracking-[0.12em] text-d8-primary mb-1">
-                    Next Up <ChevronRight size={14} />
-                  </p>
-                  <p
-                    className="text-[15px] text-d8-text text-right"
-                    style={{ fontWeight: 500 }}
-                  >
-                    {next.navLabel}
-                  </p>
-                  <p className="text-[13px] text-d8-text-muted leading-relaxed mt-1 text-right">
-                    {next.description}
-                  </p>
-                </Link>
-              ) : (
-                <span className="hidden md:block" />
-              )}
-            </div>
-          ) : null}
           </div>
         </main>
       </div>
+
+      <DocsSearch open={searchOpen} onOpenChange={setSearchOpen} />
     </div>
-  );
+  )
 }

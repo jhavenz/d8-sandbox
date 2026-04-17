@@ -1,0 +1,134 @@
+---
+title: "Send Application Telemetry"
+navLabel: "Send Application Telemetry"
+group: "user-guide"
+description: "Write one event into the stream over HTTP and query it back."
+order: 8
+---
+
+Start small. You don't need an SDK migration or a large rollout to prove the model. One useful write is enough.
+
+## Write One Observation
+
+```bash
+curl -X POST http://localhost:9077/ingest \
+  -H "Content-Type: application/json" \
+  -d '{
+    "kind": "log",
+    "app": "checkout",
+    "severity": "info",
+    "data": {
+      "message": "payment attempt started"
+    }
+  }'
+```
+
+## What Matters In The Payload
+
+<SimpleTable
+  headers={["Field", "Why It Helps"]}
+  rows={[
+    ["kind", "Tells Daemon8 what sort of observation this is"],
+    ["app", "Gives you a stable source name to filter on later"],
+    ["severity", "Helps both humans and agents prioritize what they are looking at"],
+    ["data", "Carries the actual message or structured detail"],
+  ]}
+/>
+
+## Query It Back
+
+```text
+Use debug_observe and tell me whether you can see the "payment attempt started" observation from app "checkout".
+```
+
+## Why This Matters
+
+The moment your app writes into the stream, that output stops being trapped in one local surface. It becomes durable context your tool can query later.
+
+## Language Examples
+
+The ingest endpoint is a plain HTTP POST. No SDK required.
+
+**Node.js**
+
+```javascript
+await fetch('http://localhost:9077/ingest', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    kind: 'log',
+    app: 'checkout',
+    severity: 'info',
+    data: { message: 'payment attempt started' },
+  }),
+})
+```
+
+**PHP**
+
+```php
+$payload = json_encode([
+    'kind'     => 'log',
+    'app'      => 'checkout',
+    'severity' => 'info',
+    'data'     => ['message' => 'payment attempt started'],
+]);
+
+$ch = curl_init('http://localhost:9077/ingest');
+curl_setopt($ch, CURLOPT_POST, true);
+curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
+curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_exec($ch);
+```
+
+**Python**
+
+```python
+import requests
+
+requests.post('http://localhost:9077/ingest', json={
+    'kind': 'log',
+    'app': 'checkout',
+    'severity': 'info',
+    'data': {'message': 'payment attempt started'},
+})
+```
+
+**Rust**
+
+```rust
+use serde_json::json;
+
+let client = reqwest::Client::new();
+client
+    .post("http://localhost:9077/ingest")
+    .json(&json!({
+        "kind": "log",
+        "app": "checkout",
+        "severity": "info",
+        "data": { "message": "payment attempt started" }
+    }))
+    .send()
+    .await?;
+```
+
+**.NET**
+
+```csharp
+using var client = new HttpClient();
+var payload = JsonSerializer.Serialize(new {
+    kind = "log",
+    app = "checkout",
+    severity = "info",
+    data = new { message = "payment attempt started" }
+});
+await client.PostAsync(
+    "http://localhost:9077/ingest",
+    new StringContent(payload, Encoding.UTF8, "application/json")
+);
+```
+
+<Callout>
+  For the full field reference including optional fields and all valid `kind` values, see <Link to="/docs/$slug" params={{ slug: "http-ingest" }}>HTTP Ingest</Link>.
+</Callout>

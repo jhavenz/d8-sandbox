@@ -1,0 +1,97 @@
+---
+title: "CLI Reference"
+navLabel: "CLI"
+group: "reference"
+description: "Every daemon8 command, what it does, and when to reach for it."
+order: 12
+---
+
+The `daemon8` binary is the full local control surface — installation, service management, observation queries, browser control, and configuration. Most ongoing agent work happens through the [MCP connection](/docs/mcp-tools), not the CLI.
+
+One important note on tier: the clearest product boundary today lives at the MCP layer. Free is the [query surface](/docs/free-vs-pro). Pro is the [command surface](/docs/free-vs-pro). Some `daemon8 browser` subcommands reach into the same local action surface as [`debug_act`](/docs/debug-act), so read them as part of that same Pro-style command model.
+
+## Service
+
+<SimpleTable
+  headers={["Command", "What It Does"]}
+  colWidths={["240px", "auto"]}
+  rows={[
+    [<code key="install">daemon8 install</code>, "Register Daemon8 as a background service. Starts on login, restarts on crash. Run once after first install."],
+    [<code key="uninstall">daemon8 uninstall</code>, "Remove the background service. The binary stays on disk. Safe to run twice."],
+    [<code key="status">daemon8 status</code>, "Show whether the daemon is running and print connection info. Supports --json and --port."],
+    [<code key="logs">daemon8 logs [-f]</code>, "Print daemon log output. Pass -f to follow in real time (Ctrl+C to exit)."],
+    [<code key="serve">daemon8 serve</code>, "Start the daemon in the foreground instead of as a service. All output goes to stderr. Use for debugging."],
+  ]}
+/>
+
+## Setup
+
+<SimpleTable
+  headers={["Command", "What It Does"]}
+  colWidths={["240px", "auto"]}
+  rows={[
+    [<code key="setup">daemon8 setup</code>, "Run the interactive setup wizard. Handles license key activation, telemetry opt-in, browser path, and MCP config registration. Run again at any time to change preferences."],
+    [<code key="ls">daemon8 license status</code>, "Show current license status, tier, and expiry."],
+    [<code key="la">daemon8 license activate</code>, "Activate a license key on this machine interactively."],
+  ]}
+/>
+
+## Observation (Free)
+
+<SimpleTable
+  headers={["Command", "What It Does"]}
+  colWidths={["240px", "auto"]}
+  rows={[
+    [<code key="tail">daemon8 tail</code>, "Stream observations in real time as they arrive. Supports --kind, --severity, --origin, --text, --json."],
+    [<code key="query">daemon8 query</code>, "Query stored observations from the local stream. Supports --kind, --severity, --origin, --text, --since, --limit, --json."],
+    [<code key="conn">daemon8 connections</code>, "List active sources currently feeding the stream (browser, ADB, apps). Supports --json and --port."],
+  ]}
+/>
+
+## Browser Control (Pro)
+
+These commands require a Pro license. They access the same browser command surface as [`debug_act`](/docs/debug-act).
+
+<SimpleTable
+  headers={["Command", "What It Does"]}
+  colWidths={["240px", "auto"]}
+  rows={[
+    [<code key="tabs">daemon8 browser tabs</code>, "List all monitored browser tabs with their IDs and URLs."],
+    [<code key="eval">daemon8 browser eval</code>, "Evaluate a JavaScript expression in a browser tab and print the result."],
+    [<code key="ss">daemon8 browser screenshot</code>, "Capture a PNG from a browser tab. Optionally scoped to a CSS selector."],
+    [<code key="dom">daemon8 browser dom</code>, "Print the rendered DOM HTML for the full page or a specific selector."],
+    [<code key="ic">daemon8 browser inject-css</code>, "Inject a CSS string into a browser tab."],
+    [<code key="rc">daemon8 browser revert-css</code>, "Remove all previously injected CSS from a tab."],
+    [<code key="perf">daemon8 browser perf</code>, "Read performance counters from a browser tab."],
+    [<code key="sv">daemon8 browser set-viewport</code>, "Set viewport dimensions and enable mobile emulation."],
+    [<code key="cv">daemon8 browser clear-viewport</code>, "Restore the browser tab to desktop viewport defaults."],
+  ]}
+/>
+
+## Configuration
+
+<SimpleTable
+  headers={["Command", "What It Does"]}
+  colWidths={["240px", "auto"]}
+  rows={[
+    [<code key="show">daemon8 config show</code>, "Print the fully resolved configuration, including defaults."],
+    [<code key="path">daemon8 config path</code>, "Print the path to the config file Daemon8 is reading from."],
+    [<code key="set">{"daemon8 config set <key> <val>"}</code>, "Set a config value by dotted key path (e.g. browser.path, server.port). Some keys hot-reload without restarting."],
+  ]}
+/>
+
+## Diagnostics
+
+<SimpleTable
+  headers={["Command", "What It Does"]}
+  colWidths={["240px", "auto"]}
+  rows={[
+    [<code key="doctor">{"daemon8 doctor [--fix]"}</code>, "Diagnose common configuration and environment issues. Pass --fix to attempt automatic repairs."],
+    [<code key="channel">daemon8 channel</code>, "Run the real-time alert relay. Used by Claude Code to receive pushed high-severity observations."],
+    [<code key="comp">{"daemon8 completions <shell>"}</code>, "Generate shell completions. Supported shells: bash, elvish, fish, powershell, zsh."],
+  ]}
+/>
+
+<Callout>
+  The MCP tool surface is covered in <Link to="/docs/$slug" params={{ slug: "mcp-tools" }}>MCP Tools reference</Link>. The HTTP write path is in <Link to="/docs/$slug" params={{ slug: "http-ingest" }}>HTTP Ingest</Link>.
+</Callout>

@@ -1,0 +1,43 @@
+---
+title: "Multi-Agent Coordination"
+navLabel: "Multi-Agent Coordination"
+group: "user-guide"
+description: "Use the stream as shared context so one agent can leave work behind for another."
+order: 9
+---
+
+Daemon8 gives multiple agents a durable place to review the same stream. One session can find something useful. Another can pick it up later without starting from zero.
+
+This work is still early, but there's been good progress already. For the next layer of this work — Warp launch configurations, coordination examples, and more advanced multi-agent patterns — see the [daemon8-community repository](https://github.com/havy-tech/daemon8-community?tab=readme-ov-file).
+
+## A Small Coordination Loop
+
+```text
+Use [`debug_ingest`](/docs/mcp-tools) to write a note into the stream:
+
+{
+  "app": "agent-a",
+  "data": {
+    "message": "Found the checkout timeout in the payment callback"
+  }
+}
+```
+
+Then have another agent call [`debug_observe`](/docs/mcp-tools) with that source name or message fragment.
+
+That is the simple version. One agent leaves context behind. Another agent reads it directly. The human stops being the only relay between them.
+
+## What Changed
+
+<SimpleTable
+  headers={["Without A Shared Stream", "With Daemon8"]}
+  rows={[
+    ["A finding lives inside one isolated session", "A finding becomes queryable context"],
+    ["Humans relay the same handoff repeatedly", "The next agent can query the stream directly"],
+    ["Useful context disappears with the conversation", "Useful context can stay durable and visible"],
+  ]}
+/>
+
+## Keep The Goal Simple
+
+The point is not to make multi-agent work sound exotic. The point is to remove relay work. If the system keeps the context available, the human can spend more time on judgment and less time on repetition.

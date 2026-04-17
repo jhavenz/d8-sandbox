@@ -1,0 +1,35 @@
+---
+title: "Configuration"
+navLabel: "Configuration"
+group: "reference"
+description: "Settings Daemon8 stores locally and how to change them."
+order: 13
+---
+
+Daemon8 stores its configuration in a local SQLite database. Most settings are set during `daemon8 setup` and can be reconfigured by running setup again.
+
+## Runtime Settings
+
+<SimpleTable
+  headers={["Setting", "Default", "Description"]}
+  rows={[
+    ["Port", "9077", <>The localhost port the daemon listens on for <Link to="/docs/$slug" params={{ slug: "http-ingest" }}>HTTP ingest</Link> and the <Link to="/docs/$slug" params={{ slug: "mcp-tools" }}>MCP endpoint</Link>.</>],
+    ["Log retention", "72 hours", "How long observations are kept in the local stream before being pruned."],
+    ["Extended telemetry", "Off", <>Opt-in usage data (tool call counts, active sources). See <Link to="/docs/$slug" params={{ slug: "telemetry-and-privacy" }}>Telemetry And Privacy</Link>.</>],
+  ]}
+/>
+
+## Connection Settings
+
+<SimpleTable
+  headers={["Setting", "Description"]}
+  rows={[
+    ["Browser attach", <>The daemon discovers Chrome at <code key="ep">localhost:9222</code> automatically. Override the endpoint with <code key="set">daemon8 config set browser.endpoint http://localhost:PORT</code> or via the Pro tool <code key="dc">debug_connect</code>. See <Link to="/docs/$slug" params={{ slug: "monitor-browser-activity" }}>Monitor Browser Activity</Link>.</>],
+    ["Browser path", <>Path to the Chrome binary. Set during <code key="setup">daemon8 setup</code>. Override with <code key="bp">daemon8 config set browser.path /path/to/chrome</code>.</>],
+    ["ADB attach", "When an ADB-connected device or emulator is detected at startup, the daemon begins capturing logcat output automatically. When using an Android emulator, run adb reverse tcp:9077 tcp:9077 to forward the ingest port to the host machine."],
+  ]}
+/>
+
+<Callout>
+  To reconfigure after initial setup, run `daemon8 setup` again. The wizard will walk through the configurable preferences without affecting your license key or service registration.
+</Callout>
