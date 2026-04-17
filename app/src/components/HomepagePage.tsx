@@ -110,6 +110,15 @@ export function HomepagePage() {
               >
                 Read Docs
               </Link>
+              <a
+                href="https://github.com/havy-tech/daemon8-community"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center px-6 py-3 border border-d8-border text-d8-text-muted rounded-[4px] text-[14px] tracking-[0.02em] hover:bg-d8-surface-1 hover:text-d8-text transition-colors duration-200"
+                style={{ fontWeight: 500 }}
+              >
+                GitHub
+              </a>
             </div>
           </div>
         </div>
@@ -420,8 +429,20 @@ export function HomepagePage() {
           <h2 className="text-[24px] md:text-[36px] tracking-[-0.02em] text-d8-text mb-3">
             Get in touch
           </h2>
-          <p className="text-[15px] text-d8-text-muted mb-8 leading-relaxed">
-            Questions, feedback, bugs, partnerships, or a sharp use case we should know about.
+          <p className="text-[15px] text-d8-text-muted mb-4 leading-relaxed">
+            Questions, feedback, or a sharp use case we should know about.
+          </p>
+          <p className="text-[14px] text-d8-text-muted mb-8 leading-relaxed">
+            Bug reports and feature requests are tracked on{' '}
+            <a
+              href="https://github.com/havy-tech/daemon8-community"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-d8-primary hover:underline"
+            >
+              GitHub
+            </a>
+            .
           </p>
           <div className="border border-d8-border rounded-[8px] bg-d8-surface-1/80 backdrop-blur-sm p-5 md:p-8">
             <ContactForm />

@@ -8,6 +8,7 @@ export function Footer() {
         <nav className="flex flex-wrap justify-center gap-6 text-[13px] text-d8-text-muted tracking-[0.05em]">
           <a href="/#contact" className="hover:text-d8-text transition-colors duration-200">Contact</a>
           <Link to="/docs" className="hover:text-d8-text transition-colors duration-200">Docs</Link>
+          <a href="https://github.com/havy-tech/daemon8-community" target="_blank" rel="noopener noreferrer" className="hover:text-d8-text transition-colors duration-200">GitHub</a>
           <Link to="/privacy" className="hover:text-d8-text transition-colors duration-200">Privacy</Link>
           <Link to="/terms" className="hover:text-d8-text transition-colors duration-200">Terms</Link>
         </nav>
