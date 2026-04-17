@@ -5,7 +5,6 @@ import { Wordmark } from './Wordmark'
 import { ProofTerminal } from './ProofTerminal'
 import { ContactForm } from './ContactForm'
 import { Footer } from './Footer'
-import { HighlightedCodeBlock } from './HighlightedCodeBlock'
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -33,7 +32,7 @@ const faqItems = [
   },
   {
     q: 'Is this only for browser work?',
-    a: 'No. Browser console and network output are strong early inputs, but the model is broader: applications, devices, agent context, and other system outputs feeding one durable stream.',
+    a: 'No. Browser console and network output are strong early inputs, but Daemon8 is built for more than browser work: applications, devices, agent context, and other system output can all feed the same durable stream over time.',
   },
   {
     q: 'Does observation data leave my machine?',
@@ -70,57 +69,6 @@ function FAQ() {
   )
 }
 
-function SetupCard() {
-  return (
-    <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 md:p-6">
-      <p className="text-[13px] text-d8-text-muted tracking-[0.05em] mb-5" style={{ fontWeight: 500 }}>
-        QUICK START
-      </p>
-      <div className="grid gap-5 md:grid-cols-3 md:gap-6">
-        <div className="min-w-0">
-          <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>
-            STEP 01 &mdash; SIGN UP
-          </p>
-          <p className="text-[14px] text-d8-text leading-relaxed">
-            Create your account and verify your email.
-          </p>
-          <p className="mt-1.5 text-[13px] text-d8-text-muted leading-relaxed">
-            Your setup command is tied to that account.
-          </p>
-        </div>
-        <div className="min-w-0">
-          <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>
-            STEP 02 &mdash; INSTALL
-          </p>
-          <HighlightedCodeBlock
-            code={`curl -fsSL https://daemon8.ai/install/YOUR_TOKEN | sh`}
-            lang="bash"
-            showHeader={false}
-            showCopyButton={false}
-            className="my-0 rounded-[6px]"
-          />
-          <p className="mt-2 text-[13px] text-d8-text-muted leading-relaxed">
-            Downloads, verifies your token, and starts the daemon.
-          </p>
-        </div>
-        <div className="min-w-0">
-          <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>
-            STEP 03 &mdash; CONNECT
-          </p>
-          <HighlightedCodeBlock
-            code={`daemon8 setup`}
-            lang="bash"
-            showHeader={false}
-            className="my-0 rounded-[6px]"
-          />
-          <p className="mt-2 text-[13px] text-d8-text-muted leading-relaxed">
-            Writes MCP configs for Claude Code, Cursor, Windsurf, and more.
-          </p>
-        </div>
-      </div>
-    </div>
-  )
-}
 
 export function HomepagePage() {
   return (
@@ -162,8 +110,15 @@ export function HomepagePage() {
             </div>
           </div>
 
-          <div className="mt-12">
-            <SetupCard />
+          <div className="mt-10">
+            <Link
+              to="/docs"
+              className="inline-flex items-center gap-1.5 text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+              style={{ fontFamily: 'var(--font-mono)' }}
+            >
+              Quick start guide
+              <ArrowRight size={13} />
+            </Link>
           </div>
         </div>
       </section>
@@ -180,14 +135,14 @@ export function HomepagePage() {
               <div className="mt-6 space-y-4 text-[16px] text-d8-text-muted leading-relaxed max-w-[620px]">
                 <p>
                   Daemon8 starts by treating scattered runtime output as one thing. Browser console
-                  and network activity can flow in live. ADB output from Android and Vega OS can do
-                  the same. Different sources, one convention.
+                  and network activity arrive live. ADB output from Android and Vega OS can do the
+                  same. Different sources, one convention.
                 </p>
                 <p>
-                  The goal is to normalize more of the stack into that same convention.
-                  Applications, frameworks, services, and other local systems can feed the stream
-                  over HTTP and MCP, which makes Daemon8 cross-platform, language-agnostic, and
-                  framework-agnostic from the start.
+                  The goal is to bring more of the stack into that same convention. Applications,
+                  frameworks, services, and other local systems can feed the stream over HTTP and
+                  MCP from the start, which keeps Daemon8 cross-platform, language-agnostic, and
+                  framework-agnostic.
                 </p>
                 <p>
                   More local sources come next. Longer term, the same convention can extend across
@@ -221,13 +176,14 @@ export function HomepagePage() {
               </h3>
               <div className="mt-4 space-y-4 text-[15px] text-d8-text-muted leading-relaxed">
                 <p>
-                  Daemon8 is a Rust daemon. Written for sustained, high-concurrency work — not
-                  demo conditions. The multi-stage durability model holds up under real agent
-                  load without needing to be babysat.
+                  Daemon8 is built to stay durable while the stream keeps moving. The point is not
+                  to collect a fragile burst of output. The point is to keep context available,
+                  stable, and queryable while real work is happening.
                 </p>
                 <p>
-                  SQLite with WAL mode keeps local writes fast and the stream durable. The system
-                  stays small enough to trust and fast enough to not think about.
+                  That matters even more once multiple sources are flowing at once. Browser output,
+                  device output, local applications, and agent findings all add up quickly.
+                  Daemon8 is built so that load does not turn into drift.
                 </p>
               </div>
             </div>
@@ -238,13 +194,20 @@ export function HomepagePage() {
               </h3>
               <div className="mt-4 space-y-4 text-[15px] text-d8-text-muted leading-relaxed">
                 <p>
-                  Every agent gets a filtered lens: checkpoints for incremental polling, kind tags
-                  to narrow by signal type, origin patterns to isolate a specific app or browser
-                  tab, full-text search across payloads.
+                  Daemon8 includes the tooling to manage a large stream and pull targeted lenses
+                  from it. Checkpoints, kind tags, origin patterns, and query filters let each
+                  agent focus on the slice of context it actually needs.
                 </p>
                 <p>
-                  The goal is not to surface everything. It is to give each agent exactly what it
-                  should be seeing — and nothing it shouldn't.
+                  That only works if the data coming in is cleaned up on the way. Daemon8 makes a
+                  point to normalize observations as they arrive, which keeps extraction more
+                  direct and less cryptic than the older log-aggregation tools developers have had
+                  to tolerate for years.
+                </p>
+                <p>
+                  The current stream is already rich with local app output, browser activity, and
+                  ADB data. More input sources come next, along with more ways to extract useful
+                  structure from what the system is seeing.
                 </p>
               </div>
             </div>
@@ -263,9 +226,8 @@ export function HomepagePage() {
               </h2>
               <div className="mt-5 space-y-4 text-[16px] text-d8-text-muted leading-relaxed max-w-[540px]">
                 <p>
-                  Daemon8 does not sell itself as a multi-agent framework. It does something more
-                  basic and, in practice, more useful: it gives multiple agents a durable place to
-                  review the same working trace.
+                  Daemon8 gives multiple agents a durable place to review the same stream. That
+                  simple shift unlocks a much more powerful style of multi-agent work.
                 </p>
                 <p>
                   Open two terminals. Tell one agent to initiate through Daemon8. Tell the second
@@ -282,8 +244,15 @@ export function HomepagePage() {
                   >
                     X
                   </a>
-                  . The docs will go further, but the important point lands here: shared context
-                  changes how simple collaboration can be.
+                  . The work is still early, but there's been good progress already. The{" "}
+                  <Link
+                    to="/docs/$slug"
+                    params={{ slug: "multi-agent-coordination" }}
+                    className="text-d8-primary hover:opacity-80 transition-opacity"
+                  >
+                    docs
+                  </Link>{" "}
+                  pick up from there.
                 </p>
               </div>
             </div>
@@ -307,14 +276,21 @@ export function HomepagePage() {
                   and other active browser commands delivered from the terminal.
                 </p>
                 <p>
-                  The CDP work goes beyond image capture. Daemon8 can inspect the DOM and reason
-                  about how elements are plotted in space, including layering, which gives agents a
-                  clearer sense of what the page is actually doing while they work.
+                  The browser layer is backed by a custom{' '}
+                  <Link
+                    to="/docs/$slug"
+                    params={{ slug: 'monitor-browser-activity' }}
+                    className="text-d8-primary hover:opacity-80 transition-opacity"
+                  >
+                    CDP implementation
+                  </Link>
+                  . It goes beyond image capture, giving agents direct DOM visibility and a
+                  clearer sense of how elements are layered and positioned while they work.
                 </p>
                 <p>
                   Combined with immediate console and network visibility, the stream starts to feel
-                  like a collective working consciousness your agents can operate inside rather than
-                  a pile of disconnected tools.
+                  like a shared stream of consciousness instead of disconnected
+                  tools and scattered tabs.
                 </p>
               </div>
             </div>
@@ -406,7 +382,7 @@ export function HomepagePage() {
                   'Everything in Free',
                   'Chrome DevTools command surface',
                   'DOM, JavaScript, CSS, screenshots, and viewport tools',
-                  'Action layer for real autonomy loops',
+                  'Action layer for informed autonomy',
                 ].map((item) => (
                   <li key={item} className="text-[14px] text-d8-text-muted flex items-start gap-2">
                     <span className="text-d8-primary mt-0.5">&#10003;</span>

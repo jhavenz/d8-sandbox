@@ -204,6 +204,134 @@ function LogoSVGV8({ primaryColor = '#6C9EF8', mutedColor = '#8B949E', bg = '#0B
   )
 }
 
+// v9 — IO Disk Stack
+// Concept: two IO disk platters on a shared stream channel form the "8".
+// The stream (vertical line) threads both device centers. The outer ring is the daemon.
+// Hub void = figure-ground: the stream pierces each disk at its center hole.
+function LogoSVGV9({ primaryColor = '#6C9EF8', mutedColor = '#8B949E', bg = '#0B1120', className = '', style = {} }: { primaryColor?: string; mutedColor?: string; bg?: string; className?: string; style?: React.CSSProperties }) {
+  const uid = useId().replace(/:/g, '')
+  const clipId = `d8-v9-${uid}`
+  const UCY = 12.5, LCY = 27.5
+  const HR = 1.5
+
+  return (
+    <svg viewBox="0 0 40 40" className={className} style={style} fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs><clipPath id={clipId}><circle cx="20" cy="20" r="17.9" /></clipPath></defs>
+      <g clipPath={`url(#${clipId})`}>
+        {/* IO device outer rings — two disk platters; their silhouette forms the "8" */}
+        <circle cx="20" cy={UCY} r="6" stroke={primaryColor} strokeWidth="1.5" fill="none" />
+        <circle cx="20" cy={LCY} r="6" stroke={primaryColor} strokeWidth="1.5" fill="none" />
+        {/* Disk surface — concentric track rings (data storage area detail) */}
+        <circle cx="20" cy={UCY} r="4.3" stroke={primaryColor} strokeWidth="0.28" fill="none" opacity="0.2" />
+        <circle cx="20" cy={UCY} r="2.7" stroke={primaryColor} strokeWidth="0.25" fill="none" opacity="0.15" />
+        <circle cx="20" cy={LCY} r="4.3" stroke={primaryColor} strokeWidth="0.28" fill="none" opacity="0.2" />
+        <circle cx="20" cy={LCY} r="2.7" stroke={primaryColor} strokeWidth="0.25" fill="none" opacity="0.15" />
+        {/* IO stream — the information channel threading both devices */}
+        <line x1="20" y1="2" x2="20" y2="38" stroke={primaryColor} strokeWidth="0.65" strokeLinecap="round" opacity="0.5" />
+        {/* Hub void — stream "disappears" into each disk's center hole, re-emerges below */}
+        <circle cx="20" cy={UCY} r={HR} fill={bg} />
+        <circle cx="20" cy={LCY} r={HR} fill={bg} />
+        {/* Hub ring — spindle mount, frames the pass-through point */}
+        <circle cx="20" cy={UCY} r={HR} stroke={primaryColor} strokeWidth="0.75" fill="none" opacity="0.75" />
+        <circle cx="20" cy={LCY} r={HR} stroke={primaryColor} strokeWidth="0.75" fill="none" opacity="0.75" />
+        {/* Hub center — spindle axis */}
+        <circle cx="20" cy={UCY} r="0.42" fill={primaryColor} opacity="0.9" />
+        <circle cx="20" cy={LCY} r="0.42" fill={primaryColor} opacity="0.9" />
+      </g>
+      {/* Outer daemon ring — the daemon receiving and routing the IO stream */}
+      <circle cx="20" cy="20" r="18.5" stroke={mutedColor} strokeWidth="0.9" fill="none" opacity="0.4" />
+    </svg>
+  )
+}
+
+// v9B — IO Disk Stack (Character)
+// Subversion of v9: same foundational concept + actuator arms, stream protrusions, daemon motion ring.
+// Arms: one per disk, sweeping from outer track toward hub at consistent rotational angle.
+// Stream: IO line protrudes above and below the daemon ring with directional chevrons.
+// Motion ring: segmented outer ring at r=19.5 suggests daemon processing velocity.
+function LogoSVGV9B({ primaryColor = '#6C9EF8', mutedColor = '#8B949E', bg = '#0B1120', className = '', style = {} }: { primaryColor?: string; mutedColor?: string; bg?: string; className?: string; style?: React.CSSProperties }) {
+  const uid = useId().replace(/:/g, '')
+  const clipId = `d8-v9b-${uid}`
+  const UCY = 12.5, LCY = 27.5
+  const HR = 1.5
+
+  return (
+    <svg viewBox="0 0 40 40" className={className} style={{ overflow: 'visible', ...style }} fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs><clipPath id={clipId}><circle cx="20" cy="20" r="17.9" /></clipPath></defs>
+      <g clipPath={`url(#${clipId})`}>
+        {/* IO stream — drawn first so disk bodies can cover it inside the platter */}
+        <line x1="20" y1="2" x2="20" y2="38" stroke={primaryColor} strokeWidth="0.65" strokeLinecap="round" opacity="0.55" />
+        {/* IO device outer rings — disk platters forming the "8" */}
+        <circle cx="20" cy={UCY} r="6" stroke={primaryColor} strokeWidth="1.5" fill="none" />
+        <circle cx="20" cy={LCY} r="6" stroke={primaryColor} strokeWidth="1.5" fill="none" />
+        {/* Disk body fills — opaque, covers the stream line inside each platter */}
+        <circle cx="20" cy={UCY} r="5.9" fill={bg} />
+        <circle cx="20" cy={LCY} r="5.9" fill={bg} />
+        {/* Track rings — concentric data storage surface texture, drawn on disk body */}
+        <circle cx="20" cy={UCY} r="4.3" stroke={primaryColor} strokeWidth="0.28" fill="none" opacity="0.2" />
+        <circle cx="20" cy={UCY} r="2.7" stroke={primaryColor} strokeWidth="0.25" fill="none" opacity="0.15" />
+        <circle cx="20" cy={LCY} r="4.3" stroke={primaryColor} strokeWidth="0.28" fill="none" opacity="0.2" />
+        <circle cx="20" cy={LCY} r="2.7" stroke={primaryColor} strokeWidth="0.25" fill="none" opacity="0.15" />
+        {/* Actuator arms — read head sweeps outer track toward hub; both on right side (same rotation) */}
+        <line x1="23.86" y1="7.9" x2="21.74" y2="10.43" stroke={primaryColor} strokeWidth="0.5" strokeLinecap="round" opacity="0.5" />
+        <circle cx="21.74" cy="10.43" r="0.45" fill={primaryColor} opacity="0.6" />
+        <line x1="25.2" y1="30.5" x2="22.34" y2="28.85" stroke={primaryColor} strokeWidth="0.5" strokeLinecap="round" opacity="0.5" />
+        <circle cx="22.34" cy="28.85" r="0.45" fill={primaryColor} opacity="0.6" />
+        {/* Hub ring — spindle mount */}
+        <circle cx="20" cy={UCY} r={HR} stroke={primaryColor} strokeWidth="0.75" fill="none" opacity="0.75" />
+        <circle cx="20" cy={LCY} r={HR} stroke={primaryColor} strokeWidth="0.75" fill="none" opacity="0.75" />
+        {/* Hub center — spindle axis */}
+        <circle cx="20" cy={UCY} r="0.42" fill={primaryColor} opacity="0.9" />
+        <circle cx="20" cy={LCY} r="0.42" fill={primaryColor} opacity="0.9" />
+      </g>
+      {/* Input stream — protrudes above daemon ring with directional chevron (stream enters downward) */}
+      <line x1="20" y1="1.5" x2="20" y2="-1" stroke={primaryColor} strokeWidth="0.65" strokeLinecap="round" opacity="0.32" />
+      <path d="M 19.4 -0.7 L 20 0.2 L 20.6 -0.7" stroke={primaryColor} strokeWidth="0.45" fill="none" strokeLinecap="round" strokeLinejoin="round" opacity="0.32" />
+      {/* Output stream — protrudes below daemon ring with directional chevron (stream exits downward) */}
+      <line x1="20" y1="38.5" x2="20" y2="41" stroke={primaryColor} strokeWidth="0.65" strokeLinecap="round" opacity="0.32" />
+      <path d="M 19.4 39.9 L 20 40.8 L 20.6 39.9" stroke={primaryColor} strokeWidth="0.45" fill="none" strokeLinecap="round" strokeLinejoin="round" opacity="0.32" />
+      {/* Outer daemon ring */}
+      <circle cx="20" cy="20" r="18.5" stroke={mutedColor} strokeWidth="0.9" fill="none" opacity="0.4" />
+      {/* Daemon loop motion indicator — segmented ring outside the boundary, ~6 arcs suggest processing velocity */}
+      <circle cx="20" cy="20" r="19.5" stroke={mutedColor} strokeWidth="0.5" fill="none" opacity="0.2" strokeDasharray="16 4.5" />
+    </svg>
+  )
+}
+
+// v9C — Geometric Figure-8 (Pure Form)
+// The two disk platters nearly kiss at y=20 (UCY=13.5, LCY=26.5, r=6 — 1-unit pinch gap).
+// The "8" is geometric: the brain reads it through near-tangency, not just proximity.
+// Outer ring is a 340° arc — 20° gap at the TOP aligns with the stream entry point.
+// Two stroke weights only: 1.4 structural, 0.28 detail. No arms, no motion ring. Discipline of subtraction.
+function LogoSVGV9C({ primaryColor = '#6C9EF8', mutedColor = '#8B949E', bg = '#0B1120', className = '', style = {} }: { primaryColor?: string; mutedColor?: string; bg?: string; className?: string; style?: React.CSSProperties }) {
+  const UCY = 13, LCY = 27
+  const isLight = bg === '#FFFFFF'
+
+  return (
+    <svg viewBox="0 0 40 40" className={className} style={{ overflow: 'visible', ...style }} fill="none" xmlns="http://www.w3.org/2000/svg">
+      {/* Single stream from protrusion tip through to bottom — disk body fills occlude it inside each platter.
+          No clipPath, no separate protrusion: eliminates the two-element junction and opacity seam. */}
+      <line x1="20" y1="-1.8" x2="20" y2="38" stroke={primaryColor} strokeWidth="0.7" strokeLinecap="round" opacity="0.58" />
+      {/* Disk body fills — drawn after stream, occlude it inside each platter */}
+      <circle cx="20" cy={UCY} r="6.35" fill={bg} />
+      <circle cx="20" cy={LCY} r="6.35" fill={bg} />
+      {/* Disk platter outer rings */}
+      <circle cx="20" cy={UCY} r="6.5" stroke={primaryColor} strokeWidth="1.4" fill="none" />
+      <circle cx="20" cy={LCY} r="6.5" stroke={primaryColor} strokeWidth="1.4" fill="none" />
+      {/* Track rings */}
+      <circle cx="20" cy={UCY} r="4.7" stroke={primaryColor} strokeWidth="0.4" fill="none" opacity={isLight ? 0.52 : 0.38} />
+      <circle cx="20" cy={UCY} r="3.0" stroke={primaryColor} strokeWidth="0.38" fill="none" opacity={isLight ? 0.4 : 0.28} />
+      <circle cx="20" cy={LCY} r="4.7" stroke={primaryColor} strokeWidth="0.4" fill="none" opacity={isLight ? 0.52 : 0.38} />
+      <circle cx="20" cy={LCY} r="3.0" stroke={primaryColor} strokeWidth="0.38" fill="none" opacity={isLight ? 0.4 : 0.28} />
+      {/* Hub dots */}
+      <circle cx="20" cy={UCY} r="0.52" fill={primaryColor} opacity={isLight ? 0.95 : 0.88} />
+      <circle cx="20" cy={LCY} r="0.52" fill={primaryColor} opacity={isLight ? 0.95 : 0.88} />
+      {/* Outer daemon ring — drawn last so it overlaps the stream cleanly at the boundary */}
+      <path d="M 23.21 1.78 A 18.5 18.5 0 1 1 16.79 1.78" stroke={mutedColor} strokeWidth="1.0" fill="none" opacity={isLight ? 0.58 : 0.45} strokeLinecap="butt" />
+    </svg>
+  )
+}
+
 // v7B — Pre-Merge: circles pulled close (2-unit overlap), no crosshair, pure binary pull
 function LogoSVGV7B({ primaryColor = '#6C9EF8', mutedColor = '#8B949E', bg = '#0B1120', className = '', style = {} }: { primaryColor?: string; mutedColor?: string; bg?: string; className?: string; style?: React.CSSProperties }) {
   const uid = useId().replace(/:/g, '')
@@ -704,6 +832,36 @@ export function BrandingPage() {
 
             {/* Exploration rows — full-width, specimens left, description right */}
             {([
+              {
+                label: 'v9C — Geometric Figure-8 (Pure Form)', badge: 'Exploration', badgeClass: 'text-d8-pro border-d8-pro/30',
+                description: 'The two disk platters are moved to near-tangency (UCY=13.5, LCY=26.5, r=6) — their outer rings nearly kiss at y=20 with a 1-unit pinch gap. The "8" is now geometric: the brain reads the form through near-tangency, not proximity. Outer ring is a 340° arc with the 20° gap at the TOP, precisely aligned with the stream entry point — the stream passes through the opening, making the gap meaningful rather than decorative. Two stroke weights only (1.4 structural, 0.28 detail) and no arms, no motion ring. Discipline of subtraction.',
+                swatches: [
+                  { label: 'Color / Dark',  bg: BG_DARK,  child: <LogoSVGV9C primaryColor="#6C9EF8" mutedColor="#8B949E" bg={BG_DARK}  style={{ width: 88, height: 88 }} /> },
+                  { label: 'Color / Light', bg: BG_LIGHT, child: <LogoSVGV9C primaryColor="#2563EB" mutedColor="#1E293B" bg={BG_LIGHT} style={{ width: 88, height: 88 }} /> },
+                  { label: 'Grey / Dark',   bg: BG_DARK,  child: <LogoSVGV9C primaryColor="#A0A0A0" mutedColor="#606060" bg={BG_DARK}  style={{ width: 88, height: 88 }} /> },
+                  { label: 'Grey / Light',  bg: BG_LIGHT, child: <LogoSVGV9C primaryColor="#374151" mutedColor="#1E293B" bg={BG_LIGHT} style={{ width: 88, height: 88 }} /> },
+                ],
+              },
+              {
+                label: 'v9B — IO Disk (Character)', badge: 'Exploration', badgeClass: 'text-d8-pro border-d8-pro/30',
+                description: 'Subversion of v9. Same foundational concept — two IO disk platters, vertical stream, daemon ring — with three contextual additions. Actuator arms: one per disk, sweeping from the outer track toward the hub at a consistent rotational angle, read head marked with a small dot. Stream protrusions: the IO line crosses the daemon ring both above and below, with directional chevrons pointing down — stream enters the daemon from above, exits below. Daemon motion ring: a segmented outer arc at r=19.5 with six visible arc segments suggests the daemon\'s processing loop and angular velocity.',
+                swatches: [
+                  { label: 'Color / Dark',  bg: BG_DARK,  child: <LogoSVGV9B primaryColor="#6C9EF8" mutedColor="#8B949E" bg={BG_DARK}  style={{ width: 88, height: 88 }} /> },
+                  { label: 'Color / Light', bg: BG_LIGHT, child: <LogoSVGV9B primaryColor="#2563EB" mutedColor="#1E293B" bg={BG_LIGHT} style={{ width: 88, height: 88 }} /> },
+                  { label: 'Grey / Dark',   bg: BG_DARK,  child: <LogoSVGV9B primaryColor="#A0A0A0" mutedColor="#606060" bg={BG_DARK}  style={{ width: 88, height: 88 }} /> },
+                  { label: 'Grey / Light',  bg: BG_LIGHT, child: <LogoSVGV9B primaryColor="#374151" mutedColor="#1E293B" bg={BG_LIGHT} style={{ width: 88, height: 88 }} /> },
+                ],
+              },
+              {
+                label: 'v9 — IO Disk', badge: 'Exploration', badgeClass: 'text-d8-pro border-d8-pro/30',
+                description: 'Two IO disk platters share a vertical stream channel — their outline forms the "8". The stream line threads both device centers; a hub void at each center creates figure-ground: the stream appears to pierce the disk at its spindle hole and re-emerge. Concentric track rings give each disk physical presence. The outer ring is the daemon boundary — the processor receiving and routing the stream.',
+                swatches: [
+                  { label: 'Color / Dark',  bg: BG_DARK,  child: <LogoSVGV9 primaryColor="#6C9EF8" mutedColor="#8B949E" bg={BG_DARK}  style={{ width: 88, height: 88 }} /> },
+                  { label: 'Color / Light', bg: BG_LIGHT, child: <LogoSVGV9 primaryColor="#2563EB" mutedColor="#1E293B" bg={BG_LIGHT} style={{ width: 88, height: 88 }} /> },
+                  { label: 'Grey / Dark',   bg: BG_DARK,  child: <LogoSVGV9 primaryColor="#A0A0A0" mutedColor="#606060" bg={BG_DARK}  style={{ width: 88, height: 88 }} /> },
+                  { label: 'Grey / Light',  bg: BG_LIGHT, child: <LogoSVGV9 primaryColor="#374151" mutedColor="#1E293B" bg={BG_LIGHT} style={{ width: 88, height: 88 }} /> },
+                ],
+              },
               {
                 label: 'v8 — Orbital Discs', badge: 'Exploration', badgeClass: 'text-d8-pro border-d8-pro/30',
                 description: 'Eight concentric ellipse rings per BH, all at 72° inclination (ry/rx = 0.309). Opacity and stroke escalate from faint outer corona to bright photon-plane innermost ring. Innermost ring extends past the void as disc wings. Hard event-horizon fill. Relativistic jet cone per body.',

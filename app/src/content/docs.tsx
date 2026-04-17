@@ -1031,10 +1031,23 @@ await client.PostAsync(
     body: (
       <>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Agents work in isolation by default. One session finds something
-          useful. Another starts later with no access to that trail. The human
-          restates the same context again. Daemon8 reduces that repetition by
-          giving useful findings a shared place to live.
+          Daemon8 gives multiple agents a durable place to review the same
+          stream. One session can find something useful. Another can pick it up
+          later without starting from zero.
+        </p>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
+          This work is still early, but there's been good progress already. For
+          the next layer of this work —{" "}
+          <a
+            href="https://github.com/havy-tech/daemon8-community?tab=readme-ov-file"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-d8-primary hover:opacity-80 transition-opacity"
+          >
+            Warp launch configurations, coordination examples, and more
+            advanced multi-agent patterns
+          </a>
+          {" "}— see the daemon8-community repository.
         </p>
 
         <SectionTitle>A Small Coordination Loop</SectionTitle>
@@ -1055,6 +1068,11 @@ await client.PostAsync(
             debug_observe
           </code>{" "}
           with that source name or message fragment.
+        </p>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed mt-4">
+          That is the simple version. One agent leaves context behind. Another
+          agent reads it directly. The human stops being the only relay between
+          them.
         </p>
 
         <SectionTitle>What Changed</SectionTitle>
