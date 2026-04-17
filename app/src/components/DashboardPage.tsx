@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Link, useSearch } from '@tanstack/react-router'
+import { Link, useSearch, useRouter } from '@tanstack/react-router'
 import { Wordmark } from './Wordmark'
 import { CopyButton } from './CopyButton'
 import { HighlightedCodeBlock } from './HighlightedCodeBlock'
@@ -114,8 +114,9 @@ function NoKeyState() {
 }
 
 export function DashboardPage() {
-  const { user, licenses, freeLicense } = Route.useLoaderData()
+  const { user, licenses } = Route.useLoaderData()
   const search = useSearch({ from: '/dashboard' })
+  const router = useRouter()
 
   const [showKey, setShowKey] = useState(false)
   const [showSetup, setShowSetup] = useState(false)
@@ -126,6 +127,7 @@ export function DashboardPage() {
   const proLicense = licenses.find(
     (l: License) => l.tier === 'pro' && (l.status === 'active' || l.status === 'expiring'),
   )
+  const freeLicense = licenses.find((l: License) => l.tier === 'free') ?? null
   const isPro = !!proLicense
   const activeLicense = proLicense ?? freeLicense
   const licenseId = activeLicense?.id ?? ''
@@ -141,7 +143,10 @@ export function DashboardPage() {
   useEffect(() => {
     if (search.checkout === 'success' && search.session_id) {
       reVerifyLicense({ data: { sessionId: search.session_id } })
-        .then(() => setCheckoutSuccess(true))
+        .then(() => {
+          setCheckoutSuccess(true)
+          router.invalidate()
+        })
         .catch(() => {})
     }
   }, [search.checkout, search.session_id])

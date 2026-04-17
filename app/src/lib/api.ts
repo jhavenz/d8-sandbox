@@ -61,7 +61,7 @@ export async function getUser(request: Request): Promise<User | null> {
 
 export async function getUserLicenses(request: Request): Promise<License[]> {
   const res = await apiFetch('/api/licenses', { headers: forwardCookie(request) })
-  if (!res.ok) return []
+  if (!res.ok) throw new Error(`/api/licenses returned ${res.status}`)
   return res.json()
 }
 

@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { getSession, getLicenses, getFreeLicenseFn } from '#/lib/server'
+import { getSession, getLicenses } from '#/lib/server'
 import { DashboardPage } from '#/components/DashboardPage'
 
 export const Route = createFileRoute('/dashboard')({
@@ -11,11 +11,8 @@ export const Route = createFileRoute('/dashboard')({
   loader: async () => {
     const user = await getSession()
     if (!user) throw redirect({ to: '/login' })
-    const [licenses, freeLicense] = await Promise.all([
-      getLicenses(),
-      getFreeLicenseFn(),
-    ])
-    return { user, licenses, freeLicense }
+    const licenses = await getLicenses()
+    return { user, licenses }
   },
   component: DashboardPage,
 })

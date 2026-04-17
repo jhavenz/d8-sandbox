@@ -13,8 +13,11 @@ use Illuminate\Http\Request;
 
 class LicenseController extends Controller
 {
-    public function index(Request $request, ReassignmentService $reassignments): JsonResponse
-    {
+    public function index(
+        Request $request,
+        ReassignmentService $reassignments,
+        LicenseService $licenseService,
+    ): JsonResponse {
         $licenses = $request->user()
             ->licenses()
             ->with(['reassignments' => function ($query) {
@@ -27,8 +30,16 @@ class LicenseController extends Controller
             ->orderByDesc('created_at')
             ->get();
 
+        if (! $licenses->contains('tier', 'free')) {
+            $free = $licenseService->createFreeLicense($request->user());
+            $licenses = $licenses->push($free);
+        }
+
         $payload = $licenses->map(function (License $license) use ($reassignments) {
+            ['status' => $status, 'days_remaining' => $daysRemaining] = $license->deriveStatus();
             $data = $license->toArray();
+            $data['status'] = $status;
+            $data['days_remaining'] = $daysRemaining;
             $data['reassignment_status'] = $reassignments->status($license);
 
             return $data;

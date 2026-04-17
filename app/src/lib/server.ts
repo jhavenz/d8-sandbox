@@ -12,10 +12,6 @@ export const getLicenses = createServerFn({ method: 'GET' }).handler(async () =>
   return api.getUserLicenses(request)
 })
 
-export const getFreeLicenseFn = createServerFn({ method: 'GET' }).handler(async () => {
-  const request = getRequest()
-  return api.getFreeLicense(request)
-})
 
 export const getLicenseDevicesFn = createServerFn({ method: 'GET' })
   .inputValidator((input: unknown) => {
