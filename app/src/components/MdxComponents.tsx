@@ -151,12 +151,17 @@ function DocsCode({ children }: { children: ReactNode }) {
 function DocsA({
   href,
   children,
-}: {
+  ...props
+}: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
   href?: string
   children: ReactNode
 }) {
   return (
-    <a href={href} className="text-d8-primary hover:opacity-80 transition-opacity">
+    <a
+      href={href}
+      className="text-d8-primary hover:opacity-80 transition-opacity"
+      {...props}
+    >
       {children}
     </a>
   )

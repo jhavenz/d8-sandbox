@@ -24,9 +24,9 @@ Daemon8 stores its configuration in a local SQLite database. Most settings are s
 <SimpleTable
   headers={["Setting", "Description"]}
   rows={[
-    ["Browser attach", <>The daemon discovers Chrome at <code key="ep">localhost:9222</code> automatically. Override the endpoint with <code key="set">daemon8 config set browser.endpoint http://localhost:PORT</code> or via the Pro tool <code key="dc">debug_connect</code>. See <Link to="/docs/$slug" params={{ slug: "monitor-browser-activity" }}>Monitor Browser Activity</Link>.</>],
-    ["Browser path", <>Path to the Chrome binary. Set during <code key="setup">daemon8 setup</code>. Override with <code key="bp">daemon8 config set browser.path /path/to/chrome</code>.</>],
-    ["ADB attach", "When an ADB-connected device or emulator is detected at startup, the daemon begins capturing logcat output automatically. When using an Android emulator, run adb reverse tcp:9077 tcp:9077 to forward the ingest port to the host machine."],
+    ["Browser attach", <>The daemon discovers Chrome at <code key="ep">localhost:9222</code> automatically. Override the endpoint with <code key="set">daemon8 config set browser.endpoint http://localhost:[PORT]</code> or via the Pro tool <code key="dc">debug_connect</code>. See <Link to="/docs/$slug" params={{ slug: "monitor-browser-activity" }}>Monitor Browser Activity</Link>.</>],
+    ["Browser path", <>Path to the Chrome binary. Set during <code key="setup">daemon8 setup</code>. Override with <code key="bp">daemon8 config set browser.path [PATH_TO_CHROME]</code>.</>],
+    ["ADB attach", <>When an ADB-connected device or emulator is detected at startup, the daemon begins capturing logcat output automatically. When using an Android emulator, run <code key="adb-reverse">adb reverse tcp:9077 tcp:9077</code> to forward the ingest port to the host machine.</>],
   ]}
 />
 

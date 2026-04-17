@@ -560,7 +560,7 @@ function LogoVariantFinal({ kind, colorMode, containerW, containerH, bg }: {
             </span>
           </span>
           <span style={{ fontFamily: 'var(--font-sans)', fontSize: fontSize * 0.35, letterSpacing: '0.12em', color: isColor ? (isLight ? '#475569' : '#8B949E') : (isLight ? '#6B7280' : '#707070'), textTransform: 'uppercase' }}>
-            Runtime observation for agents
+            Centralized logging for rich agentic autonomy
           </span>
         </div>
       )}

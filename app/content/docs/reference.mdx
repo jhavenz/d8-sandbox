@@ -76,7 +76,7 @@ These commands require a Pro license. They access the same browser command surfa
   rows={[
     [<code key="show">daemon8 config show</code>, "Print the fully resolved configuration, including defaults."],
     [<code key="path">daemon8 config path</code>, "Print the path to the config file Daemon8 is reading from."],
-    [<code key="set">{"daemon8 config set <key> <val>"}</code>, "Set a config value by dotted key path (e.g. browser.path, server.port). Some keys hot-reload without restarting."],
+    [<code key="set">{"daemon8 config set [key] [value]"}</code>, "Set a config value by dotted key path (e.g. browser.path, server.port). Some keys hot-reload without restarting."],
   ]}
 />
 
@@ -88,7 +88,7 @@ These commands require a Pro license. They access the same browser command surfa
   rows={[
     [<code key="doctor">{"daemon8 doctor [--fix]"}</code>, "Diagnose common configuration and environment issues. Pass --fix to attempt automatic repairs."],
     [<code key="channel">daemon8 channel</code>, "Run the real-time alert relay. Used by Claude Code to receive pushed high-severity observations."],
-    [<code key="comp">{"daemon8 completions <shell>"}</code>, "Generate shell completions. Supported shells: bash, elvish, fish, powershell, zsh."],
+    [<code key="comp">{"daemon8 completions [shell]"}</code>, "Generate shell completions. Supported shells: bash, elvish, fish, powershell, zsh."],
   ]}
 />
 

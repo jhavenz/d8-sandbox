@@ -25,7 +25,7 @@ All browser observations arrive in the stream under `origin: "browser"`. Filter 
 ## Verifying The Connection
 
 ```text
-Use [`debug_connections`](/docs/mcp-tools) to list what browser tabs the daemon currently sees.
+Use debug_connections to list what browser tabs the daemon currently sees.
 ```
 
 [`debug_connections`](/docs/mcp-tools) returns each connected tab with its URL and tab ID. [`debug_summary`](/docs/mcp-tools) shows whether a browser source is active and how many observations it has contributed to the stream. If both show no browser, Chrome is either not running or remote debugging is not enabled.
@@ -40,13 +40,29 @@ The daemon implements the Chrome DevTools Protocol from the ground up — not wr
 
 ## Chrome Stability
 
-Chrome accumulates memory and degrades over time in long-running sessions — this is widely documented behavior in the developer community and not specific to Daemon8. The daemon handles reconnection automatically when Chrome restarts. If browser observations stop appearing, call `debug_connections` to confirm the connection state before investigating further.
+Chrome can degrade over long-running DevTools and remote-debugging sessions. This is a Chrome reality, not a Daemon8-specific defect. If browser observations go quiet, start with the connection checks below before assuming the daemon is at fault.
+
+<Callout>
+  Chrome's own documentation is useful here: <a href="https://developer.chrome.com/docs/devtools/memory-problems" target="_blank" rel="noopener noreferrer">Fix memory problems</a>, <a href="https://developer.chrome.com/docs/devtools/remote-debugging/" target="_blank" rel="noopener noreferrer">Remote debug Android devices</a>, and <a href="https://developer.chrome.com/docs/devtools/remote-debugging/local-server/" target="_blank" rel="noopener noreferrer">port forwarding</a>.
+</Callout>
+
+<SimpleTable
+  headers={["Step", "What To Do"]}
+  rows={[
+    ["1", <>Call <code key="dc-step">debug_connections</code> and <code key="ds-step">debug_summary</code> first. Confirm the daemon still sees a browser source before changing anything else.</>],
+    ["2", <>Make sure Chrome is still running with <code key="rdp-step">--remote-debugging-port=9222</code>. If that flag is missing, the daemon will have nothing to attach to.</>],
+    ["3", <>Retry the flow with a fresh <code key="cp-step">debug_checkpoint</code> and a new <code key="obs-step">debug_observe</code> query so you are looking at a clean before/after window.</>],
+    ["4", "If Chrome was restarted and observations did not resume, restart the daemon so it can establish a fresh connection state."],
+    ["5", "If the debugging browser itself has gone stale, fully quit that Chrome instance and relaunch it with remote debugging enabled."],
+    ["6", "If that still does not recover the connection, close all Chrome windows, relaunch a clean debugging instance, then restart the daemon and retry the flow."],
+  ]}
+/>
 
 ## Connected Devices (ADB)
 
 When Daemon8 starts and detects an ADB-connected device or emulator, it begins capturing logcat output automatically. If no device is connected, the daemon silently skips ADB — no error, no configuration required. Device observations appear in the stream under `origin: "device"`.
 
-When using an Android emulator, run `adb reverse tcp:9077 tcp:9077` so that [HTTP ingest](/docs/http-ingest) calls from inside the emulator reach the daemon on the host machine. This port forwarding is required any time your app code posts observations to `localhost:9077/ingest` from within the emulator.
+When using an Android emulator, run `adb reverse tcp:9077 tcp:9077` so that <Link to="/docs/$slug" params={{ slug: "http-ingest" }}>HTTP ingest</Link> calls from inside the emulator reach the daemon on the host machine. This port forwarding is required any time your app code posts observations to `localhost:9077/ingest` from within the emulator.
 
 ## Using Checkpoints With Browser Data
 

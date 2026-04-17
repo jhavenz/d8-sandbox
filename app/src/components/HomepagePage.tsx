@@ -80,14 +80,15 @@ export function HomepagePage() {
               <Wordmark size="lg" />
             </div>
             <p className="mt-5 text-[10px] md:text-[12px] tracking-[0.05em] text-d8-text-muted leading-relaxed max-w-[560px]" style={{ fontWeight: 500 }}>
-              CENTRALIZE LOGGING FOR TRUE AGENTIC AUTONOMY
+              Centralized logging for rich agentic autonomy
             </p>
             <h1 className="mt-7 text-[clamp(1.35rem,4.8vw,2.75rem)] leading-[1.02] tracking-[-0.03em] text-d8-text max-w-[560px]">
-              Conventional logging is showing its age.
+              Log files are everywhere at present.
             </h1>
             <p className="mt-6 text-[15px] md:text-[18px] text-d8-text leading-relaxed max-w-[560px]">
-              Most devs know the routine all too well: endless log files, scattered throughout the
-              system. Now we pay the relay tax every day.
+              Most devs know the routine all too well: log files and error output is scattered
+              throughout the system. Agentic programming has surfaced this new &lsquo;relay tax&rsquo; that all
+              of us are paying every day.
             </p>
             <p className="mt-5 text-[14px] md:text-[16px] text-d8-text-muted leading-relaxed max-w-[560px]">
               Daemon8 gives that noise one home, one reference point, and one shared stream where

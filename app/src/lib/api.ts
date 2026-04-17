@@ -1,4 +1,4 @@
-const API_BASE = process.env.LARAVEL_API_URL!
+const API_BASE = process.env.LARAVEL_API_URL ?? ''
 const SITE_URL = process.env.SITE_URL!
 
 export interface User {

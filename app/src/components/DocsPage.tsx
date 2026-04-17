@@ -17,18 +17,15 @@ type Doc = (typeof allDocs)[number]
 const DOCS_PAGES: Doc[] = [...allDocs].sort((a, b) => a.order - b.order)
 const DOCS_PAGE_BY_SLUG = Object.fromEntries(DOCS_PAGES.map((p) => [p.slug, p]))
 
-const GROUP_GUIDANCE: Record<DocsGroup['id'], string> = {
-  'start-here': 'Start here',
-  'user-guide': 'User guide',
-  reference: 'Reference',
-}
-
 function groupPages(group: DocsGroup): Doc[] {
   return DOCS_PAGES.filter((page) => page.group === group.id)
 }
 
 function DocsLanding() {
-  const startHerePages = groupPages(DOCS_GROUPS[0])
+  const groupsWithPages = DOCS_GROUPS.map((group) => ({
+    group,
+    pages: groupPages(group),
+  })).filter(({ pages }) => pages.length > 0)
 
   return (
     <>
@@ -36,7 +33,7 @@ function DocsLanding() {
         Daemon8 Documentation
       </h1>
       <p className="text-[18px] md:text-[20px] font-sans text-d8-text-muted tracking-[-0.01em] mb-8">
-        A local runtime observation layer for developers and AI coding agents.
+        Centralized logging for rich agentic autonomy.
       </p>
 
       <blockquote className="mb-7 border-l-2 border-d8-primary/50 pl-4 md:pl-5">
@@ -76,33 +73,32 @@ function DocsLanding() {
         A tip of the hat to the Philotic Web in the Enderverse.
       </p>
 
-      <p
-        className="text-[11px] uppercase tracking-[0.12em] text-d8-primary mb-4"
-        style={{ fontWeight: 500 }}
-      >
-        Start Here
-      </p>
-      <div className="space-y-2">
-        {startHerePages.map((page, index) => (
-          <Link
-            key={page.slug}
-            to="/docs/$slug"
-            params={{ slug: page.slug }}
-            className="flex items-start gap-4 rounded-[8px] border border-d8-border bg-d8-surface-1 px-4 py-4 hover:border-d8-border-bright transition-colors duration-200"
-          >
-            <span className="text-[11px] uppercase tracking-[0.1em] text-d8-text-muted/60 pt-[3px] w-12 shrink-0">
-              {String(index + 1).padStart(2, '0')}
-            </span>
-            <div>
-              <p className="text-[14px] text-d8-text mb-0.5" style={{ fontWeight: 500 }}>
-                {page.title}
+      <div className="space-y-3">
+        {groupsWithPages.map(({ group, pages }) => {
+          const firstPage = pages[0]
+          return (
+            <Link
+              key={group.id}
+              to="/docs/$slug"
+              params={{ slug: firstPage.slug }}
+              className="block rounded-[8px] border border-d8-border bg-d8-surface-1 px-4 py-4 hover:border-d8-border-bright transition-colors duration-200"
+            >
+              <p
+                className="text-[11px] uppercase tracking-[0.12em] text-d8-primary mb-2"
+                style={{ fontWeight: 500 }}
+              >
+                {group.label}
               </p>
               <p className="text-[13px] text-d8-text-muted leading-relaxed">
-                {page.description}
+                {group.summary}
               </p>
-            </div>
-          </Link>
-        ))}
+              <p className="text-[12px] text-d8-text-muted/70 leading-relaxed mt-3">
+                {pages.length} {pages.length === 1 ? 'page' : 'pages'} in this section. Starts with{' '}
+                <span className="text-d8-text">{firstPage.title}</span>.
+              </p>
+            </Link>
+          )
+        })}
       </div>
     </>
   )
@@ -168,7 +164,7 @@ export function DocsPage() {
               {sidebarOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
             <Link to="/">
-              <Wordmark size="sm" />
+              <Wordmark size="md" />
             </Link>
           </div>
           <div className="flex items-center gap-3">
@@ -233,9 +229,6 @@ export function DocsPage() {
                 >
                   {group.label}
                 </p>
-                <p className="px-3 mb-2 text-[11px] text-d8-text-muted/70 leading-relaxed">
-                  {GROUP_GUIDANCE[group.id]}
-                </p>
                 <div className="space-y-1 border-l border-d8-border/70 ml-3 pl-3">
                   {pages.map((entry) => (
                     <Link
@@ -282,9 +275,6 @@ export function DocsPage() {
                 <h1 className="text-[28px] md:text-[36px] font-sans text-d8-text tracking-[-0.02em] mb-2">
                   {page.title}
                 </h1>
-                <p className="text-[16px] text-d8-text-muted leading-relaxed mb-8">
-                  {page.description}
-                </p>
                 <MDXContent code={page.body} components={mdxComponents} />
               </>
             ) : (

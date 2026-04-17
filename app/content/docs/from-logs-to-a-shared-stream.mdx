@@ -52,7 +52,7 @@ The Free tier receives from the browser — it does not issue commands to it. Fo
 
 ## How ADB Works
 
-When Daemon8 starts and detects an ADB-connected device or emulator, it begins capturing logcat output automatically. If no device is connected, ADB is silently ignored — no error, no configuration required. When using an Android emulator, run `adb reverse tcp:9077 tcp:9077` to forward the ingest port so that [HTTP observations](/docs/http-ingest) from inside the emulator reach the daemon on the host machine.
+When Daemon8 starts and detects an ADB-connected device or emulator, it begins capturing logcat output automatically. If no device is connected, ADB is silently ignored — no error, no configuration required. When using an Android emulator, run `adb reverse tcp:9077 tcp:9077` to forward the ingest port so that <Link to="/docs/$slug" params={{ slug: "http-ingest" }}>HTTP observations</Link> from inside the emulator reach the daemon on the host machine.
 
 ## How Checkpoints Work
 

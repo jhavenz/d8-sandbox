@@ -1,19 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 500" width="1500" height="500">
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="500" viewBox="0 0 1500 500">
   <rect width="1500" height="500" fill="#FFFFFF"/>
-  <g transform="translate(200,130) scale(7)">
+  <text x="429" y="225" fill="#0F172A" font-size="120" dominant-baseline="central" font-family="Inconsolata, 'Roboto Mono', monospace">daemon</text>
+  <g transform="translate(861, 120) scale(5.25)">
     <line x1="20" y1="-1.8" x2="20" y2="38" stroke="#2563EB" stroke-width="0.7" stroke-linecap="round" opacity="0.58"/>
     <circle cx="20" cy="13" r="6.35" fill="#FFFFFF"/>
     <circle cx="20" cy="27" r="6.35" fill="#FFFFFF"/>
     <circle cx="20" cy="13" r="6.5" stroke="#2563EB" stroke-width="1.4" fill="none"/>
     <circle cx="20" cy="27" r="6.5" stroke="#2563EB" stroke-width="1.4" fill="none"/>
-    <circle cx="20" cy="13" r="4.7" stroke="#2563EB" stroke-width="0.4" fill="none" opacity="0.52"/>
-    <circle cx="20" cy="13" r="3.0" stroke="#2563EB" stroke-width="0.38" fill="none" opacity="0.4"/>
-    <circle cx="20" cy="27" r="4.7" stroke="#2563EB" stroke-width="0.4" fill="none" opacity="0.52"/>
-    <circle cx="20" cy="27" r="3.0" stroke="#2563EB" stroke-width="0.38" fill="none" opacity="0.4"/>
-    <circle cx="20" cy="13" r="0.52" fill="#2563EB" opacity="0.95"/>
-    <circle cx="20" cy="27" r="0.52" fill="#2563EB" opacity="0.95"/>
-    <path d="M 23.21 1.78 A 18.5 18.5 0 1 1 16.79 1.78" stroke="#1E293B" stroke-width="1.0" fill="none" opacity="0.58" stroke-linecap="butt"/>
+    <circle cx="20" cy="13" r="4.7" stroke="#2563EB" stroke-width="0.4" fill="none" opacity="0.38"/>
+    <circle cx="20" cy="13" r="3.0" stroke="#2563EB" stroke-width="0.38" fill="none" opacity="0.28"/>
+    <circle cx="20" cy="27" r="4.7" stroke="#2563EB" stroke-width="0.4" fill="none" opacity="0.38"/>
+    <circle cx="20" cy="27" r="3.0" stroke="#2563EB" stroke-width="0.38" fill="none" opacity="0.28"/>
+    <circle cx="20" cy="13" r="0.52" fill="#2563EB" opacity="0.88"/>
+    <circle cx="20" cy="27" r="0.52" fill="#2563EB" opacity="0.88"/>
+    <path d="M 23.21 1.78 A 18.5 18.5 0 1 1 16.79 1.78" stroke="#1E293B" stroke-width="1.0" fill="none" opacity="0.45" stroke-linecap="butt"/>
   </g>
-  <text x="600" y="250" fill="#0D1420" font-size="120" font-weight="700" dominant-baseline="middle" letter-spacing="-0.02em" font-family="Inconsolata, 'Roboto Mono', monospace">daemon8</text>
-  <text x="600" y="330" fill="#2563EB" font-size="30" dominant-baseline="middle" letter-spacing="0.08em" font-family="Inconsolata, 'Roboto Mono', monospace">RUNTIME&#160;OBSERVATION&#160;FOR&#160;AGENTS</text>
+  <text x="750" y="310" fill="#475569" font-size="24" text-anchor="middle" letter-spacing="0.06em" font-family="Inconsolata, 'Roboto Mono', monospace">Centralized logging for rich agentic autonomy</text>
 </svg>

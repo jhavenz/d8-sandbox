@@ -28,7 +28,7 @@ export function LoginPage() {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center px-4">
       <div className="mb-8">
-        <Wordmark size="md" />
+        <Link to="/"><Wordmark size="lg" /></Link>
       </div>
       <div className="w-full max-w-[420px] border border-d8-border rounded-[8px] bg-d8-surface-1 p-6 md:p-8">
         <p className="text-[13px] text-d8-text-muted tracking-[0.05em] mb-1" style={{ fontWeight: 500 }}>ACCOUNT ACCESS</p>

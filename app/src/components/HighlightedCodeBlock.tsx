@@ -126,13 +126,13 @@ export function HighlightedCodeBlock({
     ? [
         'overflow-x-auto px-4 py-4',
         '[&_pre]:m-0 [&_pre]:bg-transparent [&_pre]:p-0 [&_pre]:font-mono',
-        '[&_pre]:text-[13px] [&_pre]:leading-5 [&_pre]:whitespace-pre-wrap',
+        '[&_pre]:text-[13px] [&_pre]:leading-[1.4] [&_pre]:whitespace-pre-wrap',
         '[&_code]:block [&_.line]:block [&_.line]:whitespace-pre-wrap [&_.line]:break-words',
       ].join(' ')
     : [
         'overflow-x-auto px-4 py-4',
         '[&_pre]:m-0 [&_pre]:min-w-max [&_pre]:bg-transparent [&_pre]:p-0 [&_pre]:font-mono',
-        '[&_pre]:text-[13px] [&_pre]:leading-5 [&_pre]:whitespace-pre',
+        '[&_pre]:text-[13px] [&_pre]:leading-[1.4] [&_pre]:whitespace-pre',
         '[&_code]:block [&_.line]:block',
       ].join(' ')
 
@@ -161,7 +161,7 @@ export function HighlightedCodeBlock({
         />
       ) : (
         <pre
-          className={`px-4 py-4 font-mono text-[13px] text-d8-text leading-5 overflow-x-auto min-w-max ${
+          className={`px-4 py-4 font-mono text-[13px] text-d8-text leading-[1.4] overflow-x-auto min-w-max ${
             !showHeader && showCopyButton ? 'pr-12 ' : ''
           }${
             wrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'

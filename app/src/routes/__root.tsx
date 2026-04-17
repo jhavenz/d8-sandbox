@@ -15,7 +15,7 @@ export const Route = createRootRoute({
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { name: 'theme-color', content: '#0B1120' },
-      { name: 'description', content: 'Scattered runtime output becomes one local, durable, queryable stream for developers and AI agents.' },
+      { name: 'description', content: 'Centralized logging for rich agentic autonomy. Daemon8 gives scattered runtime output one home — one local, durable, queryable stream for developers and AI agents.' },
       { property: 'og:site_name', content: 'Daemon8' },
       { property: 'og:type', content: 'website' },
       { property: 'og:image', content: 'https://daemon8.ai/og-image.png' },
@@ -27,7 +27,7 @@ export const Route = createRootRoute({
       jsonLd(webSiteSchema()) as any,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       jsonLd(webApplicationSchema()) as any,
-      { title: 'Daemon8 — One Shared Runtime Stream For AI Agents' },
+      { title: 'Daemon8 — Centralized logging for rich agentic autonomy' },
     ],
     links: [
       { rel: 'stylesheet', href: appCss },

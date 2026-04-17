@@ -157,6 +157,9 @@ export function LandingPage() {
         <div className="mx-auto max-w-[720px]">
           <div className="text-center">
             <Wordmark size="lg" />
+            <p className="mt-4 text-[10px] md:text-[12px] tracking-[0.05em] text-d8-text-muted leading-relaxed" style={{ fontWeight: 500 }}>
+              Centralized logging for rich agentic autonomy
+            </p>
             <h1 className="mt-6 text-[28px] md:text-[48px] tracking-[-0.02em] text-d8-text">
               Scattered logs are still the norm.
             </h1>

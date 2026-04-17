@@ -201,9 +201,13 @@ export function DashboardPage() {
             <AccountRow email={user.email} tier="free" />
 
             <h1 className="text-[28px] text-d8-text tracking-[-0.02em] mb-2">Get started</h1>
-            <p className="text-[15px] text-d8-text-muted mb-6">
-              Install the daemon, then connect your agent tool. Free lets your agents
-              observe the shared stream in real time.
+            <p className="text-[15px] text-d8-text-muted mb-1">
+              Free gives your agents real-time read access to the shared stream — console output, network activity, and application events. Pro adds browser control, screenshots, device actions, and the full command surface.
+            </p>
+            <p className="text-[14px] text-d8-text-muted mb-6">
+              Follow the steps below, or{' '}
+              <a href="https://daemon8.ai/docs" className="text-d8-primary hover:underline">read the docs</a>
+              {' '}for a full walkthrough.
             </p>
 
             {licenseId ? (
@@ -240,8 +244,6 @@ export function DashboardPage() {
               </button>
               {stripeError && <p className="text-[13px] text-d8-error mt-2">{stripeError}</p>}
             </div>
-
-            <DocsLinks />
           </div>
         ) : (
           <>
