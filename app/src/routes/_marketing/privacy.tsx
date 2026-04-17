@@ -56,9 +56,9 @@ function PrivacyPage() {
                     API containing: machine ID (a random UUID generated at install, not linked to hardware
                     serial numbers), operating system and version, daemon version, uptime, and aggregate
                     usage counts (number of tool calls and active browser sessions in the last period).
-                    This data is used to understand how the software is used and to show you your
-                    connected devices in the dashboard. You can opt out by not installing the daemon
-                    or by stopping the daemon service.
+                    This data is used to understand how the software is used and to provide you a
+                    better UX. You can opt out by not installing the daemon or by stopping the
+                    daemon service.
                   </p>
                 </div>
                 <div>
@@ -79,7 +79,7 @@ function PrivacyPage() {
                 <li>Issue and validate license tokens for the daemon binary</li>
                 <li>Process subscription payments and send billing receipts</li>
                 <li>Send transactional emails (email verification, account notices)</li>
-                <li>Display connected devices in your dashboard</li>
+                <li>Provide you a better UX</li>
                 <li>Diagnose bugs and improve the software</li>
               </ul>
               <p className="mt-4">

@@ -524,7 +524,7 @@ function LogoVariantFinal({ kind, colorMode, containerW, containerH, bg }: {
       style={{ width: containerW, height: containerH, backgroundColor: bg, borderRadius: 4 }}
     >
       {kind === 'logomark' && (
-        <LogoSVGV8 primaryColor={primary} mutedColor={muted} bg={bg} style={{ width: logoSize * 1.5, height: logoSize * 1.5 }} />
+        <LogoSVGV9C primaryColor={primary} mutedColor={muted} bg={bg} style={{ width: logoSize * 1.5, height: logoSize * 1.5 }} />
       )}
 
       {kind === 'wordmark' && (
@@ -537,14 +537,14 @@ function LogoVariantFinal({ kind, colorMode, containerW, containerH, bg }: {
         <span className="inline-flex items-center" style={{ fontFamily: 'var(--font-mono)', fontSize, letterSpacing: '-0.02em', color: textColor }}>
           daemon
           <span className="relative inline-flex items-center justify-center" style={{ width: fontSize * 1.75, height: fontSize * 1.75, marginLeft: '-0.01em' }}>
-            <LogoSVGV8 primaryColor={primary} mutedColor={muted} bg={bg} className="absolute inset-0 w-full h-full" />
+            <LogoSVGV9C primaryColor={primary} mutedColor={muted} bg={bg} className="absolute inset-0 w-full h-full" />
           </span>
         </span>
       )}
 
       {kind === 'lockup-stacked' && (
         <div className="flex flex-col items-center" style={{ gap: fontSize * 0.3 }}>
-          <LogoSVGV8 primaryColor={primary} mutedColor={muted} bg={bg} style={{ width: logoSize, height: logoSize }} />
+          <LogoSVGV9C primaryColor={primary} mutedColor={muted} bg={bg} style={{ width: logoSize, height: logoSize }} />
           <span style={{ fontFamily: 'var(--font-mono)', fontSize: fontSize * 0.7, letterSpacing: '-0.02em', color: textColor }}>
             daemon<span style={{ color: eightColor }}>8</span>
           </span>
@@ -556,7 +556,7 @@ function LogoVariantFinal({ kind, colorMode, containerW, containerH, bg }: {
           <span className="inline-flex items-center" style={{ fontFamily: 'var(--font-mono)', fontSize, letterSpacing: '-0.02em', color: textColor }}>
             daemon
             <span className="relative inline-flex items-center justify-center" style={{ width: fontSize * 1.75, height: fontSize * 1.75, marginLeft: '-0.01em' }}>
-              <LogoSVGV8 primaryColor={primary} mutedColor={muted} bg={bg} className="absolute inset-0 w-full h-full" />
+              <LogoSVGV9C primaryColor={primary} mutedColor={muted} bg={bg} className="absolute inset-0 w-full h-full" />
             </span>
           </span>
           <span style={{ fontFamily: 'var(--font-sans)', fontSize: fontSize * 0.35, letterSpacing: '0.12em', color: isColor ? (isLight ? '#475569' : '#8B949E') : (isLight ? '#6B7280' : '#707070'), textTransform: 'uppercase' }}>
@@ -566,7 +566,7 @@ function LogoVariantFinal({ kind, colorMode, containerW, containerH, bg }: {
       )}
 
       {kind === 'favicon' && (
-        <LogoSVGV8 primaryColor={primary} mutedColor={muted} bg={bg} style={{ width: minDim * 0.75, height: minDim * 0.75 }} />
+        <LogoSVGV9C primaryColor={primary} mutedColor={muted} bg={bg} style={{ width: minDim * 0.75, height: minDim * 0.75 }} />
       )}
     </div>
   )
@@ -833,7 +833,7 @@ export function BrandingPage() {
             {/* Exploration rows — full-width, specimens left, description right */}
             {([
               {
-                label: 'v9C — Geometric Figure-8 (Pure Form)', badge: 'Exploration', badgeClass: 'text-d8-pro border-d8-pro/30',
+                label: 'v9C — Geometric Figure-8 (Pure Form)', badge: 'Active', badgeClass: 'text-d8-primary border-d8-primary/30',
                 description: 'The two disk platters are moved to near-tangency (UCY=13.5, LCY=26.5, r=6) — their outer rings nearly kiss at y=20 with a 1-unit pinch gap. The "8" is now geometric: the brain reads the form through near-tangency, not proximity. Outer ring is a 340° arc with the 20° gap at the TOP, precisely aligned with the stream entry point — the stream passes through the opening, making the gap meaningful rather than decorative. Two stroke weights only (1.4 structural, 0.28 detail) and no arms, no motion ring. Discipline of subtraction.',
                 swatches: [
                   { label: 'Color / Dark',  bg: BG_DARK,  child: <LogoSVGV9C primaryColor="#6C9EF8" mutedColor="#8B949E" bg={BG_DARK}  style={{ width: 88, height: 88 }} /> },
@@ -927,7 +927,7 @@ export function BrandingPage() {
             <div className="grid grid-cols-3 gap-4">
               {([
                 {
-                  label: 'v8 — Current', badge: 'Active', badgeClass: 'text-d8-primary border-d8-primary/30',
+                  label: 'v8 — Orbital Discs', badge: 'Archive', badgeClass: 'text-d8-text-muted/50 border-d8-border',
                   description: 'Binary black hole system — two accreted event horizons form the numeral "8" through proximity. Relativistic jets protrude through the outer containment ring. 72° inclination accretion discs.',
                   child: <LogoSVGV8 bg={BG_DARK} style={{ width: 96, height: 96 }} />,
                 },

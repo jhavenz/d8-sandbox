@@ -421,8 +421,7 @@ export const DOCS_PAGES: DocsPage[] = [
       <>
         <SectionTitle>1. Install Daemon8</SectionTitle>
         <p className="text-[15px] text-d8-text-muted leading-relaxed">
-          Copy the install command from your dashboard. It is tied to your
-          account-backed setup flow.
+          Copy the install command from your dashboard. It's tied to your account.
         </p>
         <CodeBlock
           code={`curl -fsSL https://daemon8.ai/install/YOUR_KEY | sh`}

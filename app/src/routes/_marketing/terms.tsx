@@ -53,7 +53,9 @@ function TermsPage() {
                 <li>Attempt to bypass rate limits or access controls</li>
               </ul>
               <p className="mt-3">
-                We reserve the right to terminate accounts that violate these terms.
+                We reserve the right to suspend, revoke, or cancel any account we believe is
+                abusing the Service. We may do so without warning and without providing
+                justification.
               </p>
             </section>
 
@@ -88,12 +90,19 @@ function TermsPage() {
 
             <section>
               <h2 className="text-[18px] text-d8-text tracking-[-0.01em] mb-3" style={{ fontWeight: 500 }}>License</h2>
-              <p>
-                We grant you a non-exclusive, non-transferable, revocable license to use the Daemon8
-                binary and web dashboard for your own internal development purposes. You may not
-                sublicense, resell, or redistribute the binary. All intellectual property in the
-                Service remains ours.
-              </p>
+              <div className="space-y-3">
+                <p>
+                  We grant you a non-exclusive, non-transferable, revocable license to use the Daemon8
+                  binary and web dashboard for your own internal development purposes. You may not
+                  sublicense, resell, or redistribute the binary. All intellectual property in the
+                  Service remains ours.
+                </p>
+                <p>
+                  The daemon must continue reaching our service at regular intervals to validate its
+                  license state and remain operational. If it runs too long without that validation,
+                  it may stop working until contact is restored.
+                </p>
+              </div>
             </section>
 
             <section>

@@ -76,18 +76,20 @@ export function HomepagePage() {
       <section className="px-4 pt-20 md:pt-16 pb-16 md:pb-20">
         <div className="mx-auto max-w-[960px]">
           <div className="max-w-[640px]">
-            <Wordmark size="lg" />
-            <p className="mt-5 text-[12px] md:text-[13px] tracking-[0.05em] text-d8-text-muted leading-relaxed max-w-[720px]" style={{ fontWeight: 500 }}>
-              RUNTIME OBSERVATION STREAM FOR AN AGENTIC FUTURE
+            <div>
+              <Wordmark size="lg" />
+            </div>
+            <p className="mt-5 text-[10px] md:text-[12px] tracking-[0.05em] text-d8-text-muted leading-relaxed max-w-[560px]" style={{ fontWeight: 500 }}>
+              CENTRALIZE LOGGING FOR TRUE AGENTIC AUTONOMY
             </p>
-            <h1 className="mt-8 text-[clamp(1.7rem,5.8vw,2.75rem)] leading-[0.95] tracking-[-0.03em] text-d8-text">
-              Conventional logging feels antiquated.
+            <h1 className="mt-7 text-[clamp(1.35rem,4.8vw,2.75rem)] leading-[1.02] tracking-[-0.03em] text-d8-text max-w-[560px]">
+              Conventional logging is showing its age.
             </h1>
-            <p className="mt-7 text-[17px] md:text-[20px] text-d8-text leading-relaxed max-w-[620px]">
-              Most devs know this song and dance all too well: endless log files, scattered
-              throughout the system. Now we pay the relay tax every day.
+            <p className="mt-6 text-[15px] md:text-[18px] text-d8-text leading-relaxed max-w-[560px]">
+              Most devs know the routine all too well: endless log files, scattered throughout the
+              system. Now we pay the relay tax every day.
             </p>
-            <p className="mt-6 text-[16px] text-d8-text-muted leading-relaxed max-w-[620px]">
+            <p className="mt-5 text-[14px] md:text-[16px] text-d8-text-muted leading-relaxed max-w-[560px]">
               Daemon8 gives that noise one home, one reference point, and one shared stream where
               agents can instantly find signal, collaborate, and act with informed autonomy.
             </p>
@@ -108,17 +110,6 @@ export function HomepagePage() {
                 Read Docs
               </Link>
             </div>
-          </div>
-
-          <div className="mt-10">
-            <Link
-              to="/docs"
-              className="inline-flex items-center gap-1.5 text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
-              style={{ fontFamily: 'var(--font-mono)' }}
-            >
-              Quick start guide
-              <ArrowRight size={13} />
-            </Link>
           </div>
         </div>
       </section>

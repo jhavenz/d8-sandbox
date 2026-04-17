@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet, Link } from '@tanstack/react-router'
+import { createFileRoute, Outlet, Link, useRouterState } from '@tanstack/react-router'
 import { StickyHeader } from '#/components/StickyHeader'
 
 export const Route = createFileRoute('/_marketing')({
@@ -28,9 +28,12 @@ function InPageNav() {
 }
 
 function MarketingLayout() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const isHomepage = pathname === '/'
+
   return (
     <>
-      <InPageNav />
+      {!isHomepage && <InPageNav />}
       <StickyHeader />
       <Outlet />
     </>
