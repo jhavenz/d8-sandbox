@@ -466,6 +466,7 @@ fn detect_ai_tools() -> Vec<(&'static str, PathBuf, bool)> {
             ".codeium/windsurf/mcp_config.json",
             ".codeium/windsurf",
         ),
+        ("Gemini", ".gemini/settings.json", ".gemini"),
     ];
 
     for (name, config_rel, detect_dir) in checks {
@@ -500,10 +501,12 @@ fn write_mcp_config(tool_name: &str, config_path: &Path) -> Result<()> {
         std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("daemon8"));
 
     let mcp_url = format!("http://localhost:{port}/mcp");
-    let daemon8_entry = serde_json::json!({
-        "type": "http",
-        "url": mcp_url,
-    });
+    // Gemini CLI uses "httpUrl" for streamable HTTP; other tools use type/url.
+    let daemon8_entry = if tool_name == "Gemini" {
+        serde_json::json!({ "httpUrl": mcp_url })
+    } else {
+        serde_json::json!({ "type": "http", "url": mcp_url })
+    };
 
     let channel_entry = serde_json::json!({
         "command": binary_path.to_string_lossy(),
@@ -511,6 +514,19 @@ fn write_mcp_config(tool_name: &str, config_path: &Path) -> Result<()> {
     });
 
     let include_channel = tool_name == "Claude Code";
+
+    // For Gemini, prefer the official CLI which writes to the user-scope settings.json.
+    if tool_name == "Gemini" {
+        let ok = std::process::Command::new("gemini")
+            .args(["mcp", "add", "daemon8", &mcp_url, "--transport", "http", "--scope", "user"])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if ok {
+            return Ok(());
+        }
+        // Fall through to manual JSON patch.
+    }
 
     // For Claude Code, prefer the official CLI interface which safely patches the JSON.
     if tool_name == "Claude Code" {
