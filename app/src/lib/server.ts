@@ -1,10 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getRequest } from '@tanstack/react-start/server'
+import { getRequest, getResponseHeaders } from '@tanstack/react-start/server'
 import * as api from '#/lib/api'
-
-export const getApiBaseUrl = createServerFn({ method: 'GET' }).handler(async () => {
-  return process.env.NODE_ENV === 'production' ? '' : (process.env.LARAVEL_API_URL ?? '')
-})
 
 export const getSession = createServerFn({ method: 'GET' }).handler(async () => {
   const request = getRequest()
@@ -32,9 +28,28 @@ export const getLicenseDevicesFn = createServerFn({ method: 'GET' })
     return api.getLicenseDevices(licenseId, request)
   })
 
+export const loginWithEmailFn = createServerFn({ method: 'POST' })
+  .inputValidator((input: unknown) => {
+    const { email, password } = input as { email: string; password: string }
+    if (!email || typeof email !== 'string') throw new Error('email required')
+    if (!password || typeof password !== 'string') throw new Error('password required')
+    return { email, password }
+  })
+  .handler(async ({ data: { email, password } }) => {
+    const request = getRequest()
+    const { user, setCookie } = await api.loginWithEmail(email, password, request)
+    if (setCookie) {
+      getResponseHeaders().append('Set-Cookie', setCookie)
+    }
+    return { user }
+  })
+
 export const signOut = createServerFn({ method: 'POST' }).handler(async () => {
   const request = getRequest()
-  await api.destroySession(request)
+  const setCookie = await api.destroySession(request)
+  if (setCookie) {
+    getResponseHeaders().append('Set-Cookie', setCookie)
+  }
   return { ok: true }
 })
 

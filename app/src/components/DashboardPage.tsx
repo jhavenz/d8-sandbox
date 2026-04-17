@@ -22,7 +22,14 @@ const statusColors: Record<string, { bg: string; text: string; dot: string }> = 
   expired: { bg: 'bg-d8-error/10', text: 'text-d8-error', dot: 'bg-d8-error' },
 }
 
-function DashHeader({ email }: { email: string }) {
+const docsLinks = [
+  { label: 'Installation guide', href: 'https://daemon8.ai/docs/install' },
+  { label: 'MCP setup', href: 'https://daemon8.ai/docs/mcp' },
+  { label: 'CLI reference', href: 'https://daemon8.ai/docs/cli' },
+  { label: 'SDK docs', href: 'https://daemon8.ai/docs/sdk' },
+]
+
+function DashHeader() {
   const handleSignOut = async () => {
     await signOut()
     window.location.href = '/'
@@ -32,17 +39,77 @@ function DashHeader({ email }: { email: string }) {
     <header className="border-b border-d8-border h-16 flex items-center px-4">
       <div className="mx-auto max-w-[720px] w-full flex items-center justify-between">
         <Link to="/"><Wordmark size="sm" /></Link>
-        <div className="flex items-center gap-3 text-[13px] min-w-0">
-          <span className="text-d8-text-muted truncate max-w-[160px] sm:max-w-none">{email}</span>
-          <button
-            onClick={handleSignOut}
-            className="text-d8-text-muted hover:text-d8-text transition-colors duration-200 shrink-0"
-          >
-            Sign Out
-          </button>
-        </div>
+        <button
+          onClick={handleSignOut}
+          className="text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+        >
+          Sign Out
+        </button>
       </div>
     </header>
+  )
+}
+
+function AccountRow({ email, tier }: { email: string; tier: 'free' | 'pro' }) {
+  return (
+    <div className="flex items-center gap-2 mb-6">
+      <span className="text-[13px] text-d8-text-muted">{email}</span>
+      <span
+        className={`text-[11px] tracking-[0.06em] border rounded-[3px] px-1.5 py-0.5 ${
+          tier === 'pro'
+            ? 'border-d8-pro/40 text-d8-pro'
+            : 'border-d8-border text-d8-text-muted'
+        }`}
+        style={{ fontWeight: 600 }}
+      >
+        {tier.toUpperCase()}
+      </span>
+    </div>
+  )
+}
+
+function DocsLinks() {
+  return (
+    <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5">
+      <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-3" style={{ fontWeight: 500 }}>DOCS</p>
+      <div className="grid grid-cols-2 gap-y-2 gap-x-4">
+        {docsLinks.map(({ label, href }) => (
+          <a
+            key={href}
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[13px] text-d8-text-muted hover:text-d8-primary transition-colors duration-200"
+          >
+            {label} &rarr;
+          </a>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function InstallBlock({ installCmd, note }: { installCmd: string; note: string }) {
+  return (
+    <div className="border border-d8-border-bright rounded-[4px] bg-d8-surface-2 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <code className="font-mono text-[13px] text-d8-text break-all">{installCmd}</code>
+        <CopyButton text={installCmd} />
+      </div>
+      <p className="text-[12px] text-d8-text-muted mt-2">{note}</p>
+    </div>
+  )
+}
+
+function NoKeyState() {
+  return (
+    <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">
+      <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>YOUR INSTALL COMMAND</p>
+      <p className="text-[13px] text-d8-text-muted">
+        Your install key couldn't be loaded. Try signing out and back in. If this persists,{' '}
+        <a href="mailto:support@daemon8.ai" className="text-d8-primary hover:underline">contact support</a>.
+      </p>
+    </div>
   )
 }
 
@@ -65,7 +132,7 @@ export function DashboardPage() {
 
   const installCmd = licenseId
     ? `curl -fsSL https://daemon8.ai/install/${licenseId} | sh`
-    : 'curl -fsSL https://daemon8.ai/install/YOUR_KEY | sh'
+    : ''
 
   const masked = licenseId
     ? licenseId.slice(0, 6) + '\u2022'.repeat(Math.max(0, licenseId.length - 10)) + licenseId.slice(-4)
@@ -110,7 +177,7 @@ export function DashboardPage() {
 
   return (
     <div className="min-h-screen">
-      <DashHeader email={user.email} />
+      <DashHeader />
 
       <div className="mx-auto max-w-[720px] px-4 py-10">
         {checkoutSuccess && (
@@ -126,24 +193,25 @@ export function DashboardPage() {
 
         {!isPro ? (
           <div className="max-w-[560px] mx-auto">
-            <p className="text-[13px] text-d8-primary tracking-[0.05em] mb-1" style={{ fontWeight: 500 }}>FREE PLAN</p>
-            <h1 className="text-[28px] text-d8-text tracking-[-0.02em] mb-2">Daemon8 Free</h1>
+            <AccountRow email={user.email} tier="free" />
+
+            <h1 className="text-[28px] text-d8-text tracking-[-0.02em] mb-2">Get started</h1>
             <p className="text-[15px] text-d8-text-muted mb-6">
-              Free lets your agents observe the shared stream. Install the daemon using
-              your account command below, then connect your tool and start reading what
-              is already happening.
+              Install the daemon, then connect your agent tool. Free lets your agents
+              observe the shared stream in real time.
             </p>
 
-            <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">
-              <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>YOUR INSTALL COMMAND</p>
-              <div className="border border-d8-border-bright rounded-[4px] bg-d8-surface-2 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <code className="font-mono text-[13px] text-d8-text break-all">{installCmd}</code>
-                  <CopyButton text={installCmd} />
-                </div>
+            {licenseId ? (
+              <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">
+                <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>YOUR INSTALL COMMAND</p>
+                <InstallBlock
+                  installCmd={installCmd}
+                  note="This command is unique to your account. Do not share it."
+                />
               </div>
-              <p className="text-[12px] text-d8-text-muted mt-2">This command is unique to your account. Do not share it.</p>
-            </div>
+            ) : (
+              <NoKeyState />
+            )}
 
             <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">
               <p className="text-[14px] text-d8-text mb-1" style={{ fontWeight: 500 }}>After install</p>
@@ -152,7 +220,7 @@ export function DashboardPage() {
               </p>
             </div>
 
-            <div className="border border-d8-primary/30 rounded-[8px] bg-d8-surface-2 p-5 text-center">
+            <div className="border border-d8-primary/30 rounded-[8px] bg-d8-surface-2 p-5 text-center mb-6">
               <p className="text-[15px] text-d8-text mb-2" style={{ fontWeight: 500 }}>Want agents to act through the stream?</p>
               <p className="text-[14px] text-d8-text-muted mb-4">
                 Go paid for browser and device control, screenshots, DOM work, storage
@@ -167,13 +235,16 @@ export function DashboardPage() {
               </button>
               {stripeError && <p className="text-[13px] text-d8-error mt-2">{stripeError}</p>}
             </div>
+
+            <DocsLinks />
           </div>
         ) : (
           <>
+            <AccountRow email={user.email} tier="pro" />
+
             <div className="mb-6">
-              <p className="text-[13px] text-d8-text-muted tracking-[0.05em] mb-1" style={{ fontWeight: 500 }}>PRO SUBSCRIPTION</p>
               <h1 className="text-[28px] text-d8-text tracking-[-0.02em] mb-1">Daemon8 Pro</h1>
-              <p className="text-[15px] text-d8-text-muted">Unlimited devices. Paid lets agents act through the same shared stream they already observe.</p>
+              <p className="text-[15px] text-d8-text-muted">Unlimited devices. Agents observe and act through the same shared stream.</p>
             </div>
 
             <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 overflow-hidden mb-6">
@@ -240,16 +311,17 @@ export function DashboardPage() {
               </div>
             </div>
 
-            <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">
-              <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>INSTALL ON ANY DEVICE</p>
-              <div className="border border-d8-border-bright rounded-[4px] bg-d8-surface-2 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <code className="font-mono text-[12px] md:text-[13px] text-d8-text break-all">{installCmd}</code>
-                  <CopyButton text={installCmd} />
-                </div>
+            {licenseId ? (
+              <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">
+                <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>INSTALL ON ANY DEVICE</p>
+                <InstallBlock
+                  installCmd={installCmd}
+                  note="Run this command on any device. Your paid plan covers unlimited devices."
+                />
               </div>
-              <p className="text-[12px] text-d8-text-muted mt-2">Run this command on any device. Your paid plan covers unlimited devices.</p>
-            </div>
+            ) : (
+              <NoKeyState />
+            )}
 
             <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">
               <button
@@ -279,7 +351,7 @@ export function DashboardPage() {
               )}
             </div>
 
-            <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 overflow-hidden">
+            <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 overflow-hidden mb-6">
               <div className="px-4 md:px-5 py-3 border-b border-d8-border flex items-center justify-between">
                 <p className="text-[12px] text-d8-text-muted tracking-[0.05em]" style={{ fontWeight: 500 }}>
                   CONNECTED DEVICES ({devices.length})
@@ -305,6 +377,8 @@ export function DashboardPage() {
                 )}
               </div>
             </div>
+
+            <DocsLinks />
           </>
         )}
       </div>

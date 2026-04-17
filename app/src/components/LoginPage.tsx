@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Wordmark } from './Wordmark'
+import { loginWithEmailFn } from '#/lib/server'
 import { Route } from '../routes/login'
 
 export function LoginPage() {
@@ -17,20 +18,10 @@ export function LoginPage() {
     e.preventDefault()
     setError('')
     try {
-      const res = await fetch(`${apiBase}/api/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ email, password }),
-      })
-      if (res.ok) {
-        window.location.href = '/dashboard'
-      } else {
-        const data = await res.json().catch(() => ({}))
-        setError(data.error ?? data.message ?? 'Invalid credentials. Please try again.')
-      }
-    } catch {
-      setError('Something went wrong. Please try again.')
+      await loginWithEmailFn({ data: { email, password } })
+      window.location.href = '/dashboard'
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.')
     }
   }
 

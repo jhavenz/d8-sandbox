@@ -81,14 +81,14 @@ class AuthController extends Controller
 
     public function redirect(string $provider): RedirectResponse
     {
-        return Socialite::driver($provider)->stateless()->redirect();
+        return Socialite::driver($provider)->redirect();
     }
 
     public function callback(
         Request $request,
         string $provider,
     ): RedirectResponse {
-        $socialUser = Socialite::driver($provider)->stateless()->user();
+        $socialUser = Socialite::driver($provider)->user();
 
         if (! $socialUser->getEmail()) {
             return redirect(config('daemon8.site_url').'/login?error=email_required');

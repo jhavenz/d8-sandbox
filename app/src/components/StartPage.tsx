@@ -1,29 +1,20 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Wordmark } from './Wordmark'
-import { CopyButton } from './CopyButton'
 import { Footer } from './Footer'
 import { Mail, CheckCircle } from 'lucide-react'
-import { registerWithEmailFn, getSession, getFreeLicenseFn, getApiBaseUrl, resendVerificationFn } from '#/lib/server'
+import { registerWithEmailFn } from '#/lib/server'
+import { Route } from '../routes/start'
 
-type Step = 'signup' | 'verify' | 'install'
+type Step = 'signup' | 'verify'
 
 export function StartPage() {
+  const { apiBase } = Route.useLoaderData()
   const [step, setStep] = useState<Step>('signup')
   const [email, setEmail] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [freeLicenseId, setFreeLicenseId] = useState<string | null>(null)
-  const [apiBase, setApiBase] = useState('')
   const [resendSent, setResendSent] = useState(false)
-
-  useEffect(() => {
-    getApiBaseUrl().then(setApiBase)
-  }, [])
-
-  const installCmd = freeLicenseId
-    ? `curl -fsSL https://daemon8.ai/install/${freeLicenseId} | sh`
-    : 'curl -fsSL https://daemon8.ai/install/YOUR_KEY | sh'
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -52,22 +43,10 @@ export function StartPage() {
     window.location.href = `${apiBase}/api/auth/github`
   }
 
-  const handleVerified = async () => {
-    setLoading(true)
-    try {
-      const user = await getSession()
-      if (user && user.email_verified) {
-        const license = await getFreeLicenseFn()
-        if (license) setFreeLicenseId(license.id)
-        setStep('install')
-      } else {
-        setError('Email not yet verified. Please check your inbox and click the verification link.')
-      }
-    } catch {
-      setError('Could not verify session. Please try again.')
-    } finally {
-      setLoading(false)
-    }
+  const handleVerified = () => {
+    // Email-registered users have no active session until they sign in.
+    // Send them to /login where they can use their password or OAuth.
+    window.location.href = '/login'
   }
 
   return (
@@ -86,10 +65,9 @@ export function StartPage() {
             {[
               { label: 'Sign Up', key: 'signup' },
               { label: 'Verify', key: 'verify' },
-              { label: 'Install', key: 'install' },
             ].map((s, i) => {
               const isActive = s.key === step
-              const isDone = (step === 'verify' && i === 0) || (step === 'install' && i < 2)
+              const isDone = step === 'verify' && i === 0
               return (
                 <div key={s.key} className="flex items-center gap-2 flex-1">
                   <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[12px] border transition-colors duration-200 ${
@@ -100,7 +78,7 @@ export function StartPage() {
                     {isDone ? <CheckCircle size={14} /> : i + 1}
                   </div>
                   <span className={`text-[12px] tracking-[0.05em] ${isActive || isDone ? 'text-d8-text' : 'text-d8-text-muted'}`} style={{ fontWeight: 500 }}>{s.label}</span>
-                  {i < 2 && <div className={`flex-1 h-px ${isDone ? 'bg-d8-primary' : 'bg-d8-border'}`} />}
+                  {i < 1 && <div className={`flex-1 h-px ${isDone ? 'bg-d8-primary' : 'bg-d8-border'}`} />}
                 </div>
               )
             })}
@@ -176,11 +154,10 @@ export function StartPage() {
 
               <button
                 onClick={handleVerified}
-                disabled={loading}
-                className="px-6 py-3 bg-d8-primary text-d8-bg rounded-[4px] text-[14px] tracking-[0.02em] hover:opacity-90 transition-opacity duration-200 disabled:opacity-50"
+                className="px-6 py-3 bg-d8-primary text-d8-bg rounded-[4px] text-[14px] tracking-[0.02em] hover:opacity-90 transition-opacity duration-200"
                 style={{ fontWeight: 600 }}
               >
-                {loading ? 'Checking...' : "I've verified my email"}
+                Go to Sign In
               </button>
               <p className="mt-4 text-[13px] text-d8-text-muted">
                 {resendSent ? (
@@ -189,8 +166,12 @@ export function StartPage() {
                   <>Didn't receive it?{' '}
                     <button
                       onClick={async () => {
-                        await resendVerificationFn()
-                        setResendSent(true)
+                        try {
+                          await registerWithEmailFn({ data: { email } })
+                          setResendSent(true)
+                        } catch {
+                          setError('Could not resend. Please try again.')
+                        }
                       }}
                       className="text-d8-primary hover:opacity-80 transition-opacity"
                     >
@@ -202,58 +183,6 @@ export function StartPage() {
             </div>
           )}
 
-          {/* Step 3: Install */}
-          {step === 'install' && (
-            <>
-              <div className="flex items-center gap-3 mb-6">
-                <div className="w-8 h-8 rounded-full bg-d8-primary/10 border border-d8-primary/30 flex items-center justify-center">
-                  <CheckCircle size={16} className="text-d8-primary" />
-                </div>
-                <div>
-                  <p className="text-[14px] text-d8-text" style={{ fontWeight: 500 }}>Email verified</p>
-                  <p className="text-[13px] text-d8-text-muted">{email || 'dev@example.com'}</p>
-                </div>
-              </div>
-
-              <h1 className="text-[32px] md:text-[44px] text-d8-text tracking-[-0.02em] mb-4">Install Daemon8</h1>
-              <p className="text-[16px] text-d8-text-muted leading-relaxed mb-6">
-                Copy your setup command from your dashboard and paste it in your
-                terminal. The installer detects your platform, verifies your account
-                token, downloads the binary, and hands off to setup.
-              </p>
-
-              <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>
-                macOS AND LINUX &mdash; APPLE SILICON, INTEL, x86_64, ARM64
-              </p>
-              <div className="border border-d8-border-bright rounded-[8px] bg-d8-surface-2 p-4 mb-2">
-                <div className="flex items-center justify-between gap-2">
-                  <code className="font-mono text-[13px] md:text-[14px] text-d8-text break-all">{installCmd}</code>
-                  <CopyButton text={installCmd} />
-                </div>
-              </div>
-              <p className="text-[12px] text-d8-text-muted mb-8">This command is unique to your account. Do not share it.</p>
-
-              <div className="border-t border-d8-border pt-6 space-y-4">
-                <div>
-                  <p className="text-[14px] text-d8-text mb-1" style={{ fontWeight: 500 }}>After install</p>
-                  <p className="text-[14px] text-d8-text-muted">Run <code className="font-mono text-d8-text text-[13px]">daemon8 setup</code> to write MCP configs for Claude Code, Cursor, and Windsurf.</p>
-                </div>
-                <div>
-                  <p className="text-[14px] text-d8-text mb-1" style={{ fontWeight: 500 }}>Want more?</p>
-                  <p className="text-[14px] text-d8-text-muted">
-                    Go paid when you want agents to act through the same stream with{' '}
-                    <Link to="/dashboard" className="text-d8-primary hover:opacity-80 transition-opacity">Pro &mdash; $100/year</Link>.
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[14px] text-d8-text mb-1" style={{ fontWeight: 500 }}>Manage your account</p>
-                  <p className="text-[14px] text-d8-text-muted">
-                    Visit your <Link to="/dashboard" className="text-d8-primary hover:opacity-80 transition-opacity">dashboard</Link> to view your setup command anytime, manage your plan, or go paid later.
-                  </p>
-                </div>
-              </div>
-            </>
-          )}
         </div>
       </main>
 

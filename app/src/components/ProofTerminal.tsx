@@ -1,5 +1,5 @@
 const lines = [
-  { origin: ':@User>', msg: 'Open a second agent and have it review the checkout regression through Daemon8.', color: '#E8915A' },
+  { origin: 'you ~$', msg: 'Open a second agent and have it review the checkout regression through Daemon8.', color: '#E8915A' },
   { origin: ':@Lead>', msg: 'Initiating. :@Page> inspect the browser trace. :@Wire> watch the API side.', color: '#6C9EF8' },
   { origin: ':@Page>', msg: 'I can see the failing request and the console complaint. Narrowing to checkout only.', color: '#6EE7A0' },
   { origin: ':@Wire>', msg: 'Server-side error matches the same flow. Looking at the payment branch now.', color: '#C4A6F5' },

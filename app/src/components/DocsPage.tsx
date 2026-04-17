@@ -15,9 +15,9 @@ type DocsParams = {
 };
 
 const GROUP_GUIDANCE: Record<DocsGroup["id"], string> = {
-  "start-here": "Read first",
-  "user-guide": "Put it to work",
-  reference: "Look up exact details",
+  "start-here": "Start here",
+  "user-guide": "User guide",
+  reference: "Reference",
 };
 
 function groupPages(group: DocsGroup): DocsPage[] {
@@ -30,76 +30,54 @@ function DocsLanding() {
   return (
     <>
       <h1 className="text-[28px] md:text-[36px] font-sans text-d8-text tracking-[-0.02em] mb-2">
-        Scattered logs have been the norm...
+        Daemon8 Documentation
       </h1>
-      <p className="text-[18px] md:text-[20px] font-sans text-d8-text-muted tracking-[-0.01em] mb-5">
-        Most developers rarely stop to examine the system they've grown used to.
+      <p className="text-[18px] md:text-[20px] font-sans text-d8-text-muted tracking-[-0.01em] mb-8">
+        A local runtime observation layer for developers and AI coding agents.
       </p>
+
       <blockquote className="mb-7 border-l-2 border-d8-primary/50 pl-4 md:pl-5">
         <p className="text-[11px] uppercase tracking-[0.12em] text-d8-primary mb-2" style={{ fontWeight: 500 }}>
           Defined Term
         </p>
         <p className="text-[16px] md:text-[18px] text-d8-text mb-2" style={{ fontWeight: 500 }}>
-          Log Relay Tax
+          Relay Tax
         </p>
         <p className="text-[14px] text-d8-text-muted leading-relaxed">
-          The continual time cost of seeking, remembering, locating, traversing, and copying
-          logs, errors, and other runtime output across the subsystems involved in a problem,
-          including knowing what to pull, what to combine, and where all those output locations
-          live in the first place.
+          The time cost of locating, gathering, and carrying runtime output — logs, network
+          traffic, browser console, device output — from where it lives to where it is needed.
+          Paid by the human every time a tool boundary, session boundary, or format mismatch
+          gets in the way.
         </p>
       </blockquote>
 
       <p className="text-[15px] text-d8-text-muted leading-relaxed mb-4">
-        Conventional logging made sense in a different world. Humans were the
-        only readers. Disk was cheap. Apps wrote to files, and files were good
-        enough. Then the pattern hardened into convention. Nginx got its own
-        file. The worker got its own file. The cron job, the legacy service, the
-        thing added six months ago, the thing nobody wants to touch, all of it
-        scattered across the machine in different formats with different
-        timestamps and different rules for finding what matters.
+        Daemon8 is a local daemon. Output from browsers, applications, and devices flows
+        into one durable, queryable stream on your machine. Agents connect through MCP and
+        read from that stream directly. Nothing leaves the machine unless you choose to
+        expose it.
       </p>
       <p className="text-[15px] text-d8-text-muted leading-relaxed mb-4">
-        That used to feel normal. To understand one failure, you need to
-        remember which file to check, which host it lives on, which date format
-        it uses, which rotation scheme buried yesterday's line, which{" "}
-        <code className="font-mono text-d8-text text-[13px]">grep</code>{" "}
-        incantation surfaces the truth, or which separate log product makes you
-        learn its own query language just to answer a simple question. This is
-        not edge-case pain. This is the relay tax we've all paid and rarely
-        stopped to question.
-      </p>
-      <p className="text-[15px] text-d8-text-muted leading-relaxed mb-4">
-        Agentic development exposes how broken that model really is. An agent
-        can absorb your codebase in seconds. It still can't see what your system
-        is doing unless you carry the evidence over by hand. So you relay. You
-        copy stack traces. You paste browser output. You summarize what happened
-        in one tool for another that could be seeing it directly. The human
-        became the bridge because the tooling never caught up.
+        The model is simple: every piece of useful runtime output — a console error, a
+        network request, a failed query, an agent finding — is an observation. Observations
+        land in one stream. The stream is local. The relay tax stops being the default.
       </p>
       <p className="text-[15px] text-d8-text-muted leading-relaxed mb-10">
-        Daemon8 flips this paradigm. Output from apps, services, browsers,
-        devices, and even agent sessions all belong in one local, durable,
-        queryable stream, exposed through HTTP/MCP so it stays cross-platform,
-        language-agnostic, and framework-agnostic by design. Not another file.
-        Not another pane. Not another translation step that requires a human in
-        the loop. And when you intentionally expose it through a reverse proxy,
-        that same stream can become remotely visible too, turning the network
-        itself into usable context for more advanced workflows. This is one
-        shared stream, so the context is already there when your tools need it.
-        Daemon8 is one shared stream that unlocks the power of patterns like
-        CQRS, local or otherwise.
+        Free gives you the full query layer: observe, filter, checkpoint, subscribe, and
+        ingest from any tool or language. Pro adds the command layer: act through connected
+        browsers and devices in response to what the stream shows you. Start with Free.
+        The model proves itself quickly.
       </p>
+
       <p className="text-[12px] text-d8-text-muted/70 leading-relaxed mb-10 italic">
-        A small nod to the Philotic Web in the Enderverse; it's a true
-        inspiration.
+        A tip of the hat to the Philotic Web in the Enderverse.
       </p>
 
       <p
         className="text-[11px] uppercase tracking-[0.12em] text-d8-primary mb-4"
         style={{ fontWeight: 500 }}
       >
-        Where To Begin
+        Start Here
       </p>
       <div className="space-y-2">
         {startHerePages.map((page, index) => (
@@ -136,10 +114,9 @@ function DocsNotFound() {
       <h1 className="text-[28px] font-sans text-d8-text tracking-[-0.02em] mb-3">
         Docs page not found
       </h1>
-      <p className="text-[15px] text-d8-text-muted leading-relaxed">
-        The page you requested could not be found. Use the sidebar to jump to
-        one of the current docs pages.
-      </p>
+        <p className="text-[15px] text-d8-text-muted leading-relaxed">
+          That page could not be found. Choose another page from the docs.
+        </p>
     </div>
   );
 }
@@ -170,8 +147,8 @@ export function DocsPage() {
 
   return (
     <div className="min-h-screen">
-      <header className="border-b border-d8-border h-16 flex items-center px-4 sticky top-0 bg-d8-bg/95 backdrop-blur-[4px] z-40">
-        <div className="mx-auto max-w-[1040px] w-full flex items-center justify-between">
+      <header className="border-b border-d8-border h-16 flex items-center sticky top-0 bg-d8-bg/95 backdrop-blur-[4px] z-40">
+        <div className="mx-auto max-w-[1040px] w-full flex items-center justify-between px-4">
           <div className="flex items-center gap-4">
             <button
               onClick={() => setSidebarOpen((open) => !open)}

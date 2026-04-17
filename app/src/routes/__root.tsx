@@ -21,9 +21,12 @@ export const Route = createRootRoute({
       { property: 'og:image', content: 'https://daemon8.ai/og-image.png' },
       { name: 'twitter:card', content: 'summary_large_image' },
       { name: 'twitter:image', content: 'https://daemon8.ai/og-image.png' },
-      jsonLd(organizationSchema()),
-      jsonLd(webSiteSchema()),
-      jsonLd(webApplicationSchema()),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      jsonLd(organizationSchema()) as any,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      jsonLd(webSiteSchema()) as any,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      jsonLd(webApplicationSchema()) as any,
       { title: 'Daemon8 — One Shared Runtime Stream For AI Agents' },
     ],
     links: [

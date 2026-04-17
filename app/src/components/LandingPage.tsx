@@ -2,7 +2,6 @@ import { Link } from '@tanstack/react-router'
 import { Wordmark } from './Wordmark'
 import { Footer } from './Footer'
 import { ProofTerminal } from './ProofTerminal'
-import { DemoVideo } from './DemoVideo'
 import { ContactForm } from './ContactForm'
 import { HighlightedCodeBlock } from './HighlightedCodeBlock'
 import {
@@ -149,61 +148,6 @@ function FAQ() {
   )
 }
 
-const VIDEO_TABS = [
-  {
-    id: 'intro',
-    label: 'Introduction',
-    src: '/vids/daemon8-audio-intro',
-    poster: '/poster.svg',
-    title: 'Daemon8 introduction',
-    description: 'A narrated introduction to what Daemon8 is and what it does.',
-    muted: false,
-  },
-  {
-    id: 'pong',
-    label: 'Multi-Agent Demo',
-    src: '/vids/daemon8-pong-demo',
-    poster: '/poster.svg',
-    title: 'Three agents build Pong in the browser',
-    description: 'No audio. Three agents coordinate through Daemon8 to build Pong in the browser. ~2 min of agent setup before the game takes shape — skip to 2:00 to see the result.',
-    muted: true,
-  },
-] as const
-
-function VideoTabs() {
-  const [active, setActive] = useState<'intro' | 'pong'>('intro')
-  const tab = VIDEO_TABS.find((t) => t.id === active)!
-
-  return (
-    <div className="mt-8">
-      <div className="flex gap-1 mb-3 border-b border-d8-border">
-        {VIDEO_TABS.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setActive(t.id)}
-            className={[
-              'px-3 py-2 text-[13px] tracking-[0.03em] transition-colors duration-150',
-              'border-b-2 -mb-px',
-              active === t.id
-                ? 'border-d8-primary text-d8-text'
-                : 'border-transparent text-d8-text-muted hover:text-d8-text',
-            ].join(' ')}
-            style={{ fontWeight: active === t.id ? 500 : 400 }}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <DemoVideo
-        key={tab.id}
-        src={tab.src}
-        poster={tab.poster}
-        title={tab.title}
-        description={tab.description}
-      />
-    </div>
-  )
-}
 
 export function LandingPage() {
   return (

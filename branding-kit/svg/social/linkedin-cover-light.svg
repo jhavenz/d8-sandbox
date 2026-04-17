@@ -1,22 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1584 396" width="1584" height="396">
   <rect width="1584" height="396" fill="#FFFFFF"/>
-  <defs>
-    <mask id="li-light-eight-mask">
-      <rect width="100%" height="100%" fill="white"/>
-      <circle cx="90" cy="55" r="7" fill="black"/>
-      <circle cx="90" cy="85" r="7" fill="black"/>
-    </mask>
-  </defs>
-  <g transform="translate(442,45) scale(2.1875)">
-    <g mask="url(#li-light-eight-mask)">
-      <circle cx="90" cy="55" r="16" fill="#D1D5DB"/>
-      <circle cx="90" cy="85" r="16" fill="#D1D5DB"/>
+  <defs><clipPath id="li-light-clip"><circle cx="20" cy="20" r="17.9"/></clipPath></defs>
+  <g transform="translate(482,88) scale(5.5)">
+    <!-- Upper jet -->
+    <line x1="20" y1="6.2" x2="20" y2="0" stroke="#2563EB" stroke-width="0.40" opacity="0.30" stroke-linecap="round"/>
+    <line x1="19.3" y1="6.4" x2="18.4" y2="0" stroke="#2563EB" stroke-width="0.13" opacity="0.16" stroke-linecap="round"/>
+    <line x1="20.7" y1="6.4" x2="21.6" y2="0" stroke="#2563EB" stroke-width="0.13" opacity="0.16" stroke-linecap="round"/>
+    <!-- Lower jet -->
+    <line x1="20" y1="33.8" x2="20" y2="40" stroke="#2563EB" stroke-width="0.40" opacity="0.30" stroke-linecap="round"/>
+    <line x1="19.3" y1="33.6" x2="18.4" y2="40" stroke="#2563EB" stroke-width="0.13" opacity="0.16" stroke-linecap="round"/>
+    <line x1="20.7" y1="33.6" x2="21.6" y2="40" stroke="#2563EB" stroke-width="0.13" opacity="0.16" stroke-linecap="round"/>
+    <g clip-path="url(#li-light-clip)">
+      <g transform="rotate(-12, 20, 12.5)">
+        <ellipse cx="20" cy="12.5" rx="14.0" ry="4.33" stroke="#2563EB" stroke-width="0.09" fill="none" opacity="0.05"/>
+        <ellipse cx="20" cy="12.5" rx="12.5" ry="3.86" stroke="#2563EB" stroke-width="0.13" fill="none" opacity="0.09"/>
+        <ellipse cx="20" cy="12.5" rx="11.0" ry="3.40" stroke="#2563EB" stroke-width="0.18" fill="none" opacity="0.15"/>
+        <ellipse cx="20" cy="12.5" rx="9.5" ry="2.94" stroke="#2563EB" stroke-width="0.27" fill="none" opacity="0.23"/>
+        <ellipse cx="20" cy="12.5" rx="8.5" ry="2.63" stroke="#2563EB" stroke-width="0.40" fill="none" opacity="0.33"/>
+        <ellipse cx="20" cy="12.5" rx="7.7" ry="2.38" stroke="#2563EB" stroke-width="0.62" fill="none" opacity="0.47"/>
+        <ellipse cx="20" cy="12.5" rx="7.3" ry="2.26" stroke="#2563EB" stroke-width="0.92" fill="none" opacity="0.63"/>
+        <ellipse cx="20" cy="12.5" rx="7.0" ry="2.16" stroke="#2563EB" stroke-width="1.40" fill="none" opacity="0.80"/>
+      </g>
+      <circle cx="20" cy="12.5" r="6.5" fill="#FFFFFF"/>
+      <circle cx="20" cy="12.5" r="6.5" stroke="#2563EB" stroke-width="1.6" fill="none" opacity="0.96"/>
+      <circle cx="20" cy="12.5" r="5.9" fill="#FFFFFF"/>
+      <g transform="rotate(12, 20, 27.5)">
+        <ellipse cx="20" cy="27.5" rx="14.0" ry="4.33" stroke="#2563EB" stroke-width="0.09" fill="none" opacity="0.05"/>
+        <ellipse cx="20" cy="27.5" rx="12.5" ry="3.86" stroke="#2563EB" stroke-width="0.13" fill="none" opacity="0.09"/>
+        <ellipse cx="20" cy="27.5" rx="11.0" ry="3.40" stroke="#2563EB" stroke-width="0.18" fill="none" opacity="0.15"/>
+        <ellipse cx="20" cy="27.5" rx="9.5" ry="2.94" stroke="#2563EB" stroke-width="0.27" fill="none" opacity="0.23"/>
+        <ellipse cx="20" cy="27.5" rx="8.5" ry="2.63" stroke="#2563EB" stroke-width="0.40" fill="none" opacity="0.33"/>
+        <ellipse cx="20" cy="27.5" rx="7.7" ry="2.38" stroke="#2563EB" stroke-width="0.62" fill="none" opacity="0.47"/>
+        <ellipse cx="20" cy="27.5" rx="7.3" ry="2.26" stroke="#2563EB" stroke-width="0.92" fill="none" opacity="0.63"/>
+        <ellipse cx="20" cy="27.5" rx="7.0" ry="2.16" stroke="#2563EB" stroke-width="1.40" fill="none" opacity="0.80"/>
+      </g>
+      <circle cx="20" cy="27.5" r="6.5" fill="#FFFFFF"/>
+      <circle cx="20" cy="27.5" r="6.5" stroke="#2563EB" stroke-width="1.6" fill="none" opacity="0.96"/>
+      <circle cx="20" cy="27.5" r="5.9" fill="#FFFFFF"/>
+      <line x1="20" y1="19.1" x2="20" y2="20.9" stroke="#2563EB" stroke-width="0.28" opacity="0.18" stroke-linecap="round"/>
     </g>
-    <line x1="90" y1="20" x2="90" y2="120" stroke="#1A7F37" stroke-width="1.5" stroke-dasharray="4 4"/>
-    <line x1="40" y1="70" x2="140" y2="70" stroke="#1A7F37" stroke-width="1.5" stroke-dasharray="4 4"/>
-    <circle cx="90" cy="70" r="36" fill="none" stroke="#0969DA" stroke-width="1.5"/>
-    <text y="70" text-anchor="start" dominant-baseline="central" fill="#1C2128" font-size="48" font-weight="700" font-family="'Roboto Mono', monospace">
-      <tspan x="84">D</tspan><tspan x="114">A</tspan><tspan x="144">E</tspan><tspan x="174">M</tspan><tspan x="204">O</tspan><tspan x="234">N</tspan>
-    </text>
+    <circle cx="20" cy="20" r="18.5" stroke="#1E293B" stroke-width="0.9" fill="none" opacity="0.60"/>
   </g>
+  <text x="740" y="188" fill="#0D1420" font-size="96" font-weight="700" dominant-baseline="middle" letter-spacing="-0.02em" font-family="Inconsolata, 'Roboto Mono', monospace">daemon8</text>
+  <text x="740" y="248" fill="#2563EB" font-size="24" dominant-baseline="middle" letter-spacing="0.08em" font-family="Inconsolata, 'Roboto Mono', monospace">RUNTIME&#160;OBSERVATION&#160;FOR&#160;AGENTS</text>
 </svg>

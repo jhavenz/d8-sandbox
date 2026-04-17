@@ -88,13 +88,10 @@ class LicenseController extends Controller
         ]);
     }
 
-    public function free(Request $request): JsonResponse
+    public function free(Request $request, LicenseService $licenses): JsonResponse
     {
-        $license = $request->user()->licenses()->where('tier', 'free')->first();
-
-        if (! $license) {
-            return response()->json(['error' => 'no free license found'], 404);
-        }
+        $license = $request->user()->licenses()->where('tier', 'free')->first()
+            ?? $licenses->createFreeLicense($request->user());
 
         ['status' => $status, 'days_remaining' => $daysRemaining] = $license->deriveStatus();
 

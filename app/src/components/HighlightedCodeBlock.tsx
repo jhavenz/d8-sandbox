@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { twMerge } from 'tailwind-merge'
 import { CopyButton } from '#/components/CopyButton'
 
 type HighlightedCodeBlockProps = {
@@ -29,7 +30,7 @@ const DAEMON8_THEME = {
     { scope: ['punctuation', 'meta.brace', 'meta.delimiter'], settings: { foreground: '#94A3B8' } },
     { scope: ['invalid'], settings: { foreground: '#E06C75' } },
   ],
-} as const
+}
 
 const LANGUAGE_ALIASES: Record<string, string> = {
   bash: 'bash',
@@ -72,7 +73,8 @@ async function getHighlighter() {
       ]) =>
         createHighlighterCore({
           engine: createJavaScriptRegexEngine(),
-          themes: [DAEMON8_THEME],
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          themes: [DAEMON8_THEME as any],
           langs: [langBash, langJson, langHurl, langConsole],
         }),
     )
@@ -124,18 +126,18 @@ export function HighlightedCodeBlock({
     ? [
         'overflow-x-auto px-4 py-4',
         '[&_pre]:m-0 [&_pre]:bg-transparent [&_pre]:p-0 [&_pre]:font-mono',
-        '[&_pre]:text-[13px] [&_pre]:leading-6 [&_pre]:whitespace-pre-wrap',
+        '[&_pre]:text-[13px] [&_pre]:leading-5 [&_pre]:whitespace-pre-wrap',
         '[&_code]:block [&_.line]:block [&_.line]:whitespace-pre-wrap [&_.line]:break-words',
       ].join(' ')
     : [
         'overflow-x-auto px-4 py-4',
         '[&_pre]:m-0 [&_pre]:min-w-max [&_pre]:bg-transparent [&_pre]:p-0 [&_pre]:font-mono',
-        '[&_pre]:text-[13px] [&_pre]:leading-6 [&_pre]:whitespace-pre',
+        '[&_pre]:text-[13px] [&_pre]:leading-5 [&_pre]:whitespace-pre',
         '[&_code]:block [&_.line]:block',
       ].join(' ')
 
   return (
-    <div className={`relative border border-d8-border-bright rounded-[10px] bg-d8-surface-2 overflow-hidden my-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.02)] ${className}`}>
+    <div className={twMerge('relative border border-d8-border-bright rounded-[10px] bg-d8-surface-2 overflow-hidden my-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.02)]', className)}>
       {showHeader ? (
         <div className="flex items-center justify-between px-3 py-2 border-b border-d8-border bg-d8-surface-1/80">
           <span
@@ -147,7 +149,7 @@ export function HighlightedCodeBlock({
           {showCopyButton ? <CopyButton text={code} /> : <span />}
         </div>
       ) : showCopyButton ? (
-        <div className="absolute top-2 right-2 z-10">
+        <div className="absolute top-2 right-2 z-10 rounded-[4px] bg-d8-surface-1/70">
           <CopyButton text={code} />
         </div>
       ) : null}
@@ -159,7 +161,7 @@ export function HighlightedCodeBlock({
         />
       ) : (
         <pre
-          className={`px-4 py-4 font-mono text-[13px] text-d8-text leading-6 overflow-x-auto min-w-max ${
+          className={`px-4 py-4 font-mono text-[13px] text-d8-text leading-5 overflow-x-auto min-w-max ${
             !showHeader && showCopyButton ? 'pr-12 ' : ''
           }${
             wrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'

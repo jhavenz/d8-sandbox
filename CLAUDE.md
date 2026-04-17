@@ -95,6 +95,18 @@ While this is a monorepo, each subdirectory has its own `.github/workflows/` pre
 - **Caddy**: `/api/*` -> Laravel (port 8977), `/*` -> TanStack Start (port 3006), `/releases/*` -> static files
 - **DNS**: `daemon8.ai` on Cloudflare
 
+## Library-First Policy
+
+Before writing any non-trivial logic, find a proven library for it. Custom code is the last resort, not the default.
+
+| Stack | Where to look first |
+|-------|---------------------|
+| `app/` (TanStack Start + React 19) | npm/JSR -- TanStack ecosystem, then community-vetted packages |
+| `backend/` (Laravel) | Packagist -- official Laravel packages, then reputable Composer libs |
+| `daemon/` (Rust) | crates.io -- check downloads + maintenance health before adopting |
+
+Rolling our own is only justified when: (1) no library exists, (2) the only option is unmaintained/insecure, or (3) the dependency cost clearly outweighs the implementation cost.
+
 ## Conventions
 
 - `Observation` is the universal type across all crates

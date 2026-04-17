@@ -29,7 +29,7 @@ const faqItems = [
   },
   {
     q: 'Does Daemon8 replace my logging stack?',
-    a: 'Not necessarily. It gives local runtime work a convergence point. Existing logs can still exist, but Daemon8 is where agents and developers can query the live picture together.',
+    a: 'Not necessarily. Existing logs continue to exist as they are. Daemon8 brings their output into one place and gives it structure once it lands.',
   },
   {
     q: 'Is this only for browser work?',
@@ -37,7 +37,7 @@ const faqItems = [
   },
   {
     q: 'Does observation data leave my machine?',
-    a: 'The runtime stream is stored locally. Public copy should continue to describe Daemon8 as a local, durable system unless a future feature deliberately changes that behavior.',
+    a: 'The runtime stream is stored locally, so the work stays close and the context stays yours.',
   },
 ]
 
@@ -72,22 +72,25 @@ function FAQ() {
 
 function SetupCard() {
   return (
-    <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5">
-      <p className="text-[13px] text-d8-text-muted tracking-[0.05em] mb-3" style={{ fontWeight: 500 }}>
+    <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 md:p-6">
+      <p className="text-[13px] text-d8-text-muted tracking-[0.05em] mb-5" style={{ fontWeight: 500 }}>
         QUICK START
       </p>
-      <div className="space-y-4">
-        <div>
-          <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-1" style={{ fontWeight: 500 }}>
-            STEP 01
+      <div className="grid gap-5 md:grid-cols-3 md:gap-6">
+        <div className="min-w-0">
+          <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>
+            STEP 01 &mdash; SIGN UP
           </p>
-          <p className="text-[14px] text-d8-text">
+          <p className="text-[14px] text-d8-text leading-relaxed">
             Create your account and verify your email.
           </p>
+          <p className="mt-1.5 text-[13px] text-d8-text-muted leading-relaxed">
+            Your setup command is tied to that account.
+          </p>
         </div>
-        <div>
-          <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-1" style={{ fontWeight: 500 }}>
-            STEP 02
+        <div className="min-w-0">
+          <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>
+            STEP 02 &mdash; INSTALL
           </p>
           <HighlightedCodeBlock
             code={`curl -fsSL https://daemon8.ai/install/YOUR_TOKEN | sh`}
@@ -96,10 +99,13 @@ function SetupCard() {
             showCopyButton={false}
             className="my-0 rounded-[6px]"
           />
+          <p className="mt-2 text-[13px] text-d8-text-muted leading-relaxed">
+            Downloads, verifies your token, and starts the daemon.
+          </p>
         </div>
-        <div>
-          <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-1" style={{ fontWeight: 500 }}>
-            STEP 03
+        <div className="min-w-0">
+          <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>
+            STEP 03 &mdash; CONNECT
           </p>
           <HighlightedCodeBlock
             code={`daemon8 setup`}
@@ -107,11 +113,11 @@ function SetupCard() {
             showHeader={false}
             className="my-0 rounded-[6px]"
           />
+          <p className="mt-2 text-[13px] text-d8-text-muted leading-relaxed">
+            Writes MCP configs for Claude Code, Cursor, Windsurf, and more.
+          </p>
         </div>
       </div>
-      <p className="mt-4 text-[13px] text-d8-text-muted">
-        Setup writes MCP configuration for supported tools, then your agents can start reading the stream.
-      </p>
     </div>
   )
 }
@@ -135,7 +141,7 @@ export function HomepagePage() {
             </p>
             <p className="mt-6 text-[16px] text-d8-text-muted leading-relaxed max-w-[620px]">
               Daemon8 gives that noise one home, one reference point, and one shared stream where
-              agents can instantly find signal, collaborate, and operate with real autonomy.
+              agents can instantly find signal, collaborate, and act with informed autonomy.
             </p>
             <div className="mt-9 flex flex-col sm:flex-row gap-3">
               <Link
@@ -156,30 +162,7 @@ export function HomepagePage() {
             </div>
           </div>
 
-          <div className="mt-12 grid gap-4 lg:grid-cols-[1.3fr_0.9fr]">
-            <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 md:p-6">
-              <p className="text-[13px] text-d8-text-muted tracking-[0.05em] mb-3" style={{ fontWeight: 500 }}>
-                THE PROBLEM
-              </p>
-              <div className="space-y-4 text-[15px] text-d8-text-muted leading-relaxed">
-                <p>
-                  From day one, developers start learning the maze: which systems log where, which
-                  files matter, and which tools hide the rest.
-                </p>
-                <p>
-                  Somewhere along the way, that even started passing for competence, as if
-                  remembering log paths were a measure of how well someone can reason about a
-                  system.
-                </p>
-                <p>
-                  As agentic programming pushes harder on productivity, it forces us to revisit the
-                  very foundations of what we long treated as conventional.
-                </p>
-                <p className="text-d8-text">
-                  Daemon8 flips the paradigm, from 1st principles.
-                </p>
-              </div>
-            </div>
+          <div className="mt-12">
             <SetupCard />
           </div>
         </div>
@@ -208,7 +191,7 @@ export function HomepagePage() {
                 </p>
                 <p>
                   More local sources come next. Longer term, the same convention can extend across
-                  machines and servers without giving up the idea of one queryable working trace.
+                  machines and servers without giving up the idea of one queryable stream.
                 </p>
               </div>
             </div>
@@ -238,29 +221,30 @@ export function HomepagePage() {
               </h3>
               <div className="mt-4 space-y-4 text-[15px] text-d8-text-muted leading-relaxed">
                 <p>
-                  It is supposed to be. Rust is built for high-concurrency work like this, and
-                  Daemon8 leans into that with a multi-stage durability model designed for sustained
-                  local load instead of fragile demos.
+                  Daemon8 is a Rust daemon. Written for sustained, high-concurrency work — not
+                  demo conditions. The multi-stage durability model holds up under real agent
+                  load without needing to be babysat.
                 </p>
                 <p>
-                  SQLite is part of the advantage, not a compromise. Local writes are fast. The
-                  stream stays durable. The system remains small enough to trust.
+                  SQLite with WAL mode keeps local writes fast and the stream durable. The system
+                  stays small enough to trust and fast enough to not think about.
                 </p>
               </div>
             </div>
 
             <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 md:p-6">
               <h3 className="text-[22px] md:text-[28px] tracking-[-0.02em] text-d8-text">
-                Signal, not flood.
+                Signal, not noise.
               </h3>
               <div className="mt-4 space-y-4 text-[15px] text-d8-text-muted leading-relaxed">
                 <p>
-                  Daemon8 gives you checkpoints, tags, queries, and structured data so each agent
-                  can work from a specific lens instead of the full flood.
+                  Every agent gets a filtered lens: checkpoints for incremental polling, kind tags
+                  to narrow by signal type, origin patterns to isolate a specific app or browser
+                  tab, full-text search across payloads.
                 </p>
                 <p>
-                  The point is not to dump everything on every model. The point is to give each
-                  agent the precise slice it should be seeing and nothing more.
+                  The goal is not to surface everything. It is to give each agent exactly what it
+                  should be seeing — and nothing it shouldn't.
                 </p>
               </div>
             </div>

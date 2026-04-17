@@ -79,11 +79,31 @@ export async function getLicenseDevices(licenseId: string, request: Request): Pr
   return res.json()
 }
 
-export async function destroySession(request: Request): Promise<void> {
-  await apiFetch('/api/auth/logout', {
+export async function loginWithEmail(
+  email: string,
+  password: string,
+  request: Request,
+): Promise<{ user: User; setCookie: string | null }> {
+  const res = await apiFetch('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+    headers: forwardCookie(request),
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
+    throw new Error(data.error ?? data.message ?? 'Invalid credentials. Please try again.')
+  }
+  const user = await res.json()
+  const setCookie = res.headers.get('set-cookie')
+  return { user, setCookie }
+}
+
+export async function destroySession(request: Request): Promise<string | null> {
+  const res = await apiFetch('/api/auth/logout', {
     method: 'POST',
     headers: forwardCookie(request),
   })
+  return res.headers.get('set-cookie')
 }
 
 export async function registerWithEmail(email: string): Promise<{ status: 'created' | 'pending' | 'exists' }> {

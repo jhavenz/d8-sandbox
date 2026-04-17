@@ -4,19 +4,15 @@ import { verifyEmailFn } from '#/lib/server'
 export const Route = createFileRoute('/verify-email')({
   head: () => ({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] }),
   validateSearch: (search: Record<string, unknown>) => ({
-    id: (search.id as string) || '',
-    hash: (search.hash as string) || '',
-    expires: (search.expires as string) || '',
-    signature: (search.signature as string) || '',
+    verify_path: (search.verify_path as string) || '',
   }),
   loaderDeps: ({ search }) => search,
   loader: async ({ deps }) => {
-    const { id, hash, expires, signature } = deps
-    if (!id || !hash) {
+    const { verify_path } = deps
+    if (!verify_path) {
       return { ok: false as const, error: 'Invalid verification link.' }
     }
-    const verifyPath = `/api/auth/verify-email/${encodeURIComponent(id)}/${encodeURIComponent(hash)}?expires=${expires}&signature=${signature}`
-    return verifyEmailFn({ data: { verifyPath } })
+    return verifyEmailFn({ data: { verifyPath: verify_path } })
   },
   component: VerifyEmailPage,
 })
@@ -41,11 +37,11 @@ function VerifyEmailPage() {
             setup command.
           </p>
           <a
-            href="/dashboard"
+            href="/login"
             className="px-6 py-3 bg-d8-primary text-d8-bg rounded-[4px] text-[14px] hover:opacity-90 transition-opacity"
             style={{ fontWeight: 600 }}
           >
-            Go to Dashboard
+            Sign In
           </a>
         </div>
       </div>

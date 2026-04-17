@@ -1,6 +1,5 @@
 @php
     $siteUrl = rtrim((string) config('daemon8.site_url'), '/');
-    $wordmark = "{$siteUrl}/wordmark.png";
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -17,7 +16,7 @@
                     <!-- Logo -->
                     <tr>
                         <td align="center" style="padding: 48px 40px 24px 40px;">
-                            <img src="{{ $wordmark }}" alt="Daemon8" height="48" style="height: 48px; width: auto; display: block; border: 0;">
+                            <img src="{{ $siteUrl }}/icon-192.png" alt="Daemon8" height="48" width="48" style="height: 48px; width: 48px; display: block; border: 0; border-radius: 8px;">
                         </td>
                     </tr>
 
