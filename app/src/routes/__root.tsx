@@ -18,11 +18,11 @@ export const Route = createRootRoute({
       { name: 'description', content: 'Centralized logging for rich agentic autonomy. Daemon8 gives scattered runtime output one home — one local, durable, queryable stream for developers and AI agents.' },
       { property: 'og:site_name', content: 'Daemon8' },
       { property: 'og:type', content: 'website' },
-      { property: 'og:image', content: 'https://daemon8.ai/og-image.png?v=2' },
+      { property: 'og:image', content: 'https://daemon8.ai/og-image-left.png' },
       { property: 'og:image:width', content: '1200' },
       { property: 'og:image:height', content: '630' },
       { name: 'twitter:card', content: 'summary_large_image' },
-      { name: 'twitter:image', content: 'https://daemon8.ai/og-image.png?v=2' },
+      { name: 'twitter:image', content: 'https://daemon8.ai/og-image-left.png' },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       jsonLd(organizationSchema()) as any,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
