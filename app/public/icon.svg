@@ -1,29 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 40 40">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 16 16">
   <style>
-    .d8-bg { fill: #0B1120; }
-    .d8-df { fill: #0B1120; }
-    .d8-p { stroke: #6C9EF8; }
-    .d8-pf { fill: #6C9EF8; }
-    .d8-m { stroke: #8B949E; }
+    .bg { fill: #0B1120; }
+    .pf { fill: #D4D4D4; }
+    .ps { stroke: #D4D4D4; }
     @media (prefers-color-scheme: light) {
-      .d8-bg { fill: #FFFFFF; }
-      .d8-df { fill: #FFFFFF; }
-      .d8-p { stroke: #2563EB; }
-      .d8-pf { fill: #2563EB; }
-      .d8-m { stroke: #1E293B; }
+      .bg { fill: #FFFFFF; }
+      .pf { fill: #1A1A1A; }
+      .ps { stroke: #1A1A1A; }
     }
   </style>
-  <rect width="40" height="40" class="d8-bg"/>
-  <line x1="20" y1="-1.8" x2="20" y2="38" stroke-width="0.7" stroke-linecap="round" opacity="0.58" class="d8-p"/>
-  <circle cx="20" cy="13" r="6.35" class="d8-df"/>
-  <circle cx="20" cy="27" r="6.35" class="d8-df"/>
-  <circle cx="20" cy="13" r="6.5" stroke-width="1.4" fill="none" class="d8-p"/>
-  <circle cx="20" cy="27" r="6.5" stroke-width="1.4" fill="none" class="d8-p"/>
-  <circle cx="20" cy="13" r="4.7" stroke-width="0.4" fill="none" opacity="0.38" class="d8-p"/>
-  <circle cx="20" cy="13" r="3.0" stroke-width="0.38" fill="none" opacity="0.28" class="d8-p"/>
-  <circle cx="20" cy="27" r="4.7" stroke-width="0.4" fill="none" opacity="0.38" class="d8-p"/>
-  <circle cx="20" cy="27" r="3.0" stroke-width="0.38" fill="none" opacity="0.28" class="d8-p"/>
-  <circle cx="20" cy="13" r="0.52" opacity="0.88" class="d8-pf"/>
-  <circle cx="20" cy="27" r="0.52" opacity="0.88" class="d8-pf"/>
-  <path d="M 23.21 1.78 A 18.5 18.5 0 1 1 16.79 1.78" stroke-width="1.0" fill="none" opacity="0.45" stroke-linecap="butt" class="d8-m"/>
+  <rect width="16" height="16" class="bg"/>
+  <circle cx="8" cy="4.5" r="3.0" class="pf"/>
+  <circle cx="8" cy="4.5" r="1.6" class="bg"/>
+  <circle cx="8" cy="11.5" r="3.0" class="pf"/>
+  <circle cx="8" cy="11.5" r="1.6" class="bg"/>
+  <line x1="8" y1="0" x2="8" y2="16" stroke-width="1.0" class="ps"/>
 </svg>
