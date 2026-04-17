@@ -86,9 +86,9 @@ export function HomepagePage() {
               Log files are everywhere at present.
             </h1>
             <p className="mt-6 text-[15px] md:text-[18px] text-d8-text leading-relaxed max-w-[560px]">
-              Most devs know the routine all too well: log files and error output is scattered
-              throughout the system. Agentic programming has surfaced this new &lsquo;relay tax&rsquo; that all
-              of us are paying every day.
+              Log and error output currently gets scattered across the system, no convention, no
+              predictability. Call it the relay tax &mdash; we&rsquo;re all paying it daily, almost
+              standing in defiance of what our agentic future requires.
             </p>
             <p className="mt-5 text-[14px] md:text-[16px] text-d8-text-muted leading-relaxed max-w-[560px]">
               Daemon8 gives that noise one home, one reference point, and one shared stream where
