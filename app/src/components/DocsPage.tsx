@@ -177,6 +177,14 @@ export function DocsPage() {
               <span>Search</span>
               <kbd className="text-[11px] text-d8-text-muted/60 ml-1">⌘K</kbd>
             </button>
+            <a
+              href="https://github.com/havy-tech/daemon8-community"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+            >
+              GitHub
+            </a>
             <Link
               to="/"
               className="text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"

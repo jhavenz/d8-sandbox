@@ -110,15 +110,6 @@ export function HomepagePage() {
               >
                 Read Docs
               </Link>
-              <a
-                href="https://github.com/havy-tech/daemon8-community"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center px-6 py-3 border border-d8-border text-d8-text-muted rounded-[4px] text-[14px] tracking-[0.02em] hover:bg-d8-surface-1 hover:text-d8-text transition-colors duration-200"
-                style={{ fontWeight: 500 }}
-              >
-                GitHub
-              </a>
             </div>
           </div>
         </div>
