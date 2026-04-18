@@ -38,6 +38,7 @@ class StripeService
             // {CHECKOUT_SESSION_ID} is a Stripe template variable expanded server-side.
             // The dashboard reads session_id from the URL to call the re-verify endpoint
             // and confirm the license is active before prompting a daemon restart.
+            'allow_promotion_codes' => true,
             'success_url' => "{$siteUrl}/dashboard?checkout=success&session_id={CHECKOUT_SESSION_ID}",
             'cancel_url' => "{$siteUrl}/dashboard",
         ]);
