@@ -7,6 +7,8 @@ import { MDXContent } from '@content-collections/mdx/react'
 import { DOCS_GROUPS, type DocsGroup } from '#/content/groups'
 import { mdxComponents } from './MdxComponents'
 import { DocsSearch } from './DocsSearch'
+import { getSession } from '#/lib/server'
+import type { User } from '#/lib/api'
 
 type DocsParams = {
   slug?: string
@@ -122,6 +124,11 @@ export function DocsPage() {
   const slug = params.slug
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [user, setUser] = useState<User | null>(null)
+
+  useEffect(() => {
+    getSession().then(setUser).catch(() => {})
+  }, [])
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -154,20 +161,21 @@ export function DocsPage() {
   return (
     <div className="min-h-screen">
       <header className="border-b border-d8-border h-16 flex items-center sticky top-0 bg-d8-bg/95 backdrop-blur-[4px] z-40">
-        <div className="mx-auto max-w-[1040px] w-full grid grid-cols-3 items-center px-4">
-          <div className="flex items-center gap-4">
+        <div className="mx-auto max-w-[1040px] w-full flex items-center px-4">
+          <div className="flex items-center gap-3 md:gap-4 min-w-0">
             <button
               onClick={() => setSidebarOpen((open) => !open)}
-              className="md:hidden text-d8-text-muted"
+              className="md:hidden text-d8-text-muted shrink-0"
               aria-label="Toggle docs navigation"
             >
               {sidebarOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
-            <Link to="/">
-              <Wordmark size="md" />
+            <Link to="/" className="shrink-0">
+              <span className="md:hidden"><Wordmark size="sm" /></span>
+              <span className="hidden md:inline"><Wordmark size="md" /></span>
             </Link>
           </div>
-          <div className="hidden md:flex justify-center">
+          <div className="hidden md:flex flex-1 justify-center">
             <button
               onClick={() => setSearchOpen(true)}
               className="flex items-center gap-2 text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200 border border-d8-border rounded-[6px] px-3 py-1.5"
@@ -178,7 +186,15 @@ export function DocsPage() {
               <kbd className="text-[11px] text-d8-text-muted/60 ml-1">⌘K</kbd>
             </button>
           </div>
-          <div className="flex items-center justify-end gap-5">
+          <div className="flex items-center justify-end gap-5 ml-auto">
+            {user && (
+              <Link
+                to="/dashboard"
+                className="text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+              >
+                Dashboard
+              </Link>
+            )}
             <a
               href="/#contact"
               className="hidden md:inline text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
@@ -195,7 +211,7 @@ export function DocsPage() {
             </a>
             <Link
               to="/"
-              className="text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+              className={`${user ? 'hidden md:inline' : ''} text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200`}
             >
               &larr; daemon8.ai
             </Link>

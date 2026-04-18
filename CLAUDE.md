@@ -107,6 +107,35 @@ Before writing any non-trivial logic, find a proven library for it. Custom code 
 
 Rolling our own is only justified when: (1) no library exists, (2) the only option is unmaintained/insecure, or (3) the dependency cost clearly outweighs the implementation cost.
 
+## App Environment Rules
+
+### OAuth URL rule (do not break)
+
+`OAUTH_BASE_URL` in `app/.env` decides where the browser goes when a user clicks "Continue with Google" or "Continue with GitHub":
+
+- **Local dev**: `http://localhost:8977` (frontend `:3000` and backend `:8977` are different origins)
+- **Production**: empty — Caddy proxies `/api/*` on the same origin
+
+The code in `app/src/lib/api.ts` is deliberately simple:
+
+```ts
+const OAUTH_BASE = process.env.OAUTH_BASE_URL ?? ''
+```
+
+Do NOT add a `NODE_ENV` fallback. Do NOT infer from `LARAVEL_API_URL`. Do NOT introduce a "smart" default. Every previous "smart" fallback has resulted in production redirecting users to `localhost:8977`.
+
+**Triage if local OAuth buttons 404**:
+1. Check that `OAUTH_BASE_URL=http://localhost:8977` is in `app/.env`
+2. Restart the dev server — env is read once at module-load time
+3. Verify: `curl -s http://localhost:3000/login | strings | grep apiBase` → `apiBase:"http://localhost:8977"`
+
+**Triage if production OAuth buttons redirect to localhost**:
+1. `ssh havytech 'grep OAUTH_BASE_URL /var/www/daemon8.ai/app/.env'` — the value must be empty
+2. If non-empty: clear it, then `ssh havytech 'pm2 restart daemon8-app'`
+3. The boot log (`pm2 logs daemon8-app`) prints a `[daemon8] OAUTH_BASE_URL is "..."` error on any misconfiguration
+
+See also: `.aimind/DEPLOY.md` §OAuth Config, `app/.env.example`, `app/server-entry.js` boot guard.
+
 ## Conventions
 
 - `Observation` is the universal type across all crates

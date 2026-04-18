@@ -104,7 +104,7 @@ const faqItems = [
   },
   {
     q: 'Which AI tools are compatible?',
-    a: 'Any tool that supports the Model Context Protocol (MCP): Claude Code, Cursor, Windsurf, Opencode, and others. Daemon8 writes MCP configs for supported tools automatically during setup.',
+    a: 'Any tool that supports the Model Context Protocol (MCP): Claude Code, Cursor, Windsurf, Gemini CLI, Opencode, and others. Daemon8 writes MCP configs for supported tools automatically during setup.',
   },
   {
     q: 'Does Daemon8 send my data to the cloud?',
@@ -243,7 +243,7 @@ export function LandingPage() {
             Your agents stop waiting on you.
           </h2>
           <p className="text-[16px] text-d8-text-muted leading-relaxed mb-8 max-w-[600px]">
-            Claude Code, Cursor, Windsurf, and anything else speaking MCP can connect to the
+            Claude Code, Cursor, Windsurf, Gemini CLI, and anything else speaking MCP can connect to the
             same daemon. An agent working in one tool can pick up context written in another
             without a handoff doc or a pasted recap.
           </p>
@@ -311,7 +311,7 @@ export function LandingPage() {
                   className="my-0"
                 />
                 <p className="text-[13px] text-d8-text-muted mt-2">
-                  This writes MCP configs for Claude Code, Cursor, Windsurf, and more. Add a new tool later and run it again.
+                  This writes MCP configs for Claude Code, Cursor, Windsurf, Gemini CLI, and more. Add a new tool later and run it again.
                 </p>
               </div>
             </div>

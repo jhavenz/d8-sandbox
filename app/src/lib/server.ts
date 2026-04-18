@@ -1,10 +1,40 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, getResponseHeaders } from '@tanstack/react-start/server'
 import * as api from '#/lib/api'
+import type { User } from '#/lib/api'
+
+// In-memory HEAD cache for avatar URLs. Keyed by URL, values persist for the
+// lifetime of the Node process. OAuth provider avatars rarely change, and a
+// broken URL stays broken, so short-term caching is safe.
+const avatarValidity = new Map<string, boolean>()
+
+async function isAvatarReachable(url: string): Promise<boolean> {
+  const cached = avatarValidity.get(url)
+  if (cached !== undefined) return cached
+  try {
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), 2500)
+    const res = await fetch(url, { method: 'HEAD', redirect: 'follow', signal: ctrl.signal })
+    clearTimeout(timer)
+    const ok = res.ok && (res.headers.get('content-type') ?? '').startsWith('image/')
+    avatarValidity.set(url, ok)
+    return ok
+  } catch {
+    avatarValidity.set(url, false)
+    return false
+  }
+}
+
+async function sanitizeAvatar(user: User | null): Promise<User | null> {
+  if (!user || !user.avatar_url) return user
+  const ok = await isAvatarReachable(user.avatar_url)
+  return ok ? user : { ...user, avatar_url: null }
+}
 
 export const getSession = createServerFn({ method: 'GET' }).handler(async () => {
   const request = getRequest()
-  return api.getUser(request)
+  const user = await api.getUser(request)
+  return sanitizeAvatar(user)
 })
 
 export const getLicenses = createServerFn({ method: 'GET' }).handler(async () => {

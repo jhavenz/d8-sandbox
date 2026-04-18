@@ -1,8 +1,19 @@
+// OAuth base URL for redirecting the browser to /api/auth/<provider>.
+//
+// Rule: one variable, one effect.
+//   - Local dev: must be set (e.g. "http://localhost:8977") because the
+//     frontend on :3000 and the backend on :8977 are different origins.
+//     Relative URLs would hit Vite and 404.
+//   - Production: MUST be empty. Caddy proxies /api/* to Laravel on the
+//     same origin, so the browser uses relative URLs. Any non-empty value
+//     here will send every OAuth click off-origin and break sign-in.
+//
+// Do NOT add a NODE_ENV-based fallback. Every time that's been tried,
+// someone pastes the local value into prod and breaks sign-in. See
+// CLAUDE.md §App Environment Rules and server-entry.js boot guard.
 const API_BASE = process.env.LARAVEL_API_URL ?? ''
-const OAUTH_BASE =
-  process.env.OAUTH_BASE_URL ??
-  (process.env.NODE_ENV === 'development' ? (process.env.LARAVEL_API_URL ?? '') : '')
-const SITE_URL = process.env.SITE_URL!
+const OAUTH_BASE = process.env.OAUTH_BASE_URL ?? ''
+const SITE_URL = process.env.SITE_URL ?? ''
 
 export interface User {
   id: string

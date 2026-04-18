@@ -30,6 +30,31 @@ const docsLinks = [
   { label: 'SDK docs', href: 'https://daemon8.ai/docs/sdk' },
 ]
 
+function avatarFallbackUrl(user: User): string {
+  const seed = user.name?.trim() || user.email
+  return `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(seed)}&backgroundColor=2a2a3a,3a3a52,4a4a6a&textColor=ffffff&fontWeight=600`
+}
+
+function Avatar({ user, size }: { user: User; size: number }) {
+  const fallback = avatarFallbackUrl(user)
+  const [src, setSrc] = useState(user.avatar_url || fallback)
+  useEffect(() => {
+    setSrc(user.avatar_url || fallback)
+  }, [user.avatar_url, fallback])
+  return (
+    <img
+      src={src}
+      alt=""
+      width={size}
+      height={size}
+      referrerPolicy="no-referrer"
+      onError={() => { if (src !== fallback) setSrc(fallback) }}
+      className="rounded-full bg-d8-surface-3"
+      style={{ width: size, height: size }}
+    />
+  )
+}
+
 function AccountMenu({ user, onOpenProfile }: { user: User; onOpenProfile: () => void }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -53,8 +78,6 @@ function AccountMenu({ user, onOpenProfile }: { user: User; onOpenProfile: () =>
     window.location.href = '/'
   }
 
-  const initial = (user.name?.[0] ?? user.email[0]).toUpperCase()
-
   return (
     <div ref={ref} className="relative">
       <button
@@ -63,13 +86,7 @@ function AccountMenu({ user, onOpenProfile }: { user: User; onOpenProfile: () =>
         aria-haspopup="menu"
         aria-expanded={open}
       >
-        {user.avatar_url ? (
-          <img src={user.avatar_url} alt="" className="w-7 h-7 rounded-full" />
-        ) : (
-          <span className="w-7 h-7 rounded-full bg-d8-surface-3 border border-d8-border-bright flex items-center justify-center text-[12px] text-d8-text-muted" style={{ fontWeight: 600 }}>
-            {initial}
-          </span>
-        )}
+        <Avatar user={user} size={28} />
         <ChevronDown size={14} className="text-d8-text-muted" />
       </button>
 
@@ -89,6 +106,14 @@ function AccountMenu({ user, onOpenProfile }: { user: User; onOpenProfile: () =>
           >
             Profile
           </button>
+          <Link
+            to="/docs"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="block w-full text-left px-3 py-2 text-[13px] text-d8-text-muted hover:text-d8-text hover:bg-d8-surface-2 transition-colors duration-150"
+          >
+            Docs
+          </Link>
           <button
             role="menuitem"
             onClick={handleSignOut}
@@ -102,10 +127,18 @@ function AccountMenu({ user, onOpenProfile }: { user: User; onOpenProfile: () =>
   )
 }
 
-function DashHeader({ user, onOpenProfile }: { user: User; onOpenProfile: () => void }) {
+function DashHeader({
+  user,
+  onOpenProfile,
+  contentMaxWidth,
+}: {
+  user: User
+  onOpenProfile: () => void
+  contentMaxWidth: string
+}) {
   return (
     <header className="border-b border-d8-border h-16 flex items-center px-4">
-      <div className="mx-auto max-w-[720px] w-full flex items-center justify-between">
+      <div className={`mx-auto ${contentMaxWidth} w-full flex items-center justify-between`}>
         <Link to="/"><Wordmark size="sm" /></Link>
         <AccountMenu user={user} onOpenProfile={onOpenProfile} />
       </div>
@@ -124,8 +157,6 @@ function ProfileModal({
   onClose: () => void
   onSetPassword: () => void
 }) {
-  const initial = (user.name?.[0] ?? user.email[0]).toUpperCase()
-
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center px-4"
@@ -134,13 +165,7 @@ function ProfileModal({
     >
       <div className="w-full max-w-[420px] border border-d8-border rounded-[8px] bg-d8-surface-1 p-6">
         <div className="flex items-center gap-3 mb-5">
-          {user.avatar_url ? (
-            <img src={user.avatar_url} alt="" className="w-12 h-12 rounded-full" />
-          ) : (
-            <span className="w-12 h-12 rounded-full bg-d8-surface-3 border border-d8-border-bright flex items-center justify-center text-[18px] text-d8-text-muted" style={{ fontWeight: 600 }}>
-              {initial}
-            </span>
-          )}
+          <Avatar user={user} size={48} />
           <div className="min-w-0">
             {user.name && <p className="text-[15px] text-d8-text truncate" style={{ fontWeight: 500 }}>{user.name}</p>}
             <p className="text-[13px] text-d8-text-muted truncate">{user.email}</p>
@@ -208,29 +233,31 @@ function AccountRow({
   onLearnMore?: () => void
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 mb-6">
-      <span className="text-[13px] text-d8-text-muted">{email}</span>
-      <span
-        className={`text-[11px] tracking-[0.06em] border rounded-[3px] px-1.5 py-0.5 ${
-          tier === 'pro'
-            ? 'border-d8-pro/40 text-d8-pro'
-            : 'border-d8-border text-d8-text-muted'
-        }`}
-        style={{ fontWeight: 600 }}
-      >
-        {tier.toUpperCase()}
-      </span>
+    <div className="mb-6 border border-d8-border rounded-[8px] bg-d8-surface-1 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
+      <div className="flex items-center gap-2 min-w-0 flex-1">
+        <span className="text-[13px] text-d8-text-muted truncate">{email}</span>
+        <span
+          className={`shrink-0 text-[11px] tracking-[0.06em] border rounded-[3px] px-1.5 py-0.5 ${
+            tier === 'pro'
+              ? 'border-d8-pro/40 text-d8-pro'
+              : 'border-d8-border text-d8-text-muted'
+          }`}
+          style={{ fontWeight: 600 }}
+        >
+          {tier.toUpperCase()}
+        </span>
+      </div>
       {tier === 'free' && onUpgrade && (
-        <div className="ml-auto flex items-center gap-2">
+        <div className="inline-flex self-stretch sm:self-auto border border-d8-border-bright rounded-[4px] overflow-hidden shrink-0">
           <button
             onClick={onLearnMore}
-            className="px-3 py-1.5 text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+            className="flex-1 sm:flex-initial px-3 py-1.5 text-[13px] text-d8-text-muted hover:text-d8-text hover:bg-d8-surface-2 transition-colors duration-200 border-r border-d8-border-bright"
           >
             Learn more
           </button>
           <button
             onClick={onUpgrade}
-            className="px-3 py-1.5 bg-d8-primary text-d8-bg rounded-[4px] text-[13px] hover:opacity-90 transition-opacity duration-200"
+            className="flex-1 sm:flex-initial px-3 py-1.5 bg-d8-primary text-d8-bg text-[13px] hover:opacity-90 transition-opacity duration-200"
             style={{ fontWeight: 600 }}
           >
             Upgrade
@@ -471,7 +498,11 @@ export function DashboardPage() {
 
   return (
     <div className="min-h-screen">
-      <DashHeader user={user} onOpenProfile={() => setShowProfileModal(true)} />
+      <DashHeader
+        user={user}
+        onOpenProfile={() => setShowProfileModal(true)}
+        contentMaxWidth={isPro ? 'max-w-[720px]' : 'max-w-[560px]'}
+      />
 
       <div className="mx-auto max-w-[720px] px-4 py-10">
         {checkoutSuccess && (
@@ -521,7 +552,7 @@ export function DashboardPage() {
             <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">
               <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-1" style={{ fontWeight: 500 }}>MCP CONFIGURATION</p>
               <p className="text-[13px] text-d8-text-muted mb-0">
-                Add this to your tool's MCP config, or run <code className="font-mono text-d8-text text-[12px]">daemon8 setup</code> to write it automatically for Claude Code, Cursor, and Windsurf.
+                Add this to your tool's MCP config, or run <code className="font-mono text-d8-text text-[12px]">daemon8 setup</code> to write it automatically for Claude Code, Cursor, Windsurf, and Gemini CLI.
               </p>
               <McpConfigTabs />
             </div>
@@ -615,7 +646,7 @@ export function DashboardPage() {
             <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">
               <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-1" style={{ fontWeight: 500 }}>MCP CONFIGURATION</p>
               <p className="text-[13px] text-d8-text-muted mb-0">
-                Add this to your tool's MCP config, or run <code className="font-mono text-d8-text text-[12px]">daemon8 setup</code> to write it automatically for Claude Code, Cursor, and Windsurf.
+                Add this to your tool's MCP config, or run <code className="font-mono text-d8-text text-[12px]">daemon8 setup</code> to write it automatically for Claude Code, Cursor, Windsurf, and Gemini CLI.
               </p>
               <McpConfigTabs />
             </div>

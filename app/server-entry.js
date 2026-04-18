@@ -5,6 +5,24 @@ import { tryHandleInstall } from "./install-handler.js";
 const port = parseInt(process.env.PORT || "3007");
 const host = process.env.HOST || "0.0.0.0";
 
+// --- OAuth config sanity check --------------------------------------------
+// Misconfiguring OAUTH_BASE_URL has caused production sign-in outages. Fail
+// loud at boot rather than silent 404s or off-origin redirects in the browser.
+// See CLAUDE.md §App Environment Rules for the full rule.
+{
+  const site = process.env.SITE_URL ?? "";
+  const oauth = process.env.OAUTH_BASE_URL ?? "";
+  if (!site) {
+    console.error("[daemon8] SITE_URL is unset. Set it to https://daemon8.ai (prod) or http://localhost:3000 (dev).");
+  }
+  if (site.includes("localhost") && !oauth.startsWith("http://localhost")) {
+    console.error(`[daemon8] OAUTH_BASE_URL must be an absolute http://localhost:* URL for local dev. Got: "${oauth}". OAuth buttons will 404.`);
+  }
+  if (site && !site.includes("localhost") && oauth) {
+    console.error(`[daemon8] OAUTH_BASE_URL is "${oauth}" but SITE_URL is "${site}". Production must leave OAUTH_BASE_URL empty — any non-empty value redirects users off-origin.`);
+  }
+}
+
 createServer(async (req, res) => {
   const protocol = req.headers["x-forwarded-proto"] || "http";
   const url = new URL(req.url, `${protocol}://${req.headers.host}`);

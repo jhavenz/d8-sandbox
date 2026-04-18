@@ -18,7 +18,7 @@ export function McpConfigTabs() {
         lang: 'bash',
         code: 'daemon8 setup',
         helper:
-          'Detects Claude Code, Cursor, and Windsurf. Writes the MCP config each supported tool already expects.',
+          'Detects Claude Code, Cursor, Windsurf, and Gemini CLI. Writes the MCP config each supported tool already expects.',
       }}
       manual={{
         label: 'Manual JSON',
