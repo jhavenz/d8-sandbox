@@ -112,7 +112,7 @@ export function HomepagePage() {
                   className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-d8-primary text-d8-bg rounded-[4px] text-[14px] tracking-[0.02em] hover:opacity-90 transition-opacity duration-200"
                   style={{ fontWeight: 600 }}
                 >
-                  Login
+                  Get Started
                   <ArrowRight size={15} />
                 </Link>
               )}
