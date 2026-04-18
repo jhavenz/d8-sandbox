@@ -54,8 +54,7 @@ Each license key is a string PK: `f_` (free) or `k_` (pro) prefix + 24 random al
 
 - **Free**: perpetual, auto-created on first OAuth login or email registration. Key prefix `f_`. No Stripe, no expiry.
 - **Pro**: $100/yr, unlimited devices. Stripe subscription. Key prefix `k_`. `expires_at` extended by 1 year on each `invoice.paid` webhook.
-- **Machine tracking**: `machine` (hardware SHA256 hash) and `machine_id` (UUID v4 from setup) are recorded for analytics only -- neither blocks entitlement across devices.
-- **Deactivation**: reserved for future use (e.g. lost/stolen device removal).
+- **Machine tracking**: `machine` (hardware SHA256 hash) and `machine_id` (UUID v4 from setup) are recorded in `machine_pings` for analytics only -- neither blocks entitlement. Unlimited devices on Pro.
 
 A user has one license covering all their devices.
 
@@ -64,7 +63,7 @@ A user has one license covering all their devices.
 `POST /api/validate` with `{key, machine}`:
 1. Validates key format (`f_` or `k_` prefix, max 30 chars)
 2. Finds license, checks expiry (402 if expired without paid subscription)
-3. Binds to machine on first call, rejects mismatched machines (403)
+3. Updates `last_verified_at`; machine data recorded for analytics only — no binding, no rejection across devices
 4. Signs a token with Ed25519 (`LicenseSigningService`) valid for 48 hours
 5. Returns the signed token as `text/plain`
 
@@ -98,7 +97,7 @@ Pre-launch signup for non-macOS users. Double opt-in via token confirmation. The
 ```
 routes/api.php                              -- all API routes (no web routes used)
 bootstrap/app.php                           -- middleware stack (session on API routes)
-config/daemon8.php                          -- token_validity_hours, license_private_key, site_url, reassignment limits
+config/daemon8.php                          -- token_validity_hours, license_private_key, site_url
 config/services.php                         -- google, github, stripe, resend credentials
 config/cors.php                             -- CORS for marketing site origin
 app/Http/Controllers/AuthController.php     -- OAuth flow, email/password login, session

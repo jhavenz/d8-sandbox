@@ -5,8 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\License;
 use App\Models\MachinePing;
 use App\Services\LicenseService;
-use App\Services\ReassignmentLimitException;
-use App\Services\ReassignmentService;
 use App\Services\StripeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,18 +13,10 @@ class LicenseController extends Controller
 {
     public function index(
         Request $request,
-        ReassignmentService $reassignments,
         LicenseService $licenseService,
     ): JsonResponse {
         $licenses = $request->user()
             ->licenses()
-            ->with(['reassignments' => function ($query) {
-                $query->where(
-                    'reassigned_at',
-                    '>=',
-                    now()->subDays((int) config('daemon8.reassignment_window_days'))
-                );
-            }])
             ->orderByDesc('created_at')
             ->get();
 
@@ -35,41 +25,16 @@ class LicenseController extends Controller
             $licenses = $licenses->push($free);
         }
 
-        $payload = $licenses->map(function (License $license) use ($reassignments) {
+        $payload = $licenses->map(function (License $license) {
             ['status' => $status, 'days_remaining' => $daysRemaining] = $license->deriveStatus();
             $data = $license->toArray();
             $data['status'] = $status;
             $data['days_remaining'] = $daysRemaining;
-            $data['reassignment_status'] = $reassignments->status($license);
 
             return $data;
         });
 
         return response()->json($payload);
-    }
-
-    public function deactivate(
-        Request $request,
-        License $license,
-        ReassignmentService $reassignments,
-    ): JsonResponse {
-        if ($license->user_id !== $request->user()->id) {
-            abort(403);
-        }
-
-        try {
-            $status = $reassignments->recordAndDeactivate($license);
-        } catch (ReassignmentLimitException $e) {
-            return response()->json([
-                'error' => 'reassignment limit reached',
-                'reassignment_status' => $e->status,
-            ], 429);
-        }
-
-        return response()->json([
-            'ok' => true,
-            'reassignment_status' => $status,
-        ]);
     }
 
     public function remove(

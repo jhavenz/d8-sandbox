@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\License;
-use App\Services\ReassignmentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -14,13 +13,13 @@ use Illuminate\Support\Facades\Log;
  * The setup wizard (daemon/crates/daemon/src/setup.rs) calls:
  *   GET /api/account-summary?key={license_key}&machine={machine_id}
  *
- * Returns tier, license count/index, and reassignment limits so the
- * setup wizard can display account info to the user during install.
+ * Returns tier and license count/index so the setup wizard can display
+ * account info to the user during install.
  * This endpoint uses license-key auth (not session) and is rate-limited to 30/min.
  */
 class AccountSummaryController extends Controller
 {
-    public function show(Request $request, ReassignmentService $reassignments): JsonResponse
+    public function show(Request $request): JsonResponse
     {
         $key = $request->query('key', '');
         if (! $key || (! str_starts_with($key, 'k_') && ! str_starts_with($key, 'f_')) || strlen($key) > 30) {
@@ -45,17 +44,10 @@ class AccountSummaryController extends Controller
         $licenseIndex = $userLicenses->search(fn (License $l) => $l->id === $license->id);
         $licenseIndex = $licenseIndex !== false ? $licenseIndex + 1 : 1;
 
-        $reassignmentsRemaining = 0;
-        if ($license->tier === 'pro') {
-            $reassignmentStatus = $reassignments->status($license);
-            $reassignmentsRemaining = max(0, $reassignmentStatus['limit'] - $reassignmentStatus['used']);
-        }
-
         return response()->json([
             'tier' => $license->tier,
             'license_count' => $licenseCount,
             'license_index' => $licenseIndex,
-            'reassignments_remaining' => $reassignmentsRemaining,
         ]);
     }
 }

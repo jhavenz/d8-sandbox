@@ -44,8 +44,8 @@ class ValidateTest extends TestCase
         ], $overrides));
     }
 
-    // Happy path: first-call binding + signed token return
-    public function test_validate_binds_machine_on_first_call_and_returns_signed_token(): void
+    // Happy path: validate and return signed token; last_verified_at updated
+    public function test_validate_returns_signed_token(): void
     {
         $license = $this->makeLicense();
         RateLimiter::clear('validate-key:'.$license->id);
@@ -63,16 +63,13 @@ class ValidateTest extends TestCase
         $this->assertMatchesRegularExpression('/^[A-Za-z0-9+\/=]+\.[A-Za-z0-9+\/=]+$/', $body);
 
         $license->refresh();
-        $this->assertSame(self::VALID_MACHINE, $license->machine_id);
-        $this->assertNotNull($license->activated_at);
         $this->assertNotNull($license->last_verified_at);
     }
 
-    // Different machine on bound license: machine enforcement removed (analytics only).
-    // Validation succeeds and returns a token regardless of machine mismatch.
-    public function test_validate_allows_different_machine(): void
+    // Any machine can validate — unlimited devices, no binding.
+    public function test_validate_allows_any_machine(): void
     {
-        $license = $this->makeLicense(['machine_id' => self::VALID_MACHINE, 'activated_at' => now()]);
+        $license = $this->makeLicense();
         RateLimiter::clear('validate-key:'.$license->id);
 
         $response = $this->postJson('/api/validate', [
@@ -84,10 +81,10 @@ class ValidateTest extends TestCase
         $this->assertStringContainsString('text/plain', $response->headers->get('Content-Type'));
     }
 
-    // Same-machine repeat call returns a token and updates last_verified_at
-    public function test_validate_same_machine_returns_token(): void
+    // Repeat call from same machine returns a token (idempotent)
+    public function test_validate_repeat_call_returns_token(): void
     {
-        $license = $this->makeLicense(['machine_id' => self::VALID_MACHINE, 'activated_at' => now()->subHour()]);
+        $license = $this->makeLicense();
         RateLimiter::clear('validate-key:'.$license->id);
 
         $response = $this->postJson('/api/validate', [

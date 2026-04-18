@@ -42,9 +42,9 @@ class ValidateController extends Controller
         $osVersion = is_string($request->input('os_version')) ? substr((string) $request->input('os_version'), 0, 64) : null;
         $daemonVersion = is_string($request->input('daemon_version')) ? substr((string) $request->input('daemon_version'), 0, 32) : null;
 
-        // lockForUpdate makes "first call binds the machine" race-safe.
+        // lockForUpdate prevents concurrent validate requests for the same key from racing.
         try {
-            $result = DB::transaction(function () use ($key, $machine) {
+            $result = DB::transaction(function () use ($key) {
                 $license = License::whereKey($key)->lockForUpdate()->first();
 
                 if (! $license) {
@@ -55,15 +55,7 @@ class ValidateController extends Controller
                     return ['status' => 402, 'body' => ['error' => 'subscription expired']];
                 }
 
-                if ($license->machine_id === null) {
-                    $license->update([
-                        'machine_id' => $machine,
-                        'activated_at' => now(),
-                        'last_verified_at' => now(),
-                    ]);
-                } else {
-                    $license->update(['last_verified_at' => now()]);
-                }
+                $license->update(['last_verified_at' => now()]);
 
                 return ['status' => 200, 'license' => $license];
             });

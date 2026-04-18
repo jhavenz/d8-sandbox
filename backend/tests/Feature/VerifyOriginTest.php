@@ -33,35 +33,33 @@ class VerifyOriginTest extends TestCase
             'user_id' => $user->id,
             'email' => $user->email,
             'expires_at' => now()->addYear(),
-            'machine_id' => self::VALID_MACHINE,
-            'activated_at' => now(),
         ]);
     }
 
     // ---- Happy path: matching Origin lets mutating requests through ----
 
-    public function test_deactivate_with_matching_origin_succeeds(): void
+    public function test_reverify_with_matching_origin_succeeds(): void
     {
         $user = $this->makeAuthedUser();
         $license = $this->makeLicense($user);
 
         $response = $this->actingAs($user)
             ->withHeaders(['Origin' => self::SITE])
-            ->postJson("/api/licenses/{$license->id}/deactivate");
+            ->postJson("/api/licenses/{$license->id}/re-verify");
 
         $response->assertOk();
     }
 
     // ---- Cross-site: mismatched Origin rejected with 403 ----
 
-    public function test_deactivate_with_mismatched_origin_is_rejected(): void
+    public function test_reverify_with_mismatched_origin_is_rejected(): void
     {
         $user = $this->makeAuthedUser();
         $license = $this->makeLicense($user);
 
         $response = $this->actingAs($user)
             ->withHeaders(['Origin' => 'https://evil.example.com'])
-            ->postJson("/api/licenses/{$license->id}/deactivate");
+            ->postJson("/api/licenses/{$license->id}/re-verify");
 
         $response->assertStatus(403);
         $response->assertJson(['error' => 'cross-origin request rejected']);
@@ -115,7 +113,7 @@ class VerifyOriginTest extends TestCase
                 'Origin' => null,
                 'Referer' => self::SITE.'/dashboard',
             ])
-            ->postJson("/api/licenses/{$license->id}/deactivate");
+            ->postJson("/api/licenses/{$license->id}/re-verify");
 
         $response->assertOk();
     }
@@ -130,7 +128,7 @@ class VerifyOriginTest extends TestCase
                 'Origin' => null,
                 'Referer' => 'https://evil.example.com/attack',
             ])
-            ->postJson("/api/licenses/{$license->id}/deactivate");
+            ->postJson("/api/licenses/{$license->id}/re-verify");
 
         $response->assertStatus(403);
     }
@@ -142,7 +140,7 @@ class VerifyOriginTest extends TestCase
 
         $response = $this->actingAs($user)
             ->withHeaders(['Origin' => null])
-            ->postJson("/api/licenses/{$license->id}/deactivate");
+            ->postJson("/api/licenses/{$license->id}/re-verify");
 
         $response->assertStatus(403);
     }

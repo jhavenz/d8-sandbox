@@ -33,7 +33,8 @@ class ReVerifyController extends Controller
     }
 
     /**
-     * POST /api/licenses/re-verify?session_id={stripe_checkout_session_id}
+     * POST /api/licenses/re-verify
+     * Body: { "session_id": "{stripe_checkout_session_id}" }
      *
      * Alternate resolution path for the Pro activation banner. After a
      * successful checkout, the dashboard receives ?checkout=success&session_id=cs_xxx
@@ -47,7 +48,7 @@ class ReVerifyController extends Controller
      */
     public function bySessionId(Request $request, StripeService $stripe): JsonResponse
     {
-        $sessionId = $request->query('session_id');
+        $sessionId = $request->input('session_id');
 
         if (! is_string($sessionId) || ! str_starts_with($sessionId, 'cs_')) {
             return response()->json(['error' => 'invalid session_id'], 400);
