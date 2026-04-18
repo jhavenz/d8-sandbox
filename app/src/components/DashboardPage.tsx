@@ -1,9 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link, useSearch, useRouter } from '@tanstack/react-router'
 import { Wordmark } from './Wordmark'
 import { CopyButton } from './CopyButton'
 import { McpConfigTabs } from './McpConfigTabs'
-import { Eye, EyeOff } from 'lucide-react'
+import { Eye, EyeOff, ChevronDown, Check } from 'lucide-react'
 import {
   signOut,
   getLicenseDevicesFn,
@@ -12,7 +12,7 @@ import {
   reVerifyLicense,
   setPasswordFn,
 } from '#/lib/server'
-import type { License, Device } from '#/lib/api'
+import type { License, Device, User } from '#/lib/api'
 
 import { Route } from '../routes/dashboard'
 
@@ -30,30 +30,185 @@ const docsLinks = [
   { label: 'SDK docs', href: 'https://daemon8.ai/docs/sdk' },
 ]
 
-function DashHeader() {
+function AccountMenu({ user, onOpenProfile }: { user: User; onOpenProfile: () => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onClick = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', onClick)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onClick)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
   const handleSignOut = async () => {
     await signOut()
     window.location.href = '/'
   }
 
+  const initial = (user.name?.[0] ?? user.email[0]).toUpperCase()
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        onClick={() => setOpen(v => !v)}
+        className="flex items-center gap-2 px-2 py-1 rounded-[4px] hover:bg-d8-surface-2 transition-colors duration-150"
+        aria-haspopup="menu"
+        aria-expanded={open}
+      >
+        {user.avatar_url ? (
+          <img src={user.avatar_url} alt="" className="w-7 h-7 rounded-full" />
+        ) : (
+          <span className="w-7 h-7 rounded-full bg-d8-surface-3 border border-d8-border-bright flex items-center justify-center text-[12px] text-d8-text-muted" style={{ fontWeight: 600 }}>
+            {initial}
+          </span>
+        )}
+        <ChevronDown size={14} className="text-d8-text-muted" />
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 mt-2 w-56 border border-d8-border rounded-[8px] bg-d8-surface-1 shadow-xl overflow-hidden z-40"
+        >
+          <div className="px-3 py-2 border-b border-d8-border">
+            {user.name && <p className="text-[13px] text-d8-text truncate" style={{ fontWeight: 500 }}>{user.name}</p>}
+            <p className="text-[12px] text-d8-text-muted truncate">{user.email}</p>
+          </div>
+          <button
+            role="menuitem"
+            onClick={() => { setOpen(false); onOpenProfile() }}
+            className="w-full text-left px-3 py-2 text-[13px] text-d8-text-muted hover:text-d8-text hover:bg-d8-surface-2 transition-colors duration-150"
+          >
+            Profile
+          </button>
+          <button
+            role="menuitem"
+            onClick={handleSignOut}
+            className="w-full text-left px-3 py-2 text-[13px] text-d8-text-muted hover:text-d8-text hover:bg-d8-surface-2 transition-colors duration-150 border-t border-d8-border"
+          >
+            Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function DashHeader({ user, onOpenProfile }: { user: User; onOpenProfile: () => void }) {
   return (
     <header className="border-b border-d8-border h-16 flex items-center px-4">
       <div className="mx-auto max-w-[720px] w-full flex items-center justify-between">
         <Link to="/"><Wordmark size="sm" /></Link>
-        <button
-          onClick={handleSignOut}
-          className="text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
-        >
-          Sign Out
-        </button>
+        <AccountMenu user={user} onOpenProfile={onOpenProfile} />
       </div>
     </header>
   )
 }
 
-function AccountRow({ email, tier }: { email: string; tier: 'free' | 'pro' }) {
+function ProfileModal({
+  user,
+  passwordSet,
+  onClose,
+  onSetPassword,
+}: {
+  user: User
+  passwordSet: boolean
+  onClose: () => void
+  onSetPassword: () => void
+}) {
+  const initial = (user.name?.[0] ?? user.email[0]).toUpperCase()
+
   return (
-    <div className="flex items-center gap-2 mb-6">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center px-4"
+      style={{ background: 'rgba(0,0,0,0.6)' }}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
+    >
+      <div className="w-full max-w-[420px] border border-d8-border rounded-[8px] bg-d8-surface-1 p-6">
+        <div className="flex items-center gap-3 mb-5">
+          {user.avatar_url ? (
+            <img src={user.avatar_url} alt="" className="w-12 h-12 rounded-full" />
+          ) : (
+            <span className="w-12 h-12 rounded-full bg-d8-surface-3 border border-d8-border-bright flex items-center justify-center text-[18px] text-d8-text-muted" style={{ fontWeight: 600 }}>
+              {initial}
+            </span>
+          )}
+          <div className="min-w-0">
+            {user.name && <p className="text-[15px] text-d8-text truncate" style={{ fontWeight: 500 }}>{user.name}</p>}
+            <p className="text-[13px] text-d8-text-muted truncate">{user.email}</p>
+          </div>
+        </div>
+
+        <div className="space-y-3 mb-5">
+          <ProfileField label="Email">
+            <span className="flex items-center gap-2">
+              <span className="text-[13px] text-d8-text font-mono truncate">{user.email}</span>
+              {user.email_verified && (
+                <span className="inline-flex items-center gap-1 text-[11px] text-d8-primary">
+                  <Check size={12} /> verified
+                </span>
+              )}
+            </span>
+          </ProfileField>
+
+          <ProfileField label="Password">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[13px] text-d8-text-muted">
+                {passwordSet ? 'Set' : 'Not set — sign-in via Google or GitHub only'}
+              </span>
+              <button
+                onClick={onSetPassword}
+                className="shrink-0 px-3 py-1 border border-d8-border-bright rounded-[4px] text-[12px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+              >
+                {passwordSet ? 'Change' : 'Set password'}
+              </button>
+            </div>
+          </ProfileField>
+        </div>
+
+        <button
+          onClick={onClose}
+          className="w-full px-4 py-2 border border-d8-border-bright rounded-[4px] text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+        >
+          Close
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function ProfileField({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <p className="text-[11px] text-d8-text-muted tracking-[0.06em] mb-1" style={{ fontWeight: 600 }}>
+        {label.toUpperCase()}
+      </p>
+      {children}
+    </div>
+  )
+}
+
+function AccountRow({
+  email,
+  tier,
+  onUpgrade,
+  onLearnMore,
+}: {
+  email: string
+  tier: 'free' | 'pro'
+  onUpgrade?: () => void
+  onLearnMore?: () => void
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 mb-6">
       <span className="text-[13px] text-d8-text-muted">{email}</span>
       <span
         className={`text-[11px] tracking-[0.06em] border rounded-[3px] px-1.5 py-0.5 ${
@@ -65,6 +220,23 @@ function AccountRow({ email, tier }: { email: string; tier: 'free' | 'pro' }) {
       >
         {tier.toUpperCase()}
       </span>
+      {tier === 'free' && onUpgrade && (
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            onClick={onLearnMore}
+            className="px-3 py-1.5 text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+          >
+            Learn more
+          </button>
+          <button
+            onClick={onUpgrade}
+            className="px-3 py-1.5 bg-d8-primary text-d8-bg rounded-[4px] text-[13px] hover:opacity-90 transition-opacity duration-200"
+            style={{ fontWeight: 600 }}
+          >
+            Upgrade
+          </button>
+        </div>
+      )}
     </div>
   )
 }
@@ -235,6 +407,7 @@ export function DashboardPage() {
   const [checkoutSuccess, setCheckoutSuccess] = useState(false)
   const [stripeError, setStripeError] = useState('')
   const [showPasswordModal, setShowPasswordModal] = useState(false)
+  const [showProfileModal, setShowProfileModal] = useState(false)
   const [passwordSet, setPasswordSet] = useState(user.has_password)
 
   const proLicense = licenses.find(
@@ -298,7 +471,7 @@ export function DashboardPage() {
 
   return (
     <div className="min-h-screen">
-      <DashHeader />
+      <DashHeader user={user} onOpenProfile={() => setShowProfileModal(true)} />
 
       <div className="mx-auto max-w-[720px] px-4 py-10">
         {checkoutSuccess && (
@@ -312,21 +485,15 @@ export function DashboardPage() {
           </div>
         )}
 
-        {!passwordSet && (
-          <div className="mb-6 flex items-center justify-between gap-4 px-4 py-3 border border-d8-border rounded-[8px] bg-d8-surface-1">
-            <p className="text-[13px] text-d8-text-muted">No password set — you can only sign in via Google or GitHub.</p>
-            <button
-              onClick={() => setShowPasswordModal(true)}
-              className="shrink-0 px-3 py-1.5 border border-d8-border-bright rounded-[4px] text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
-            >
-              Set password
-            </button>
-          </div>
-        )}
-
         {!isPro ? (
           <div className="max-w-[560px] mx-auto">
-            <AccountRow email={user.email} tier="free" />
+            <AccountRow
+              email={user.email}
+              tier="free"
+              onUpgrade={handleUpgrade}
+              onLearnMore={() => { window.location.href = '/docs' }}
+            />
+            {stripeError && <p className="text-[13px] text-d8-error mb-4">{stripeError}</p>}
 
             <h1 className="text-[28px] text-d8-text tracking-[-0.02em] mb-2">Get started</h1>
             <p className="text-[15px] text-d8-text-muted mb-1">
@@ -357,22 +524,6 @@ export function DashboardPage() {
                 Add this to your tool's MCP config, or run <code className="font-mono text-d8-text text-[12px]">daemon8 setup</code> to write it automatically for Claude Code, Cursor, and Windsurf.
               </p>
               <McpConfigTabs />
-            </div>
-
-            <div className="border border-d8-primary/30 rounded-[8px] bg-d8-surface-2 p-5 text-center mb-6">
-              <p className="text-[15px] text-d8-text mb-2" style={{ fontWeight: 500 }}>Want agents to act through the stream?</p>
-              <p className="text-[14px] text-d8-text-muted mb-4">
-                Go paid for browser and device control, screenshots, DOM work, storage
-                actions, and the rest of the command surface. Unlimited devices.
-              </p>
-              <button
-                onClick={handleUpgrade}
-                className="px-6 py-3 bg-d8-primary text-d8-bg rounded-[4px] text-[14px] hover:opacity-90 transition-opacity duration-200"
-                style={{ fontWeight: 600 }}
-              >
-                Upgrade to Pro &mdash; $100/year
-              </button>
-              {stripeError && <p className="text-[13px] text-d8-error mt-2">{stripeError}</p>}
             </div>
           </div>
         ) : (
@@ -500,6 +651,18 @@ export function DashboardPage() {
           </>
         )}
       </div>
+
+      {showProfileModal && (
+        <ProfileModal
+          user={user}
+          passwordSet={passwordSet}
+          onClose={() => setShowProfileModal(false)}
+          onSetPassword={() => {
+            setShowProfileModal(false)
+            setShowPasswordModal(true)
+          }}
+        />
+      )}
 
       {showPasswordModal && (
         <SetPasswordModal
