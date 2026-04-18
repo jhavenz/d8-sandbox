@@ -1264,39 +1264,92 @@ const CHROMIUM_BROWSERS: &[(&str, &[&str])] = &[
     ("Vivaldi", &["vivaldi", "vivaldi-stable"]),
     #[cfg(target_os = "linux")]
     ("Chromium", &["chromium-browser", "chromium"]),
-    #[cfg(target_os = "windows")]
+    // System installs (Program Files / x86) come first, then per-user installs
+    // under %LOCALAPPDATA%. Env-var references are expanded in resolve_binary.
+    #[cfg(windows)]
     (
         "Google Chrome",
         &[
             r"C:\Program Files\Google\Chrome\Application\chrome.exe",
             r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+            r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe",
         ],
     ),
-    #[cfg(target_os = "windows")]
+    #[cfg(windows)]
     (
         "Microsoft Edge",
         &[
             r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
             r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+            r"%LOCALAPPDATA%\Microsoft\Edge\Application\msedge.exe",
         ],
     ),
-    #[cfg(target_os = "windows")]
+    #[cfg(windows)]
     (
         "Brave Browser",
         &[
             r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
             r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe",
+            r"%LOCALAPPDATA%\BraveSoftware\Brave-Browser\Application\brave.exe",
         ],
     ),
-    #[cfg(target_os = "windows")]
+    #[cfg(windows)]
     (
         "Vivaldi",
-        &[r"C:\Program Files\Vivaldi\Application\vivaldi.exe"],
+        &[
+            r"C:\Program Files\Vivaldi\Application\vivaldi.exe",
+            r"%LOCALAPPDATA%\Vivaldi\Application\vivaldi.exe",
+        ],
+    ),
+    #[cfg(windows)]
+    (
+        "Chromium",
+        &[
+            r"%ProgramFiles%\Chromium\Application\chrome.exe",
+            r"%LOCALAPPDATA%\Chromium\Application\chrome.exe",
+        ],
     ),
 ];
 
+#[cfg(windows)]
+fn expand_windows_env(input: &str) -> String {
+    // Tiny expander for `%VAR%` tokens. Unknown or unset vars leave the token
+    // in place; the caller's `path.exists()` check will reject it naturally.
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(start) = rest.find('%') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        if let Some(end) = after.find('%') {
+            let name = &after[..end];
+            match std::env::var(name) {
+                Ok(val) => out.push_str(&val),
+                Err(_) => {
+                    out.push('%');
+                    out.push_str(name);
+                    out.push('%');
+                }
+            }
+            rest = &after[end + 1..];
+        } else {
+            out.push_str(&rest[start..]);
+            return out;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 fn resolve_binary(candidate: &str) -> Option<std::path::PathBuf> {
     use std::path::PathBuf;
+
+    // Windows per-user install paths reference %LOCALAPPDATA% / %ProgramFiles%;
+    // expand any %VAR% tokens before testing the path.
+    #[cfg(windows)]
+    let candidate_owned = expand_windows_env(candidate);
+    #[cfg(windows)]
+    let candidate: &str = &candidate_owned;
+
     let path = PathBuf::from(candidate);
     if path.is_absolute() {
         return path.exists().then_some(path);
@@ -1607,9 +1660,11 @@ async fn launch_chrome(configured_path: Option<&str>) -> Result<String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS: Chrome gets its own
-        // console group so CTRL+C from the daemon terminal doesn't propagate.
-        cmd.creation_flags(0x00000200 | 0x00000008);
+        // CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS | CREATE_NO_WINDOW:
+        // Chrome gets its own process group so CTRL+C from the daemon terminal
+        // doesn't propagate, runs detached, and is barred from attaching a
+        // console window (defensive against the phantom-console class of bugs).
+        cmd.creation_flags(0x00000200 | 0x00000008 | 0x08000000);
     }
 
     cmd.spawn()
