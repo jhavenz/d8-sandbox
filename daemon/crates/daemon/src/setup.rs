@@ -10,13 +10,11 @@ use crate::config;
 // ---------------------------------------------------------------------------
 
 fn print_banner() {
-    let dim = "\x1b[2m";
+    let bold = "\x1b[1m";
     let blue = "\x1b[34;1m";
     let reset = "\x1b[0m";
     eprintln!();
-    eprintln!("  {dim}╔══════════════════════╗{reset}");
-    eprintln!("  {dim}║    D A E M O N  {blue}8{dim}    ║{reset}");
-    eprintln!("  {dim}╚══════════════════════╝{reset}");
+    eprintln!("  {bold}daemon{blue}8{reset}");
     eprintln!();
 }
 
@@ -28,28 +26,20 @@ pub async fn cmd_setup(license_key: Option<String>) -> Result<()> {
     let config_dir = &cfg.config_dir;
     let config_path = config_dir.join("config.toml");
 
-    // Step 0: Ensure a stable machine_id exists before anything else.
     ensure_machine_id(&config_path)?;
 
-    // Step 1: License key
     setup_license(&config_path, license_key).await?;
 
-    // Step 2: Browser selection
     setup_browser(&config_path)?;
 
-    // Step 3: AI tool MCP configs
     setup_mcp_configs()?;
 
-    // Step 4: System service
     setup_service()?;
 
-    // Step 5: Health check
     run_health_check().await;
 
-    // Step 6: Telemetry opt-in
     setup_telemetry(&config_path)?;
 
-    // Storage info
     let screenshot_path = config::resolve_screenshot_path(
         &config::load(None).unwrap_or_default(),
     );
@@ -58,7 +48,7 @@ pub async fn cmd_setup(license_key: Option<String>) -> Result<()> {
 
     // Legal block
     eprintln!();
-    eprintln!("  Daemon8 is software by Havy.tech LLC.");
+    eprintln!("  Daemon8 is written by Havy.tech LLC.");
     eprintln!("  Terms:    https://daemon8.ai/terms");
     eprintln!("  Privacy:  https://daemon8.ai/privacy");
     if let Some(p) = installed_license_path() {
@@ -83,13 +73,6 @@ pub async fn cmd_setup(license_key: Option<String>) -> Result<()> {
             );
         }
 
-        // Reassignment info is only relevant for Pro licenses
-        if summary.tier == "pro" {
-            eprintln!(
-                "  Reassignments: {} remaining this month",
-                summary.reassignments_remaining
-            );
-        }
         eprintln!("  Dashboard:     https://daemon8.ai/dashboard");
     }
 
@@ -306,7 +289,6 @@ struct AccountSummary {
     tier: String,
     license_count: u32,
     license_index: u32,
-    reassignments_remaining: u32,
 }
 
 async fn fetch_account_summary(key: &str) -> Option<AccountSummary> {
@@ -333,7 +315,6 @@ async fn fetch_account_summary(key: &str) -> Option<AccountSummary> {
         tier: v["tier"].as_str().unwrap_or("free").to_string(),
         license_count: v["license_count"].as_u64().unwrap_or(1) as u32,
         license_index: v["license_index"].as_u64().unwrap_or(1) as u32,
-        reassignments_remaining: v["reassignments_remaining"].as_u64().unwrap_or(0) as u32,
     })
 }
 
@@ -534,6 +515,8 @@ fn write_mcp_config(tool_name: &str, config_path: &Path) -> Result<()> {
             .args([
                 "mcp",
                 "add",
+                "--scope",
+                "user",
                 "--transport",
                 "http",
                 "daemon8",
@@ -549,6 +532,8 @@ fn write_mcp_config(tool_name: &str, config_path: &Path) -> Result<()> {
                 .args([
                     "mcp",
                     "add",
+                    "--scope",
+                    "user",
                     "--transport",
                     "stdio",
                     "daemon8-channel",
