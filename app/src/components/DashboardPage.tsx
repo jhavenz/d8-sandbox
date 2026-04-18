@@ -10,6 +10,7 @@ import {
   createStripeCheckoutFn,
   createStripePortalFn,
   reVerifyLicense,
+  setPasswordFn,
 } from '#/lib/server'
 import type { License, Device } from '#/lib/api'
 
@@ -153,6 +154,77 @@ function NoKeyState() {
   )
 }
 
+function SetPasswordModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError('')
+    if (password !== confirm) { setError('Passwords do not match.'); return }
+    if (password.length < 8) { setError('Password must be at least 8 characters.'); return }
+    setSaving(true)
+    try {
+      const result = await setPasswordFn({ data: { password, passwordConfirmation: confirm } })
+      if (result.ok) { onSuccess() } else { setError(result.error ?? 'Failed to set password.') }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center px-4"
+      style={{ background: 'rgba(0,0,0,0.6)' }}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
+    >
+      <div className="w-full max-w-[400px] border border-d8-border rounded-[8px] bg-d8-surface-1 p-6">
+        <h2 className="text-[20px] text-d8-text tracking-[-0.02em] mb-1">Set a password</h2>
+        <p className="text-[13px] text-d8-text-muted mb-5">Add a password so you can sign in with email in addition to Google or GitHub.</p>
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <input
+            type="password"
+            placeholder="New password"
+            value={password}
+            onChange={e => setPassword(e.target.value)}
+            className="w-full px-4 h-11 bg-d8-surface-2 border border-d8-border-bright rounded-[4px] text-d8-text text-[14px] placeholder:text-d8-text-muted/50 focus:outline-none focus:border-d8-primary transition-colors duration-200"
+            autoFocus
+          />
+          <input
+            type="password"
+            placeholder="Confirm password"
+            value={confirm}
+            onChange={e => setConfirm(e.target.value)}
+            className="w-full px-4 h-11 bg-d8-surface-2 border border-d8-border-bright rounded-[4px] text-d8-text text-[14px] placeholder:text-d8-text-muted/50 focus:outline-none focus:border-d8-primary transition-colors duration-200"
+          />
+          {error && <p className="text-[13px] text-d8-error">{error}</p>}
+          <div className="flex gap-2 pt-1">
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex-1 px-4 py-2.5 bg-d8-primary text-d8-bg rounded-[4px] text-[14px] hover:opacity-90 transition-opacity duration-200 disabled:opacity-50"
+              style={{ fontWeight: 600 }}
+            >
+              {saving ? 'Saving…' : 'Set Password'}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2.5 border border-d8-border-bright rounded-[4px] text-[14px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
 export function DashboardPage() {
   const { user, licenses } = Route.useLoaderData()
   const search = useSearch({ from: '/dashboard' })
@@ -162,6 +234,8 @@ export function DashboardPage() {
   const [devices, setDevices] = useState<Device[]>([])
   const [checkoutSuccess, setCheckoutSuccess] = useState(false)
   const [stripeError, setStripeError] = useState('')
+  const [showPasswordModal, setShowPasswordModal] = useState(false)
+  const [passwordSet, setPasswordSet] = useState(user.has_password)
 
   const proLicense = licenses.find(
     (l: License) => l.tier === 'pro' && (l.status === 'active' || l.status === 'expiring'),
@@ -235,6 +309,18 @@ export function DashboardPage() {
             <p className="text-[14px] text-d8-text-muted mt-1">
               Your paid plan is active. Install the daemon on any device using the command below.
             </p>
+          </div>
+        )}
+
+        {!passwordSet && (
+          <div className="mb-6 flex items-center justify-between gap-4 px-4 py-3 border border-d8-border rounded-[8px] bg-d8-surface-1">
+            <p className="text-[13px] text-d8-text-muted">No password set — you can only sign in via Google or GitHub.</p>
+            <button
+              onClick={() => setShowPasswordModal(true)}
+              className="shrink-0 px-3 py-1.5 border border-d8-border-bright rounded-[4px] text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+            >
+              Set password
+            </button>
           </div>
         )}
 
@@ -414,6 +500,16 @@ export function DashboardPage() {
           </>
         )}
       </div>
+
+      {showPasswordModal && (
+        <SetPasswordModal
+          onClose={() => setShowPasswordModal(false)}
+          onSuccess={() => {
+            setPasswordSet(true)
+            setShowPasswordModal(false)
+          }}
+        />
+      )}
     </div>
   )
 }

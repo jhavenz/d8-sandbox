@@ -76,7 +76,17 @@ export function LoginPage() {
             onChange={e => setPassword(e.target.value)}
             className="w-full px-4 h-12 bg-d8-surface-2 border border-d8-border-bright rounded-[4px] text-d8-text text-[14px] placeholder:text-d8-text-muted/50 focus:outline-none focus:border-d8-primary transition-colors duration-200"
           />
-          {error && <p className="text-[13px] text-d8-error">{error}</p>}
+          {error && (
+            error.toLowerCase().includes('no password') ? (
+              <div className="rounded-[4px] border border-d8-border bg-d8-surface-2 px-3 py-2.5">
+                <p className="text-[13px] text-d8-text-muted leading-relaxed">
+                  No password set on this account. Use Google or GitHub above to sign in, then set a password from your dashboard.
+                </p>
+              </div>
+            ) : (
+              <p className="text-[13px] text-d8-error">{error}</p>
+            )
+          )}
           <button type="submit" className="w-full px-4 py-3 bg-d8-primary text-d8-bg rounded-[4px] text-[14px] tracking-[0.02em] hover:opacity-90 transition-opacity duration-200" style={{ fontWeight: 600 }}>
             Sign In
           </button>

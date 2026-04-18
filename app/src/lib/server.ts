@@ -70,19 +70,6 @@ export const reVerifyLicense = createServerFn({ method: 'POST' })
     return api.reVerifyLicense(data, request)
   })
 
-export const deactivateLicenseFn = createServerFn({ method: 'POST' })
-  .inputValidator((input: unknown) => {
-    const { licenseId } = input as { licenseId: string }
-    if (!licenseId || typeof licenseId !== 'string') throw new Error('license ID required')
-    return { licenseId }
-  })
-  .handler(async ({ data: { licenseId } }) => {
-    const request = getRequest()
-    const ok = await api.deactivateLicense(licenseId, request)
-    if (!ok) throw new Error('failed to deactivate license')
-    return { ok: true }
-  })
-
 export const createStripeCheckoutFn = createServerFn({ method: 'POST' }).handler(async () => {
   const request = getRequest()
   return api.createStripeCheckout(request)
@@ -113,3 +100,21 @@ export const resendVerificationFn = createServerFn({ method: 'POST' }).handler(a
   const request = getRequest()
   return api.resendVerificationEmail(request)
 })
+
+export const setPasswordFn = createServerFn({ method: 'POST' })
+  .inputValidator((input: unknown) => {
+    const { password, passwordConfirmation, currentPassword } = input as {
+      password: string
+      passwordConfirmation: string
+      currentPassword?: string
+    }
+    if (!password || typeof password !== 'string') throw new Error('Password required.')
+    if (!passwordConfirmation || typeof passwordConfirmation !== 'string') throw new Error('Please confirm your password.')
+    if (password.length < 8) throw new Error('Password must be at least 8 characters.')
+    if (password !== passwordConfirmation) throw new Error('Passwords do not match.')
+    return { password, passwordConfirmation, currentPassword }
+  })
+  .handler(async ({ data: { password, passwordConfirmation, currentPassword } }) => {
+    const request = getRequest()
+    return api.setPassword(password, passwordConfirmation, currentPassword, request)
+  })

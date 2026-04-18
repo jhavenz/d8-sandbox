@@ -25,11 +25,9 @@ export interface License {
   id: string
   email: string
   tier: 'free' | 'pro'
-  machine_id: string | null
   created_at: string
   expires_at: string | null
   cancelled_at: string | null
-  activated_at: string | null
   last_verified_at: string | null
   status: 'active' | 'expiring' | 'expired' | 'past_due'
   days_remaining: number | null
@@ -130,22 +128,15 @@ export async function reVerifyLicense(
   }
   const path = licenseId
     ? `/api/licenses/${encodeURIComponent(licenseId)}/re-verify`
-    : `/api/licenses/re-verify?session_id=${encodeURIComponent(sessionId!)}`
+    : `/api/licenses/re-verify`
 
   const res = await apiFetch(path, {
     method: 'POST',
+    body: sessionId ? JSON.stringify({ session_id: sessionId }) : undefined,
     headers: forwardCookie(request),
   })
   if (!res.ok) throw new Error('re-verify failed')
   return res.json()
-}
-
-export async function deactivateLicense(licenseId: string, request: Request): Promise<boolean> {
-  const res = await apiFetch(`/api/licenses/${encodeURIComponent(licenseId)}/deactivate`, {
-    method: 'POST',
-    headers: forwardCookie(request),
-  })
-  return res.ok
 }
 
 export async function createStripeCheckout(request: Request): Promise<{ url: string }> {
@@ -202,6 +193,26 @@ export async function resendVerificationEmail(request: Request): Promise<{ ok: b
   if (res.ok) return { ok: true }
   const data = await res.json().catch(() => ({}))
   return { ok: false, error: data.error ?? data.message ?? 'Failed to send verification email.' }
+}
+
+export async function setPassword(
+  password: string,
+  passwordConfirmation: string,
+  currentPassword: string | undefined,
+  request: Request,
+): Promise<{ ok: boolean; error?: string }> {
+  const res = await apiFetch('/api/auth/password', {
+    method: 'POST',
+    body: JSON.stringify({
+      password,
+      password_confirmation: passwordConfirmation,
+      ...(currentPassword ? { current_password: currentPassword } : {}),
+    }),
+    headers: forwardCookie(request),
+  })
+  if (res.ok) return { ok: true }
+  const data = await res.json().catch(() => ({}))
+  return { ok: false, error: data.error ?? data.message ?? 'Failed to set password.' }
 }
 
 export { API_BASE, OAUTH_BASE, SITE_URL }
