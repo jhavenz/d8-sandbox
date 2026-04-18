@@ -356,15 +356,36 @@ fn uninstall_systemd() -> Result<()> {
 // Windows: Task Scheduler user task
 // ---------------------------------------------------------------------------
 
+// schtasks consumes the XML literally -- any `&` in a path or URL is interpreted
+// as an entity reference and aborts parsing. Order matters: `&` must be escaped
+// first so the replacement entities aren't double-escaped.
+#[cfg(windows)]
+fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
 #[cfg(windows)]
 fn install_schtasks(binary: &str, chrome_endpoint: Option<&str>, port: u16) -> Result<()> {
     let chrome_args = chrome_endpoint
         .map(|ep| format!(" --browser {ep}"))
         .unwrap_or_default();
 
-    let username = std::env::var("USERNAME")
+    // On domain-joined machines schtasks wants `DOMAIN\User`; standalone boxes
+    // accept `.\User`. Bare `USERNAME` silently fails under AD policy.
+    let raw_user = std::env::var("USERNAME")
         .or_else(|_| std::env::var("USER"))
         .unwrap_or_default();
+    let username = match std::env::var("USERDOMAIN") {
+        Ok(domain) if !domain.is_empty() => format!("{domain}\\{raw_user}"),
+        _ => format!(".\\{raw_user}"),
+    };
+    let username = xml_escape(&username);
+    let binary = xml_escape(binary);
+    let chrome_args = xml_escape(&chrome_args);
 
     // Task XML: run at logon for current user, restart on failure up to 10
     // times at 1-minute intervals, no execution time limit.
