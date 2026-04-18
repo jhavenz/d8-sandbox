@@ -30,7 +30,8 @@ struct LicensePayload {
     key_v: u32,
     key: LicenseKey,
     email: String,
-    expires: String,
+    #[serde(default)]
+    expires: Option<String>,
     machine: String,
     valid_until: Option<String>,
     server_time: Option<String>,
@@ -379,12 +380,23 @@ impl LicenseStatusNotifier for LicenseNotifierImpl {
 
 fn info_from_payload(payload: &LicensePayload) -> LicenseInfo {
     let status = payload.status.unwrap_or_default();
-    // Prefer server-supplied days_remaining over local date arithmetic.
+
+    // Free licenses have no expires and no days_remaining — perpetual, no countdown.
+    if payload.expires.is_none() && payload.days_remaining.is_none() {
+        return LicenseInfo {
+            valid: true,
+            days_remaining: None,
+            message: None,
+            status: LicenseStatus::Active,
+        };
+    }
+
+    // Pro: prefer server-supplied days_remaining over local date arithmetic.
     // The server value accounts for subscription grace periods and billing
     // cycles that local date math cannot compute.
-    let days = payload
-        .days_remaining
-        .unwrap_or_else(|| days_until_expiry(&iso_today(), &payload.expires));
+    let days = payload.days_remaining.unwrap_or_else(|| {
+        days_until_expiry(&iso_today(), payload.expires.as_deref().unwrap_or(""))
+    });
     LicenseInfo {
         valid: !matches!(status, LicenseStatus::Expired),
         days_remaining: Some(days),
@@ -870,10 +882,12 @@ fn check_valid_until(payload: &LicensePayload, clock_skew: bool) -> Result<()> {
     }
 
     let today = iso_today();
-    if today > payload.expires {
+    if let Some(ref expires) = payload.expires
+        && today > *expires
+    {
         anyhow::bail!(
             "Subscription expired ({}). Renew at https://daemon8.ai",
-            payload.expires
+            expires
         );
     }
 
@@ -1272,7 +1286,7 @@ mod tests {
     use std::str::FromStr;
 
     use super::*;
-    use crate::license_key::TEST_PRO_KEY;
+    use crate::license_key::{TEST_FREE_KEY, TEST_PRO_KEY};
     use ed25519_dalek::{Signer, SigningKey};
 
     fn test_keypair() -> (SigningKey, VerifyingKey) {
@@ -1356,7 +1370,7 @@ mod tests {
             key_v: super::EXPECTED_KEY_V,
             key: LicenseKey::from_str(TEST_PRO_KEY).unwrap(),
             email: "test@test.com".into(),
-            expires: "2099-12-31".into(),
+            expires: Some("2099-12-31".into()),
             machine: "wrong-machine-hash".into(),
             valid_until: None,
             server_time: None,
@@ -1382,7 +1396,7 @@ mod tests {
             key_v: super::EXPECTED_KEY_V,
             key: LicenseKey::from_str(TEST_PRO_KEY).unwrap(),
             email: "test@test.com".into(),
-            expires: "2099-12-31".into(),
+            expires: Some("2099-12-31".into()),
             machine: machine_id(),
             valid_until: Some("2099-12-31T23:59:59Z".into()),
             server_time: None,
@@ -1399,7 +1413,7 @@ mod tests {
             key_v: super::EXPECTED_KEY_V,
             key: LicenseKey::from_str(TEST_PRO_KEY).unwrap(),
             email: "test@test.com".into(),
-            expires: "2099-12-31".into(),
+            expires: Some("2099-12-31".into()),
             machine: machine_id(),
             valid_until: Some("2020-01-01T00:00:00Z".into()),
             server_time: None,
@@ -1416,7 +1430,7 @@ mod tests {
             key_v: super::EXPECTED_KEY_V,
             key: LicenseKey::from_str(TEST_PRO_KEY).unwrap(),
             email: "test@test.com".into(),
-            expires: "2099-12-31".into(),
+            expires: Some("2099-12-31".into()),
             machine: machine_id(),
             valid_until: None,
             server_time: Some("2020-01-01T00:00:00Z".into()),
@@ -1433,7 +1447,7 @@ mod tests {
             key_v: super::EXPECTED_KEY_V,
             key: LicenseKey::from_str(TEST_PRO_KEY).unwrap(),
             email: "test@test.com".into(),
-            expires: "2099-12-31".into(),
+            expires: Some("2099-12-31".into()),
             machine: machine_id(),
             valid_until: None,
             server_time: Some(iso_now()),
@@ -1451,7 +1465,7 @@ mod tests {
             key_v: super::EXPECTED_KEY_V,
             key: LicenseKey::from_str(TEST_PRO_KEY).unwrap(),
             email: "test@test.com".into(),
-            expires: "2099-12-31".into(),
+            expires: Some("2099-12-31".into()),
             machine: machine_id(),
             valid_until: None,
             server_time: None,
@@ -1495,7 +1509,7 @@ mod tests {
             key_v: super::EXPECTED_KEY_V,
             key: LicenseKey::from_str(TEST_PRO_KEY).unwrap(),
             email: "test@test.com".into(),
-            expires: "2099-12-31".into(),
+            expires: Some("2099-12-31".into()),
             machine: machine_id(),
             valid_until: None,
             server_time: None,
@@ -1518,7 +1532,7 @@ mod tests {
             key_v: super::EXPECTED_KEY_V,
             key: LicenseKey::from_str(TEST_PRO_KEY).unwrap(),
             email: "test@test.com".into(),
-            expires: "2099-12-31".into(),
+            expires: Some("2099-12-31".into()),
             machine: machine_id(),
             valid_until: None,
             server_time: None,
@@ -1538,7 +1552,7 @@ mod tests {
             key_v: super::EXPECTED_KEY_V,
             key: LicenseKey::from_str(TEST_PRO_KEY).unwrap(),
             email: "test@test.com".into(),
-            expires: "2099-12-31".into(),
+            expires: Some("2099-12-31".into()),
             machine: machine_id(),
             valid_until: None,
             server_time: None,
@@ -1582,6 +1596,48 @@ mod tests {
         assert!(body.get("uptime_hours").is_none());
         assert!(body.get("tool_calls_bucket").is_none());
     }
+
+    #[test]
+    fn free_license_null_expires_is_perpetually_valid() {
+        // Backend emits "expires": null for Free licenses. Daemon must treat
+        // them as perpetually valid with no countdown.
+        let payload = LicensePayload {
+            key_v: super::EXPECTED_KEY_V,
+            key: LicenseKey::from_str(TEST_FREE_KEY).unwrap(),
+            email: "test@test.com".into(),
+            expires: None,
+            machine: machine_id_public(),
+            valid_until: None,
+            server_time: None,
+            status: None,
+            days_remaining: None,
+            tier: Some("free".into()),
+        };
+        let info = info_from_payload(&payload);
+        assert!(info.valid, "free license must be valid");
+        assert_eq!(info.status, LicenseStatus::Active);
+        assert!(info.days_remaining.is_none(), "free license has no expiry countdown");
+        assert!(info.message.is_none(), "free license has no expiry message");
+    }
+
+    #[test]
+    fn free_license_null_expires_skips_expiry_check() {
+        // check_valid_until must return Ok when expires is None — Free licenses
+        // never expire regardless of the current date.
+        let payload = LicensePayload {
+            key_v: super::EXPECTED_KEY_V,
+            key: LicenseKey::from_str(TEST_FREE_KEY).unwrap(),
+            email: "test@test.com".into(),
+            expires: None,
+            machine: machine_id_public(),
+            valid_until: None,
+            server_time: None,
+            status: None,
+            days_remaining: None,
+            tier: Some("free".into()),
+        };
+        assert!(check_valid_until(&payload, false).is_ok());
+    }
 }
 
 #[cfg(test)]
@@ -1589,6 +1645,7 @@ mod tests {
 mod integration_tests {
     use super::*;
     use crate::config::Config;
+    use crate::license_key::TEST_FREE_KEY;
     use axum::{Router, extract::State as AxumState, http::StatusCode, routing::post};
     use ed25519_dalek::{Signer, SigningKey};
     use std::collections::VecDeque;
@@ -1626,7 +1683,9 @@ mod integration_tests {
     enum MockResponse {
         ValidToken {
             valid_until: String,
-            expires: String,
+            /// None produces `"expires": null` in the token payload, simulating a
+            /// Free license token from the backend.
+            expires: Option<String>,
             /// Q1A-1: optional status field. When None the payload omits the
             /// field, exercising the backward-compatible default-to-Active path.
             status: Option<LicenseStatus>,
@@ -1759,7 +1818,7 @@ mod integration_tests {
     async fn t01_happy_path_valid_license() {
         let (url, state) = start_license_server(vec![MockResponse::ValidToken {
             valid_until: "2099-12-31T23:59:59Z".into(),
-            expires: "2099-12-31".into(),
+            expires: Some("2099-12-31".into()),
             status: None,
         }])
         .await;
@@ -1866,7 +1925,7 @@ mod integration_tests {
         // First: successfully validate to populate the cache
         let (url, state) = start_license_server(vec![MockResponse::ValidToken {
             valid_until: "2099-12-31T23:59:59Z".into(),
-            expires: "2099-12-31".into(),
+            expires: Some("2099-12-31".into()),
             status: None,
         }])
         .await;
@@ -1981,12 +2040,12 @@ mod integration_tests {
         let (url, state) = start_license_server(vec![
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
-                expires: "2099-12-31".into(),
+                expires: Some("2099-12-31".into()),
                 status: None,
             },
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
-                expires: "2099-06-15".into(), // different expiry to detect update
+                expires: Some("2099-06-15".into()), // different expiry to detect update
                 status: None,
             },
         ])
@@ -2027,7 +2086,7 @@ mod integration_tests {
         let (url, state) = start_license_server(vec![
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
-                expires: "2099-12-31".into(),
+                expires: Some("2099-12-31".into()),
                 status: None,
             },
             MockResponse::Status(402), // periodic check returns 402
@@ -2066,7 +2125,7 @@ mod integration_tests {
         // NEXT periodic check hits a network failure.
         let (url, state) = start_license_server(vec![MockResponse::ValidToken {
             valid_until: "2099-12-31T23:59:59Z".into(),
-            expires: "2099-12-31".into(),
+            expires: Some("2099-12-31".into()),
             status: None,
         }])
         .await;
@@ -2121,12 +2180,12 @@ mod integration_tests {
         let (url, state) = start_license_server(vec![
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
-                expires: "2099-12-31".into(),
+                expires: Some("2099-12-31".into()),
                 status: Some(LicenseStatus::Active),
             },
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
-                expires: "2099-12-31".into(),
+                expires: Some("2099-12-31".into()),
                 status: Some(LicenseStatus::Expiring),
             },
         ])
@@ -2189,12 +2248,12 @@ mod integration_tests {
         let (url, state) = start_license_server(vec![
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
-                expires: "2099-12-31".into(),
+                expires: Some("2099-12-31".into()),
                 status: Some(LicenseStatus::Active),
             },
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
-                expires: "2099-12-31".into(),
+                expires: Some("2099-12-31".into()),
                 status: Some(LicenseStatus::Active),
             },
         ])
@@ -2244,12 +2303,12 @@ mod integration_tests {
         let (url, state) = start_license_server(vec![
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
-                expires: "2099-12-31".into(),
+                expires: Some("2099-12-31".into()),
                 status: Some(LicenseStatus::Active),
             },
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
-                expires: "2099-12-31".into(),
+                expires: Some("2099-12-31".into()),
                 status: Some(LicenseStatus::PastDue),
             },
         ])
@@ -2311,7 +2370,7 @@ mod integration_tests {
     async fn t16_offline_countdown_fires_for_expiring() {
         let (url, state) = start_license_server(vec![MockResponse::ValidToken {
             valid_until: "2099-12-31T23:59:59Z".into(),
-            expires: "2099-12-31".into(),
+            expires: Some("2099-12-31".into()),
             status: Some(LicenseStatus::Active),
         }])
         .await;
@@ -2370,7 +2429,7 @@ mod integration_tests {
     async fn t17_offline_countdown_does_not_fire_for_active() {
         let (url, state) = start_license_server(vec![MockResponse::ValidToken {
             valid_until: "2099-12-31T23:59:59Z".into(),
-            expires: "2099-12-31".into(),
+            expires: Some("2099-12-31".into()),
             status: Some(LicenseStatus::Active),
         }])
         .await;
@@ -2429,7 +2488,7 @@ mod integration_tests {
         let (url, state) = start_license_server(vec![
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
-                expires: "2099-12-31".into(),
+                expires: Some("2099-12-31".into()),
                 status: Some(LicenseStatus::Active),
             },
             MockResponse::Status(402),
@@ -2497,12 +2556,12 @@ mod integration_tests {
         let (url, state) = start_license_server(vec![
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
-                expires: "2099-12-31".into(),
+                expires: Some("2099-12-31".into()),
                 status: Some(LicenseStatus::Active),
             },
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
-                expires: "2099-12-31".into(),
+                expires: Some("2099-12-31".into()),
                 status: Some(LicenseStatus::Active),
             },
         ])
@@ -2574,12 +2633,12 @@ mod integration_tests {
         let (url, state) = start_license_server(vec![
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
-                expires: "2099-12-31".into(),
+                expires: Some("2099-12-31".into()),
                 status: Some(LicenseStatus::Expired),
             },
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
-                expires: "2099-12-31".into(),
+                expires: Some("2099-12-31".into()),
                 status: Some(LicenseStatus::Active),
             },
         ])
@@ -2640,12 +2699,12 @@ mod integration_tests {
         let (url, state) = start_license_server(vec![
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
-                expires: "2099-12-31".into(),
+                expires: Some("2099-12-31".into()),
                 status: Some(LicenseStatus::Active),
             },
             MockResponse::ValidToken {
                 valid_until: "2099-12-31T23:59:59Z".into(),
-                expires: "2099-12-31".into(),
+                expires: Some("2099-12-31".into()),
                 status: Some(LicenseStatus::Expiring),
             },
         ])
@@ -2703,5 +2762,31 @@ mod integration_tests {
 
         cancel.cancel();
         while tasks.join_next().await.is_some() {}
+    }
+
+    /// Free license tokens have `"expires": null`. Verify the daemon initializes
+    /// successfully and reports the correct LicenseInfo (valid, no countdown).
+    #[tokio::test]
+    async fn t_free_license_null_expires() {
+        let (url, state) = start_license_server(vec![MockResponse::ValidToken {
+            valid_until: "2099-12-31T23:59:59Z".into(),
+            expires: None,
+            status: None,
+        }])
+        .await;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let guard = LicenseGuard::initialize(
+            &test_config(tmp.path(), TEST_FREE_KEY, &url, &state.verifying_key),
+            test_counters(),
+        )
+        .await;
+
+        let guard = guard.expect("free license with null expires must initialize successfully");
+        let info = guard.state_rx().borrow().clone();
+        assert!(info.valid, "free license must be valid");
+        assert!(info.days_remaining.is_none(), "free license has no days countdown");
+        assert!(info.message.is_none(), "free license has no expiry message");
+        assert_eq!(info.status, LicenseStatus::Active);
     }
 }
