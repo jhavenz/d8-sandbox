@@ -497,8 +497,18 @@ async fn cmd_serve(config_path: Option<String>, args: ServeArgs) -> Result<()> {
         stream_tx: broadcast_tx.clone(),
         chrome_cmd_tx: chrome_cmd_tx.clone(),
     };
+    let port = cfg.server.port;
     let app = daemon8_ingest::ingest_router(obs_tx.clone())
         .merge(daemon8_api::api_router(api_state))
+        .route(
+            "/.well-known/oauth-protected-resource",
+            axum::routing::get(move || async move {
+                axum::Json(serde_json::json!({
+                    "resource": format!("http://localhost:{port}"),
+                    "authorization_servers": []
+                }))
+            }),
+        )
         .nest_service("/mcp", mcp_http);
 
     let bind_addr = format!("{}:{}", cfg.server.host, cfg.server.port);
