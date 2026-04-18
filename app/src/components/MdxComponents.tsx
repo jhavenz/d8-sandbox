@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { HighlightedCodeBlock } from '#/components/HighlightedCodeBlock'
+import { McpConfigTabs } from '#/components/McpConfigTabs'
 
 function Callout({ children }: { children: ReactNode }) {
   return (
@@ -199,5 +200,6 @@ export const mdxComponents = {
   strong: DocsStrong,
   Callout,
   SimpleTable,
+  McpConfigTabs,
   Link: RouterLink,
 }

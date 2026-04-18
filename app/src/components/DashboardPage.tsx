@@ -2,8 +2,8 @@ import { useState, useEffect } from 'react'
 import { Link, useSearch, useRouter } from '@tanstack/react-router'
 import { Wordmark } from './Wordmark'
 import { CopyButton } from './CopyButton'
-import { HighlightedCodeBlock } from './HighlightedCodeBlock'
-import { Eye, EyeOff, ChevronDown, ChevronUp } from 'lucide-react'
+import { McpConfigTabs } from './McpConfigTabs'
+import { Eye, EyeOff } from 'lucide-react'
 import {
   signOut,
   getLicenseDevicesFn,
@@ -89,15 +89,55 @@ function DocsLinks() {
   )
 }
 
-function InstallBlock({ installCmd, note }: { installCmd: string; note: string }) {
+function McpCallout() {
   return (
-    <div className="border border-d8-border-bright rounded-[4px] bg-d8-surface-2 p-3">
-      <div className="flex items-center justify-between gap-2">
-        <code className="font-mono text-[13px] text-d8-text break-all">{installCmd}</code>
-        <CopyButton text={installCmd} />
-      </div>
-      <p className="text-[12px] text-d8-text-muted mt-2">{note}</p>
+    <div className="border-l-2 border-d8-primary/50 bg-d8-primary/5 rounded-r-[4px] px-3 py-2.5 mb-3 text-[13px] text-d8-text-muted leading-relaxed">
+      Daemon8 works with MCP-enabled AI coding tools. Don't have one installed?{' '}
+      <a href="https://developers.openai.com/codex/app" target="_blank" rel="noopener noreferrer" className="text-d8-primary hover:underline">Codex</a>,{' '}
+      <a href="https://code.claude.com/docs/en/desktop-quickstart" target="_blank" rel="noopener noreferrer" className="text-d8-primary hover:underline">Claude Desktop</a>,{' '}
+      <a href="https://code.claude.com/docs/en/quickstart" target="_blank" rel="noopener noreferrer" className="text-d8-primary hover:underline">Claude Code</a>, or{' '}
+      <a href="https://geminicli.com/docs/get-started/installation/" target="_blank" rel="noopener noreferrer" className="text-d8-primary hover:underline">Gemini CLI</a>{' '}
+      each support MCP out of the box.
     </div>
+  )
+}
+
+function InstallTabs({ macCmd, winCmd, note }: { macCmd: string; winCmd: string; note: string }) {
+  const [tab, setTab] = useState<'mac' | 'win'>('mac')
+
+  useEffect(() => {
+    if (/Win/i.test(navigator.userAgent)) setTab('win')
+  }, [])
+
+  const cmd = tab === 'mac' ? macCmd : winCmd
+
+  return (
+    <>
+      <McpCallout />
+      <div className="border border-d8-border-bright rounded-[4px] bg-d8-surface-2 overflow-hidden">
+        <div className="flex border-b border-d8-border-bright">
+          {(['mac', 'win'] as const).map((t) => (
+            <button
+              key={t}
+              onClick={() => setTab(t)}
+              className={`px-3 py-1.5 text-[11px] tracking-[0.04em] transition-colors duration-150 border-r border-d8-border-bright last:border-r-0 ${
+                tab === t ? 'text-d8-text bg-d8-surface-3' : 'text-d8-text-muted hover:text-d8-text'
+              }`}
+              style={{ fontWeight: tab === t ? 600 : 400 }}
+            >
+              {t === 'mac' ? 'macOS & Linux' : 'Windows'}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-2 p-3">
+          <div className="flex-1 overflow-x-auto min-w-0">
+            <code className="font-mono text-[13px] text-d8-text whitespace-nowrap">{cmd}</code>
+          </div>
+          <CopyButton text={cmd} />
+        </div>
+        <p className="text-[12px] text-d8-text-muted px-3 pb-3">{note}</p>
+      </div>
+    </>
   )
 }
 
@@ -119,7 +159,6 @@ export function DashboardPage() {
   const router = useRouter()
 
   const [showKey, setShowKey] = useState(false)
-  const [showSetup, setShowSetup] = useState(false)
   const [devices, setDevices] = useState<Device[]>([])
   const [checkoutSuccess, setCheckoutSuccess] = useState(false)
   const [stripeError, setStripeError] = useState('')
@@ -134,6 +173,9 @@ export function DashboardPage() {
 
   const installCmd = licenseId
     ? `curl -fsSL https://daemon8.ai/install/${licenseId} | sh`
+    : ''
+  const winInstallCmd = licenseId
+    ? `irm https://daemon8.ai/install-win/${licenseId} | iex`
     : ''
 
   const masked = licenseId
@@ -163,7 +205,7 @@ export function DashboardPage() {
     setStripeError('')
     try {
       const result = await createStripeCheckoutFn()
-      window.location.href = result.url
+      window.open(result.url, '_blank', 'noopener,noreferrer')
     } catch {
       setStripeError('Something went wrong. Please try again.')
     }
@@ -212,9 +254,10 @@ export function DashboardPage() {
 
             {licenseId ? (
               <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">
-                <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>YOUR INSTALL COMMAND</p>
-                <InstallBlock
-                  installCmd={installCmd}
+                <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-3" style={{ fontWeight: 500 }}>YOUR INSTALL COMMAND</p>
+                <InstallTabs
+                  macCmd={installCmd}
+                  winCmd={winInstallCmd}
                   note="This command is unique to your account. Do not share it."
                 />
               </div>
@@ -223,10 +266,11 @@ export function DashboardPage() {
             )}
 
             <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">
-              <p className="text-[14px] text-d8-text mb-1" style={{ fontWeight: 500 }}>After install</p>
-              <p className="text-[14px] text-d8-text-muted">
-                Run <code className="font-mono text-d8-text text-[13px]">daemon8 setup</code> to write MCP configs for Claude Code, Cursor, and Windsurf.
+              <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-1" style={{ fontWeight: 500 }}>MCP CONFIGURATION</p>
+              <p className="text-[13px] text-d8-text-muted mb-0">
+                Add this to your tool's MCP config, or run <code className="font-mono text-d8-text text-[12px]">daemon8 setup</code> to write it automatically for Claude Code, Cursor, and Windsurf.
               </p>
+              <McpConfigTabs />
             </div>
 
             <div className="border border-d8-primary/30 rounded-[8px] bg-d8-surface-2 p-5 text-center mb-6">
@@ -320,9 +364,10 @@ export function DashboardPage() {
 
             {licenseId ? (
               <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">
-                <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-2" style={{ fontWeight: 500 }}>INSTALL ON ANY DEVICE</p>
-                <InstallBlock
-                  installCmd={installCmd}
+                <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-3" style={{ fontWeight: 500 }}>INSTALL ON ANY DEVICE</p>
+                <InstallTabs
+                  macCmd={installCmd}
+                  winCmd={winInstallCmd}
                   note="Run this command on any device. Your paid plan covers unlimited devices."
                 />
               </div>
@@ -331,31 +376,11 @@ export function DashboardPage() {
             )}
 
             <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 p-5 mb-6">
-              <button
-                onClick={() => setShowSetup(!showSetup)}
-                className="flex items-center gap-1 text-[14px] text-d8-text hover:text-d8-primary transition-colors duration-200"
-                style={{ fontWeight: 500 }}
-              >
-                Agent setup {showSetup ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-              </button>
-              {showSetup && (
-                <div className="mt-3 p-3 bg-d8-surface-2 border border-d8-border rounded-[4px]">
-                  <p className="text-[12px] text-d8-text-muted mb-1">Manual MCP config (Claude Code):</p>
-                  <p className="text-[12px] text-d8-text-muted mb-2">Or run <code className="font-mono text-d8-text">daemon8 setup</code> to write configs for all supported tools automatically.</p>
-                  <HighlightedCodeBlock code={`{
-  "mcpServers": {
-    "daemon8": {
-      "type": "http",
-      "url": "http://localhost:9077/mcp"
-    },
-    "daemon8-channel": {
-      "command": "daemon8",
-      "args": ["channel"]
-    }
-  }
-}`} lang="json" />
-                </div>
-              )}
+              <p className="text-[12px] text-d8-text-muted tracking-[0.05em] mb-1" style={{ fontWeight: 500 }}>MCP CONFIGURATION</p>
+              <p className="text-[13px] text-d8-text-muted mb-0">
+                Add this to your tool's MCP config, or run <code className="font-mono text-d8-text text-[12px]">daemon8 setup</code> to write it automatically for Claude Code, Cursor, and Windsurf.
+              </p>
+              <McpConfigTabs />
             </div>
 
             <div className="border border-d8-border rounded-[8px] bg-d8-surface-1 overflow-hidden mb-6">

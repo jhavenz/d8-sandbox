@@ -154,7 +154,7 @@ export function DocsPage() {
   return (
     <div className="min-h-screen">
       <header className="border-b border-d8-border h-16 flex items-center sticky top-0 bg-d8-bg/95 backdrop-blur-[4px] z-40">
-        <div className="mx-auto max-w-[1040px] w-full flex items-center justify-between px-4">
+        <div className="mx-auto max-w-[1040px] w-full grid grid-cols-3 items-center px-4">
           <div className="flex items-center gap-4">
             <button
               onClick={() => setSidebarOpen((open) => !open)}
@@ -167,21 +167,29 @@ export function DocsPage() {
               <Wordmark size="md" />
             </Link>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="hidden md:flex justify-center">
             <button
               onClick={() => setSearchOpen(true)}
-              className="hidden md:flex items-center gap-2 text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200 border border-d8-border rounded-[6px] px-3 py-1.5"
+              className="flex items-center gap-2 text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200 border border-d8-border rounded-[6px] px-3 py-1.5"
               aria-label="Search documentation"
             >
               <Search size={13} />
               <span>Search</span>
               <kbd className="text-[11px] text-d8-text-muted/60 ml-1">⌘K</kbd>
             </button>
+          </div>
+          <div className="flex items-center justify-end gap-5">
+            <a
+              href="/#contact"
+              className="hidden md:inline text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+            >
+              Contact
+            </a>
             <a
               href="https://github.com/havy-tech/daemon8-community"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
+              className="hidden md:inline text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
             >
               GitHub
             </a>
@@ -189,7 +197,7 @@ export function DocsPage() {
               to="/"
               className="text-[13px] text-d8-text-muted hover:text-d8-text transition-colors duration-200"
             >
-              &larr; Back
+              &larr; daemon8.ai
             </Link>
           </div>
         </div>

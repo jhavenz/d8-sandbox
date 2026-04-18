@@ -1,0 +1,42 @@
+{
+  "name": "daemon8/laravel",
+  "description": "Laravel integration for Daemon8 -- automatic runtime observation via event watchers",
+  "type": "library",
+  "license": "MIT",
+  "homepage": "https://daemon8.ai",
+  "keywords": ["daemon8", "laravel", "observability", "debugging", "ai-agents"],
+  "require": {
+    "php": "^8.2",
+    "daemon8/sdk": "^1.0",
+    "illuminate/support": "^11.0|^12.0|^13.0",
+    "illuminate/events": "^11.0|^12.0|^13.0"
+  },
+  "require-dev": {
+    "orchestra/testbench": "^9.0|^10.0|^11.0",
+    "pestphp/pest": "^3.0",
+    "pestphp/pest-plugin-laravel": "^3.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "Daemon8\\Laravel\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Daemon8\\Laravel\\Tests\\": "tests/"
+    }
+  },
+  "extra": {
+    "laravel": {
+      "providers": ["Daemon8\\Laravel\\Daemon8ServiceProvider"],
+      "aliases": {
+        "Daemon8": "Daemon8\\Laravel\\Facades\\Daemon8"
+      }
+    }
+  },
+  "scripts": {
+    "test": "@php vendor/bin/pest"
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true
+}

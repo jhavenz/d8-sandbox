@@ -44,6 +44,16 @@ For Claude Code, setup also registers the `daemon8 channel` stdio process so tha
   ]}
 />
 
+## Manual Configuration
+
+If you prefer to configure your tool by hand, or if `daemon8 setup` does not support your tool yet, add the MCP entry directly.
+
+<McpConfigTabs />
+
+The **MCP** config registers the daemon's HTTP MCP server. Add it to whichever config file your tool reads — typically `~/.claude.json`, `~/.cursor/mcp.json`, or your tool's equivalent.
+
+The **MCP Dev Channel** config adds a second entry: a `daemon8-channel` stdio process that pushes high-severity observations directly into your coding session as they arrive. This is in research preview and currently only works in Claude Code. The standard MCP entry is included in both tabs — you only need one config block.
+
 ## What To Check Next
 
 After setup, ask your tool to call [`debug_summary`](/docs/mcp-tools) first, then [`debug_observe`](/docs/mcp-tools). That tells you whether the tool can see the daemon and whether the stream is readable.

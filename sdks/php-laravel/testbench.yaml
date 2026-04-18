@@ -1,0 +1,2 @@
+providers:
+  - Daemon8\Laravel\Daemon8ServiceProvider

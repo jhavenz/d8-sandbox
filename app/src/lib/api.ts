@@ -1,4 +1,7 @@
 const API_BASE = process.env.LARAVEL_API_URL ?? ''
+const OAUTH_BASE =
+  process.env.OAUTH_BASE_URL ??
+  (process.env.NODE_ENV === 'development' ? (process.env.LARAVEL_API_URL ?? '') : '')
 const SITE_URL = process.env.SITE_URL!
 
 export interface User {
@@ -201,4 +204,4 @@ export async function resendVerificationEmail(request: Request): Promise<{ ok: b
   return { ok: false, error: data.error ?? data.message ?? 'Failed to send verification email.' }
 }
 
-export { API_BASE, SITE_URL }
+export { API_BASE, OAUTH_BASE, SITE_URL }

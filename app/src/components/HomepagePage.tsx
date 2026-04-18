@@ -5,6 +5,7 @@ import { Wordmark } from './Wordmark'
 import { ProofTerminal } from './ProofTerminal'
 import { ContactForm } from './ContactForm'
 import { Footer } from './Footer'
+import { Route as MarketingRoute } from '../routes/_marketing'
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -71,6 +72,7 @@ function FAQ() {
 
 
 export function HomepagePage() {
+  const { user } = MarketingRoute.useLoaderData()
   return (
     <div>
       <section className="px-4 pt-20 md:pt-16 pb-16 md:pb-20">
@@ -95,14 +97,25 @@ export function HomepagePage() {
               agents can instantly find signal, collaborate, and act with informed autonomy.
             </p>
             <div className="mt-9 flex flex-col sm:flex-row gap-3">
-              <Link
-                to="/start"
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-d8-primary text-d8-bg rounded-[4px] text-[14px] tracking-[0.02em] hover:opacity-90 transition-opacity duration-200"
-                style={{ fontWeight: 600 }}
-              >
-                Get Started
-                <ArrowRight size={15} />
-              </Link>
+              {user ? (
+                <Link
+                  to="/dashboard"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-d8-primary text-d8-bg rounded-[4px] text-[14px] tracking-[0.02em] hover:opacity-90 transition-opacity duration-200"
+                  style={{ fontWeight: 600 }}
+                >
+                  Visit Dashboard
+                  <ArrowRight size={15} />
+                </Link>
+              ) : (
+                <Link
+                  to="/login"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-d8-primary text-d8-bg rounded-[4px] text-[14px] tracking-[0.02em] hover:opacity-90 transition-opacity duration-200"
+                  style={{ fontWeight: 600 }}
+                >
+                  Login
+                  <ArrowRight size={15} />
+                </Link>
+              )}
               <Link
                 to="/docs"
                 className="inline-flex items-center justify-center px-6 py-3 border border-d8-border-bright text-d8-text rounded-[4px] text-[14px] tracking-[0.02em] hover:bg-d8-surface-1 transition-colors duration-200"
