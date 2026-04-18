@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
+import { CommandTabs } from '#/components/CommandTabs'
 import { HighlightedCodeBlock } from '#/components/HighlightedCodeBlock'
 import { McpConfigTabs } from '#/components/McpConfigTabs'
 
@@ -200,6 +201,7 @@ export const mdxComponents = {
   strong: DocsStrong,
   Callout,
   SimpleTable,
+  CommandTabs,
   McpConfigTabs,
   Link: RouterLink,
 }

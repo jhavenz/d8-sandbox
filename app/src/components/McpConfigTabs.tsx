@@ -1,5 +1,4 @@
-import { CopyButton } from './CopyButton'
-import { HighlightedCodeBlock } from './HighlightedCodeBlock'
+import { CommandTabs } from './CommandTabs'
 
 const MCP_STANDARD = `{
   "mcpServers": {
@@ -12,17 +11,22 @@ const MCP_STANDARD = `{
 
 export function McpConfigTabs() {
   return (
-    <div className="relative border border-d8-border-bright rounded-[10px] bg-d8-surface-2 overflow-hidden my-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.02)]">
-      <div className="flex items-center justify-end px-3 py-2 border-b border-d8-border bg-d8-surface-1/80">
-        <CopyButton text={MCP_STANDARD} />
-      </div>
-      <HighlightedCodeBlock
-        code={MCP_STANDARD}
-        lang="json"
-        showHeader={false}
-        showCopyButton={false}
-        className="my-0 border-0 rounded-none shadow-none bg-transparent"
-      />
-    </div>
+    <CommandTabs
+      ariaLabel="MCP server configuration"
+      simple={{
+        label: 'daemon8 setup',
+        lang: 'bash',
+        code: 'daemon8 setup',
+        helper:
+          'Detects Claude Code, Cursor, and Windsurf. Writes the MCP config each supported tool already expects.',
+      }}
+      manual={{
+        label: 'Manual JSON',
+        lang: 'json',
+        code: MCP_STANDARD,
+        helper:
+          "Paste into ~/.claude.json, ~/.cursor/mcp.json, or your tool's equivalent MCP config file.",
+      }}
+    />
   )
 }
