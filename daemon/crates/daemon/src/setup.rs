@@ -5,6 +5,21 @@ use anyhow::{Context, Result};
 
 use crate::config;
 
+// `claude` and `gemini` install as `.cmd` shims on Windows, which `Command::new`
+// does not auto-resolve the way cmd.exe does. Wrap through `cmd /C` so invocation
+// matches what the user would type in a shell.
+#[cfg(windows)]
+fn shim_command(program: &str) -> std::process::Command {
+    let mut cmd = std::process::Command::new("cmd");
+    cmd.arg("/C").arg(program);
+    cmd
+}
+
+#[cfg(not(windows))]
+fn shim_command(program: &str) -> std::process::Command {
+    std::process::Command::new(program)
+}
+
 // ---------------------------------------------------------------------------
 // daemon8 setup -- interactive wizard
 // ---------------------------------------------------------------------------
@@ -19,8 +34,10 @@ fn print_banner() {
 }
 
 pub async fn cmd_setup(license_key: Option<String>) -> Result<()> {
-    print_banner();
+    // cliclack::intro initializes VT processing on legacy cmd.exe; run it first
+    // so the banner's ANSI escapes actually render as colors rather than raw text.
     cliclack::intro("Setup")?;
+    print_banner();
 
     let cfg = crate::config::load(None).unwrap_or_default();
     let config_dir = &cfg.config_dir;
@@ -143,6 +160,7 @@ async fn setup_license(config_path: &Path, pre_supplied: Option<String>) -> Resu
     });
 
     if let Some(key) = pre_supplied {
+        let key = key.trim().to_string();
         write_license_key(config_path, &key)?;
         cliclack::log::success("License key configured")?;
         let spinner = cliclack::spinner();
@@ -181,13 +199,20 @@ async fn setup_license(config_path: &Path, pre_supplied: Option<String>) -> Resu
         let key: String = cliclack::input("License key")
             .placeholder("k_... or f_...")
             .validate(|input: &String| {
-                if (input.starts_with("k_") || input.starts_with("f_")) && input.len() >= 26 && input.len() <= 30 {
+                // Windows paste can inject a trailing \r; validate against the
+                // trimmed value so a legitimate 30-char key isn't rejected as 31.
+                let trimmed = input.trim();
+                if (trimmed.starts_with("k_") || trimmed.starts_with("f_"))
+                    && trimmed.len() >= 26
+                    && trimmed.len() <= 30
+                {
                     Ok(())
                 } else {
                     Err("License key must start with k_ (Pro) or f_ (Free) and be 26-30 characters")
                 }
             })
             .interact()?;
+        let key = key.trim().to_string();
 
         write_license_key(config_path, &key)?;
         cliclack::log::success("License key saved")?;
@@ -498,7 +523,7 @@ fn write_mcp_config(tool_name: &str, config_path: &Path) -> Result<()> {
 
     // For Gemini, prefer the official CLI which writes to the user-scope settings.json.
     if tool_name == "Gemini" {
-        let ok = std::process::Command::new("gemini")
+        let ok = shim_command("gemini")
             .args(["mcp", "add", "daemon8", &mcp_url, "--transport", "http", "--scope", "user"])
             .status()
             .map(|s| s.success())
@@ -511,7 +536,7 @@ fn write_mcp_config(tool_name: &str, config_path: &Path) -> Result<()> {
 
     // For Claude Code, prefer the official CLI interface which safely patches the JSON.
     if tool_name == "Claude Code" {
-        let http_ok = std::process::Command::new("claude")
+        let http_ok = shim_command("claude")
             .args([
                 "mcp",
                 "add",
@@ -528,7 +553,7 @@ fn write_mcp_config(tool_name: &str, config_path: &Path) -> Result<()> {
 
         if http_ok {
             // Also add the stdio channel sidecar.
-            let _ = std::process::Command::new("claude")
+            let _ = shim_command("claude")
                 .args([
                     "mcp",
                     "add",
@@ -727,6 +752,31 @@ fn service_binary_stale() -> bool {
                     return !registered_path.exists();
                 }
             }
+        }
+    }
+
+    #[cfg(windows)]
+    {
+        // Ask Task Scheduler for the task XML; parse out the Exec/Command path
+        // and compare with the running binary. If the task isn't registered at
+        // all we treat it as stale so the repair prompt fires.
+        let output = std::process::Command::new("schtasks")
+            .args(["/Query", "/TN", "Daemon8", "/XML"])
+            .output();
+        let Ok(output) = output else { return false };
+        if !output.status.success() {
+            return true;
+        }
+        let xml = String::from_utf8_lossy(&output.stdout);
+        if let Some(start) = xml.find("<Command>")
+            && let Some(end) = xml[start + 9..].find("</Command>")
+        {
+            let registered = xml[start + 9..start + 9 + end].trim();
+            let registered_path = std::path::Path::new(registered);
+            if let Ok(canonical) = registered_path.canonicalize() {
+                return canonical != current;
+            }
+            return !registered_path.exists();
         }
     }
 
