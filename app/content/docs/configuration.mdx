@@ -19,6 +19,21 @@ Daemon8 stores its configuration in a local SQLite database. Most settings are s
   ]}
 />
 
+## MCP Server Endpoint
+
+The daemon serves MCP over HTTP at `http://localhost:9077/mcp`. Register it in your tool's MCP config to expose the daemon as a tool surface. For the setup walkthrough and the full per-tool list, see <Link to="/docs/$slug" params={{ slug: "connect-your-ai-tool" }}>Connect Your AI Tool</Link>.
+
+```json
+{
+  "mcpServers": {
+    "daemon8": {
+      "type": "http",
+      "url": "http://localhost:9077/mcp"
+    }
+  }
+}
+```
+
 ## Connection Settings
 
 <SimpleTable
