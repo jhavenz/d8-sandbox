@@ -464,6 +464,14 @@ fn detect_ai_tools() -> Vec<(&'static str, PathBuf, bool)> {
     let home = dirs_home();
     let mut tools = Vec::new();
 
+    // All four tools resolve their global config via `os.homedir()` without
+    // platform branching (verified against current docs and source):
+    //   - Claude Code: ~/.claude.json
+    //   - Cursor:      ~/.cursor/mcp.json
+    //   - Windsurf:    ~/.codeium/windsurf/mcp_config.json
+    //   - Gemini CLI:  ~/.gemini/settings.json
+    // On Windows these resolve under %USERPROFILE%; Path::join normalizes
+    // the forward-slash separators. No %APPDATA%/%LOCALAPPDATA% variants exist.
     let checks: &[(&str, &str, &str)] = &[
         ("Claude Code", ".claude.json", ".claude"),
         ("Cursor", ".cursor/mcp.json", ".cursor"),

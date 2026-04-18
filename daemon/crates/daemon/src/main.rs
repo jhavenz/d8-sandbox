@@ -836,6 +836,11 @@ fn validate_config_key_value(key: &str, value: &str) -> Result<()> {
             validate_host_port(key, value)?;
         }
         "ingestion.unix.path" => {
+            if cfg!(windows) {
+                anyhow::bail!(
+                    "ingestion.unix.path is not supported on Windows (unix sockets unavailable)"
+                );
+            }
             if value.is_empty() {
                 anyhow::bail!("ingestion.unix.path must be non-empty");
             }

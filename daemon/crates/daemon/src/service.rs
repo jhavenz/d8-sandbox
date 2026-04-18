@@ -424,7 +424,8 @@ fn install_schtasks(binary: &str, chrome_endpoint: Option<&str>, port: u16) -> R
 </Task>"#
     );
 
-    let tmp = std::env::temp_dir().join("daemon8-task.xml");
+    // PID-suffixed so concurrent installers don't race on the same temp path.
+    let tmp = std::env::temp_dir().join(format!("daemon8-task-{}.xml", std::process::id()));
     {
         let utf16: Vec<u16> = std::iter::once(0xFEFF_u16)
             .chain(xml.encode_utf16())
@@ -434,11 +435,10 @@ fn install_schtasks(binary: &str, chrome_endpoint: Option<&str>, port: u16) -> R
             .with_context(|| format!("writing task XML to {}", tmp.display()))?;
     }
 
-    // Remove any existing task first (idempotent upgrade path)
+    // Remove any existing task first (idempotent upgrade path).
+    // `.output()` already captures both streams; no redirection needed.
     let _ = std::process::Command::new("schtasks")
         .args(["/Delete", "/TN", "Daemon8", "/F"])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
         .output();
 
     let create = std::process::Command::new("schtasks")
@@ -486,8 +486,6 @@ fn install_schtasks(binary: &str, chrome_endpoint: Option<&str>, port: u16) -> R
 fn uninstall_schtasks() -> Result<()> {
     let query = std::process::Command::new("schtasks")
         .args(["/Query", "/TN", "Daemon8"])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
         .output()
         .context("failed to run schtasks /Query")?;
 
